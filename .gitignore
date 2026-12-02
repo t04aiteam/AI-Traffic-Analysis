@@ -147,3 +147,7 @@ test*
 webapp/rtsp_url.json
 
 *.pyc
+
+# Postman CLI workspace mirror (generated from api/*.postman_collection.json; api/ is the source of truth)
+/postman/
+/.postman/
