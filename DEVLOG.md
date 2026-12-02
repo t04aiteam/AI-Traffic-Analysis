@@ -1,7 +1,6 @@
 # DEVLOG · AI-Traffic-Analysis
 
 ## Open ideas
-- [ ] Clean PP-OCR text server-side (drop `NNNmm`, return plate-shaped string): 45/45 on front views (added 2026-11-26)
 - [ ] Plate endpoint for full photos: detect plate first, OCR the crop, return JSON text; fall back to whole-image OCR when no plate is found (pinned 2026-11-26, revisit later)
 
 ## Rejected
@@ -9,6 +8,14 @@
 - 2026-11-26: Ask API users to shrink images before upload · users won't do it; the fix belongs server-side
 
 ## Log
+
+### 2026-11-27..2026-12-02 · Handoff docs + `plate` field [done]
+- **Goal:** recipient can call the API from Postman/curl without our help, and gets one usable plate string
+- **Docs:** one-page quick reference `api/traffic-ai-QUICKREF.md` + `ocr-bien-so-QUICKREF-vi.{md,docx}` (~800 words vs ~2460 for the full API doc) with a "what to send where" table and accepted formats; Vietnamese docs + Postman collection renamed `ocr-bien-so-*`, collection display name "OCR biển số"; all API docs point at `10.8.0.16:7862`; links to the undeployed fusion sidecar doc removed; `-vi` suffix standardised here and in the YOLO repo (85 `-vi` vs 9 `.vi` across repos)
+- **`plate` field** (`utils/plate_text.py`): `/predict/plates/multiframe` and `/predict/plates/video` return `plate` = PP-OCR text with `NNNmm` labels and separators removed, else fast-plate-ocr's, else `""`. Raw `fast`/`ppocr` unchanged. Eval `scripts/eval_plate_text.py` on the 45 recorded front-view outputs: 45/45. Tests 22 -> 36 passing (same 4 pre-existing failures in test_batch_endpoint / test_fusion_client). Live: 1.1TL.jpg -> `51A01234`, 2.1.jpg -> `19CD01234`
+- **Smoke test, all 10 endpoints live:** all 200, bad `engine`/`format` -> 400. `/fuse?engine=eott` returns a fixed 264x88 binarised plate (now documented)
+- **Deploy:** image `traffic-ai:cpu-plate` on box 222, same run flags as before
+- **Known gaps:** fast-plate-ocr drops the last digit on 10-char NN plates (`plate` prefers PP-OCR, which reads them); overhead-video readings unreliable (`29E1289` vs `2 42932` on one clip)
 
 ### 2026-11-26 · Deploy Traffic AI on box 222 (CPU) + OCR speed investigation [done]
 - **Goal:** shareable API for still-plate OCR over the c09 VPN at `http://10.8.0.16:7862`

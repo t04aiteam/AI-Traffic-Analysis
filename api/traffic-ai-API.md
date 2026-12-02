@@ -275,7 +275,7 @@ curl -X POST 'http://10.8.0.16:7862/fuse?engine=mflpr2&scale=2' \
 
 #### Response
 
-`image/png` — restored plate, BGR-encoded.
+`image/png` — restored plate, BGR-encoded. `mflpr2` keeps the input size (× `scale`); `eott` always returns a 264×88 black-and-white plate.
 
 **Errors specific to this endpoint:** `engine` not `mflpr2`/`eott` → `400`; no
 decodable file → `400 {"detail":"no decodable frames"}`; engine failure
@@ -314,12 +314,14 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/multiframe?engine=mflpr2&scal
 | engine | str | engine used |
 | frames_used | int | crops actually fused (after `max_frames` cap) |
 | fast | object `{text, confidence}` | fast-plate-ocr result |
-| ppocr | object `{text, confidence}` | PP-OCRv6 result |
+| ppocr | object `{text, confidence}` | PP-OCRv6 result (all text in the image, labels included) |
+| plate | str | cleaned plate string: `NNNmm` labels and separators removed, PP-OCR first, else fast-plate-ocr; `""` if neither read a plate |
 
 ```json
 {"engine": "mflpr2", "frames_used": 5,
  "fast": {"text": "51A12345", "confidence": 0.91},
- "ppocr": {"text": "51A12345", "confidence": 0.97}}
+ "ppocr": {"text": "51A12345", "confidence": 0.97},
+ "plate": "51A12345"}
 ```
 
 **Errors specific to this endpoint:** `engine` invalid → `400`; no valid crops
@@ -358,7 +360,7 @@ Array, one entry per plate track:
 ```json
 [{"track_id": 3, "n_frames": 12, "engine": "mflpr2",
   "fast": {"text": "51A12345", "confidence": 0.91},
-  "ppocr": {"text": "51A12345", "confidence": 0.97}}]
+  "ppocr": {"text": "51A12345", "confidence": 0.97}, "plate": "51A12345"}]
 ```
 
 **Errors specific to this endpoint:** `engine` invalid or video undecodable →

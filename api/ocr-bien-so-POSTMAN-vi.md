@@ -101,10 +101,10 @@ Chạy theo thứ tự. "scene" = ảnh đường có xe/biển số; "crop" = �
 | 9c  | `POST /predict/batch` | `files`=1 zip ảnh | — | `200`, **ZIP** các `*_pred.jpg` |
 | 9d  | `POST /predict/batch` | `files`=1 ảnh + 1 video | — | `200`, **ZIP** gồm 1 `.jpg` + 1 `.mp4` |
 | 10  | `POST /predict/plates/batch` | `files`=1 scene | — | `200`, **JPEG** có box biển + nhãn `FAST:`/`PPO:` |
-| 11  | `POST /predict/plates/multiframe` | `files`=3 crop | `engine=mflpr2&scale=2` | `200`, JSON `{engine,frames_used,fast,ppocr}` |
+| 11  | `POST /predict/plates/multiframe` | `files`=3 crop | `engine=mflpr2&scale=2` | `200`, JSON `{engine,frames_used,fast,ppocr,plate}` |
 | 12  | `POST /predict/plates/multiframe` | `files`=3 crop | `engine=eott` | `200`, JSON (gộp nhị phân + OCR) |
 | 13  | `POST /predict/plates/multiframe` | `files`=3 crop | `engine=bogus` | **`400`**, `unknown engine: 'bogus'` |
-| 14  | `POST /predict/plates/video` | `file`=1 mp4 | `engine=mflpr2` | `200`, **danh sách** theo track `{track_id,...,fast,ppocr}` |
+| 14  | `POST /predict/plates/video` | `file`=1 mp4 | `engine=mflpr2` | `200`, **danh sách** theo track `{track_id,...,fast,ppocr,plate}` |
 | 15  | `POST /fuse` | `files`=3 crop | `engine=mflpr2&scale=2` | `200`, **PNG** biển số phục dựng (không OCR) |
 | 16  | `POST /fuse` | `files`=3 crop | `engine=eott` | `200`, **PNG** biển số nhị phân |
 | 17  | `POST /fuse` | `files`=3 crop | `engine=bogus` | **`400`**, `unknown engine: 'bogus'` |

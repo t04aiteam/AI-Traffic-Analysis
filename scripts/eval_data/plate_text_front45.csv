@@ -1,0 +1,46 @@
+image,variant,n_boxes,fpo_raw,ppocr_raw,fpo_clean,ppocr_clean,sec
+1.1TL.jpg,whole,0,51A01234,330mm 51A 165mm 012.34,51A01234,51A01234,7.12
+11.1TL.jpg,whole,0,50H01234,330mm 50H 165mm 012.34,50H01234,50H01234,7.60
+12.1TL.jpg,whole,0,50F56789,330mm 50F 165mm 567.89,50F56789,50F56789,7.37
+14.1.jpg,whole,0,50G56789,330mm 50G 165mm 567.89,50G56789,50G56789,7.02
+2.1TL.jpg,whole,0,51N56789,330mm 51N 165mm 567.89,51N56789,51N56789,7.00
+3.1TL.jpg,whole,0,51L01234,330mm 51L 165mm 012.34,51L01234,51L01234,7.15
+4.1TL.jpg,whole,0,51M56789,330mm 51M 165mm 567.89,51M56789,51M56789,7.06
+Biển số Phú Thọ/1.1.jpg,whole,0,19CD45678,520mm 19CD-456.78 10mm,19CD45678,19CD45678,4.32
+Biển số Phú Thọ/10.1.jpg,whole,0,19A01234,520mm 19A-012.34 110mm,19A01234,19A01234,4.27
+Biển số Phú Thọ/11.1.jpg,whole,0,19A12345,520mm 19A-123.45 10mm,19A12345,19A12345,4.19
+Biển số Phú Thọ/12.1.jpg,whole,0,19A56789,520mm 19A-567.89 10mm,19A56789,19A56789,4.40
+Biển số Phú Thọ/13.1.jpg,whole,0,19A45678,520mm 19A-456.78 110mm,19A45678,19A45678,4.18
+Biển số Phú Thọ/14.1.jpg,whole,0,19A12345,330mm 19A 65mm 123.45,19A12345,19A12345,7.04
+Biển số Phú Thọ/15.1.jpg,whole,0,19A45678,330mm 19A 165mm 456.78,19A45678,19A45678,6.69
+Biển số Phú Thọ/16.1.jpg,whole,0,19A01234,330mm 19A 65mm 012.34,19A01234,19A01234,7.44
+Biển số Phú Thọ/17.1.jpg,whole,0,19A56789,330mm 19A 65mm 567.89,19A56789,19A56789,7.31
+Biển số Phú Thọ/18.1.jpg,whole,0,19A23456,330mm 19A 65mm 234.56,19A23456,19A23456,7.52
+Biển số Phú Thọ/19.1.jpg,whole,0,19A134567,190mm 19-A1 4mm 345.67,19A134567,19A134567,10.11
+Biển số Phú Thọ/2.1.jpg,whole,0,19CD01234,-520mm 19CD-012.34 110mm,19CD01234,19CD01234,4.61
+Biển số Phú Thọ/20.1.jpg,whole,0,19A145678,190mm 19-A1 4mm 456.78,19A145678,19A145678,9.77
+Biển số Phú Thọ/21.1.jpg,whole,0,19A101234,190mm 19-A1 4mm 012.34,19A101234,19A101234,9.59
+Biển số Phú Thọ/22.1.jpg,whole,0,19A123456,190mm 19-A1 4mm 234.56,19A123456,19A123456,9.23
+Biển số Phú Thọ/23.1.jpg,whole,0,19A112345,190mm 19-A1 40mm 123.45,19A112345,19A112345,9.54
+Biển số Phú Thọ/24.1.jpg,whole,0,19RM01234,330mm 19RM 6mm 012.34,19RM01234,19RM01234,6.97
+Biển số Phú Thọ/25.1.jpg,whole,0,19RM12345,330mm 19RM 6mm 123.45,19RM12345,19RM12345,6.95
+Biển số Phú Thọ/26.1.jpg,whole,0,19636NN01,330mm 19-636 65mm NN-01,,,6.92
+Biển số Phú Thọ/27.1.jpg,whole,0,19636NN12,330mm 19-636 65mm NN-12,,,6.90
+Biển số Phú Thọ/28.1.jpg,whole,0,19636NN34,330mm 19-636 165mm NN-34,,,7.04
+Biển số Phú Thọ/29.1.jpg,whole,0,19636NN23,330mm 19-636 6mm NN-23,,,7.07
+Biển số Phú Thọ/3.1.jpg,whole,0,19CD23456,520mm 19CD-234.56 110mm,19CD23456,19CD23456,4.26
+Biển số Phú Thọ/30.1.jpg,whole,0,19636NN45,330mm 19-636 65mm NN-45,,,7.14
+Biển số Phú Thọ/31.1.jpg,whole,0,19CD45678,330mm 19CD 65mm 456.78,19CD45678,19CD45678,7.01
+Biển số Phú Thọ/32.1.jpg,whole,0,19CD23456,330mm 19CD 165mm 234.56,19CD23456,19CD23456,7.05
+Biển số Phú Thọ/33.1.jpg,whole,0,19CD01234,330mm 19CD 165mm 012.34,19CD01234,19CD01234,7.06
+Biển số Phú Thọ/34.1.jpg,whole,0,19123NN123,190 mm 19-123 40 mm NN-123,,,9.95
+Biển số Phú Thọ/35.1.jpg,whole,0,19123NN34,190 mm 19-123 4 mm NN-345,,,8.87
+Biển số Phú Thọ/36.1.jpg,whole,0,19123NN01,190 mm 19-123 40 mm NN-012,,,9.07
+Biển số Phú Thọ/37.1.jpg,whole,0,19AA01234,190mm 19-AA 4mm 012.34,19AA01234,19AA01234,8.88
+Biển số Phú Thọ/38.1.jpg,whole,0,19AM45678,190 mm 19-AM 40 mm 456.78,19AM45678,19AM45678,9.24
+Biển số Phú Thọ/4.1.jpg,whole,0,19CD12345,520 mm 19CD-123.45 10 mm,19CD12345,19CD12345,4.29
+Biển số Phú Thọ/5.1.jpg,whole,0,19CD34567,520mm 19CD-345.67 10mm,19CD34567,19CD34567,4.28
+Biển số Phú Thọ/6.1.jpg,whole,0,19636NN12,520mm 19-636-NN-12 10mm,,,4.17
+Biển số Phú Thọ/7.1.jpg,whole,0,19636NN01,520mm 19-636-NN-01 10mm,,,4.31
+Biển số Phú Thọ/8.1.jpg,whole,0,19636NN45,520mm 19-636-NN-45 10mm,,,4.31
+Biển số Phú Thọ/9.1.jpg,whole,0,19A23456,520mm 19A-234.56 10mm,19A23456,19A23456,4.24

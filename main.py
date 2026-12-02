@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 from utils.traffic_analysis import TrafficAnalysisService
 from utils.fusion_client import fuse as fusion_fuse, FusionUnavailable
 from utils.plate_burst import resize_burst_to_common, select_burst_window
+from utils.plate_text import pick_plate
 
 # Initialize FastAPI
 app = FastAPI(
@@ -556,6 +557,7 @@ def predict_plates_multiframe(
         "frames_used": len(crops),
         "fast": fast,
         "ppocr": ppocr,
+        "plate": pick_plate(fast["text"], ppocr["text"]),
     }
 
 
@@ -640,6 +642,7 @@ def predict_plates_video(
             "engine": engine,
             "fast": fast,
             "ppocr": ppocr,
+            "plate": pick_plate(fast["text"], ppocr["text"]),
         })
     return results
 

@@ -464,7 +464,7 @@ uv run main.py                       # single process, port 7862
 ```bash
 # Multiframe: send N crops of ONE plate
 curl -X POST "http://localhost:7862/predict/plates/multiframe?engine=mflpr2&scale=2" \
-  -F "files=@01.png" -F "files=@02.png" ...   # -> {engine, frames_used, fast, ppocr}
+  -F "files=@01.png" -F "files=@02.png" ...   # -> {engine, frames_used, fast, ppocr, plate}
 
 # Video: detect+track plates, fuse each track's burst automatically
 curl -X POST "http://localhost:7862/predict/plates/video?engine=mflpr2" \

@@ -102,10 +102,10 @@ plate crop.
 | 9c  | `POST /predict/batch` | `files`=1 zip of images | — | `200`, **ZIP** of annotated `*_pred.jpg` |
 | 9d  | `POST /predict/batch` | `files`= 1 image + 1 video | — | `200`, **ZIP** with a `.jpg` + an `.mp4` |
 | 10  | `POST /predict/plates/batch` | `files`=1 scene | — | `200`, **JPEG** w/ plate boxes + `FAST:`/`PPO:` labels |
-| 11  | `POST /predict/plates/multiframe` | `files`=3 crops | `engine=mflpr2&scale=2` | `200`, JSON `{engine,frames_used,fast,ppocr}` |
+| 11  | `POST /predict/plates/multiframe` | `files`=3 crops | `engine=mflpr2&scale=2` | `200`, JSON `{engine,frames_used,fast,ppocr,plate}` |
 | 12  | `POST /predict/plates/multiframe` | `files`=3 crops | `engine=eott` | `200`, JSON (binarized fuse + OCR) |
 | 13  | `POST /predict/plates/multiframe` | `files`=3 crops | `engine=bogus` | **`400`**, `unknown engine: 'bogus'` |
-| 14  | `POST /predict/plates/video` | `file`=1 mp4 | `engine=mflpr2` | `200`, **list** of per-track `{track_id,...,fast,ppocr}` |
+| 14  | `POST /predict/plates/video` | `file`=1 mp4 | `engine=mflpr2` | `200`, **list** of per-track `{track_id,...,fast,ppocr,plate}` |
 | 15  | `POST /fuse` | `files`=3 crops | `engine=mflpr2&scale=2` | `200`, **PNG** restored plate (no OCR) |
 | 16  | `POST /fuse` | `files`=3 crops | `engine=eott` | `200`, **PNG** binarized plate |
 | 17  | `POST /fuse` | `files`=3 crops | `engine=bogus` | **`400`**, `unknown engine: 'bogus'` |

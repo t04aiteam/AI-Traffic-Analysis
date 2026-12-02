@@ -278,7 +278,7 @@ curl -X POST 'http://10.8.0.16:7862/fuse?engine=mflpr2&scale=2' \
 
 #### Response
 
-`image/png` — biển số đã phục hồi, mã hóa BGR.
+`image/png` — biển số đã phục hồi, mã hóa BGR. `mflpr2` giữ kích thước đầu vào (× `scale`); `eott` luôn trả ảnh đen trắng 264×88.
 
 **Lỗi riêng của endpoint này:** `engine` không phải `mflpr2`/`eott` → `400`;
 không file nào giải mã được → `400 {"detail":"no decodable frames"}`; engine
@@ -318,12 +318,14 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/multiframe?engine=mflpr2&scal
 | engine | str | engine đã dùng |
 | frames_used | int | số crop thực tế đã fuse (sau khi áp `max_frames`) |
 | fast | object `{text, confidence}` | kết quả fast-plate-ocr |
-| ppocr | object `{text, confidence}` | kết quả PP-OCRv6 |
+| ppocr | object `{text, confidence}` | kết quả PP-OCRv6 (mọi chữ trong ảnh, kể cả nhãn) |
+| plate | str | chuỗi biển số đã làm sạch: bỏ nhãn `NNNmm` và dấu phân cách, ưu tiên PP-OCR, nếu không có thì fast-plate-ocr; `""` nếu không đọc được biển |
 
 ```json
 {"engine": "mflpr2", "frames_used": 5,
  "fast": {"text": "51A12345", "confidence": 0.91},
- "ppocr": {"text": "51A12345", "confidence": 0.97}}
+ "ppocr": {"text": "51A12345", "confidence": 0.97},
+ "plate": "51A12345"}
 ```
 
 **Lỗi riêng của endpoint này:** `engine` không hợp lệ → `400`; không có crop
@@ -363,7 +365,7 @@ Mảng, mỗi entry là 1 track biển số:
 ```json
 [{"track_id": 3, "n_frames": 12, "engine": "mflpr2",
   "fast": {"text": "51A12345", "confidence": 0.91},
-  "ppocr": {"text": "51A12345", "confidence": 0.97}}]
+  "ppocr": {"text": "51A12345", "confidence": 0.97}, "plate": "51A12345"}]
 ```
 
 **Lỗi riêng của endpoint này:** `engine` không hợp lệ hoặc video không giải

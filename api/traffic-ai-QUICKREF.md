@@ -34,13 +34,13 @@ Mixed images, videos and zips can go in one `/predict/batch` request.
 |---|---|---|---|---|
 | 1 | GET | `/health` | none | JSON `{status, device, models_loaded}` |
 | 2 | GET | `/config` | none | JSON: active weights, thresholds, engines |
-| 3 | POST | `/predict/plates/multiframe` | `files` × 1..N plate crops; `engine`, `scale`, `max_frames` | JSON `{engine, frames_used, fast, ppocr}` |
+| 3 | POST | `/predict/plates/multiframe` | `files` × 1..N plate crops; `engine`, `scale`, `max_frames` | JSON `{engine, frames_used, fast, ppocr, plate}` |
 | 4 | POST | `/predict/plates/batch` | `files` × 1..N scene images | 1 file: `image/jpeg`; N: `application/zip` (boxes + OCR drawn on) |
 | 5 | POST | `/predict/batch` | `files` × 1..N images/videos/zips; `format`, `frame_stride` | `format=json`: JSON `{results}`; `media`: jpeg/mp4/zip |
-| 6 | POST | `/predict/plates/video` | `file` × 1 video; `engine`, `scale`, `min_frames`, `max_frames` | JSON `[{track_id, n_frames, engine, fast, ppocr}]` |
+| 6 | POST | `/predict/plates/video` | `file` × 1 video; `engine`, `scale`, `min_frames`, `max_frames` | JSON `[{track_id, n_frames, engine, fast, ppocr, plate}]` |
 | 7 | POST | `/predict/frame` | `file` × 1 frame; `frame_number` | JSON `{detections, frame_count}` (keeps tracking state) |
 | 8 | POST | `/reset` | none | JSON `{status, message}` (clears tracking state) |
-| 9 | POST | `/fuse` | `files` × N same-size crops; `engine`, `scale` | `image/png` restored plate, no OCR |
+| 9 | POST | `/fuse` | `files` × N same-size crops; `engine`, `scale` | `image/png` restored plate, no OCR (`eott`: fixed 264×88 black-and-white) |
 
 ## Parameters
 
@@ -60,10 +60,12 @@ Mixed images, videos and zips can go in one `/predict/batch` request.
 ```json
 {"engine": "mflpr2", "frames_used": 1,
  "fast":  {"text": "30A12345",   "confidence": 0.995},
- "ppocr": {"text": "30A-123.45", "confidence": 1.0}}
+ "ppocr": {"text": "30A-123.45", "confidence": 1.0},
+ "plate": "30A12345"}
 ```
 - `fast` = fast-plate-ocr: plate characters only.
 - `ppocr` = PP-OCRv6: all text in the image (may include labels such as `330mm`).
+- `plate` = cleaned plate string (labels removed, no separators); PP-OCR's reading first, else fast-plate-ocr's; `""` when neither read a plate. **Use this field.**
 
 **5 · `/predict/batch?format=json`**
 ```json
@@ -78,7 +80,7 @@ Videos return `tracks` instead of `detections`.
 ```json
 [{"track_id": 3, "n_frames": 12, "engine": "mflpr2",
   "fast": {"text": "51A12345", "confidence": 0.91},
-  "ppocr": {"text": "51A12345", "confidence": 0.97}}]
+  "ppocr": {"text": "51A12345", "confidence": 0.97}, "plate": "51A12345"}]
 ```
 
 ## Examples

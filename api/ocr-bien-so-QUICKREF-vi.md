@@ -34,13 +34,13 @@ Có thể trộn ảnh, video và zip trong một request `/predict/batch`.
 |---|---|---|---|---|
 | 1 | GET | `/health` | không | JSON `{status, device, models_loaded}` |
 | 2 | GET | `/config` | không | JSON: weights, ngưỡng, engine đang dùng |
-| 3 | POST | `/predict/plates/multiframe` | `files` × 1..N ảnh crop biển số; `engine`, `scale`, `max_frames` | JSON `{engine, frames_used, fast, ppocr}` |
+| 3 | POST | `/predict/plates/multiframe` | `files` × 1..N ảnh crop biển số; `engine`, `scale`, `max_frames` | JSON `{engine, frames_used, fast, ppocr, plate}` |
 | 4 | POST | `/predict/plates/batch` | `files` × 1..N ảnh toàn cảnh | 1 file: `image/jpeg`; N file: `application/zip` (vẽ box + kết quả OCR) |
 | 5 | POST | `/predict/batch` | `files` × 1..N ảnh/video/zip; `format`, `frame_stride` | `format=json`: JSON `{results}`; `media`: jpeg/mp4/zip |
-| 6 | POST | `/predict/plates/video` | `file` × 1 video; `engine`, `scale`, `min_frames`, `max_frames` | JSON `[{track_id, n_frames, engine, fast, ppocr}]` |
+| 6 | POST | `/predict/plates/video` | `file` × 1 video; `engine`, `scale`, `min_frames`, `max_frames` | JSON `[{track_id, n_frames, engine, fast, ppocr, plate}]` |
 | 7 | POST | `/predict/frame` | `file` × 1 frame; `frame_number` | JSON `{detections, frame_count}` (giữ trạng thái tracking) |
 | 8 | POST | `/reset` | không | JSON `{status, message}` (xóa trạng thái tracking) |
-| 9 | POST | `/fuse` | `files` × N crop cùng kích thước; `engine`, `scale` | `image/png` biển số đã phục hồi, không OCR |
+| 9 | POST | `/fuse` | `files` × N crop cùng kích thước; `engine`, `scale` | `image/png` biển số đã phục hồi, không OCR (`eott`: cố định 264×88 đen trắng) |
 
 ## Tham số
 
@@ -60,10 +60,12 @@ Có thể trộn ảnh, video và zip trong một request `/predict/batch`.
 ```json
 {"engine": "mflpr2", "frames_used": 1,
  "fast":  {"text": "30A12345",   "confidence": 0.995},
- "ppocr": {"text": "30A-123.45", "confidence": 1.0}}
+ "ppocr": {"text": "30A-123.45", "confidence": 1.0},
+ "plate": "30A12345"}
 ```
 - `fast` = fast-plate-ocr: chỉ ký tự biển số.
 - `ppocr` = PP-OCRv6: mọi chữ trong ảnh (có thể lẫn nhãn như `330mm`).
+- `plate` = chuỗi biển số đã làm sạch (bỏ nhãn, bỏ dấu phân cách); ưu tiên kết quả PP-OCR, nếu không có thì lấy fast-plate-ocr; `""` khi không engine nào đọc được biển. **Dùng trường này.**
 
 **5 · `/predict/batch?format=json`**
 ```json
@@ -78,7 +80,7 @@ Với video, trả `tracks` thay cho `detections`.
 ```json
 [{"track_id": 3, "n_frames": 12, "engine": "mflpr2",
   "fast": {"text": "51A12345", "confidence": 0.91},
-  "ppocr": {"text": "51A12345", "confidence": 0.97}}]
+  "ppocr": {"text": "51A12345", "confidence": 0.97}, "plate": "51A12345"}]
 ```
 
 ## Ví dụ
