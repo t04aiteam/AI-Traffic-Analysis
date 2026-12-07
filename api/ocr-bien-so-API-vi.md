@@ -371,11 +371,75 @@ Mảng, mỗi entry là 1 track biển số:
 **Lỗi riêng của endpoint này:** `engine` không hợp lệ hoặc video không giải
 mã được → `400`; fusion engine không sẵn sàng → `503`.
 
+### 11. Đọc biển số từ ảnh bất kỳ, tự nhận loại ảnh
+
+**POST `/predict/plates/auto`**
+
+Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn cảnh. Mỗi ảnh được xử lý như sau:
+
+1. Bộ phát hiện xe đếm số xe (cùng model và ngưỡng với `/predict/batch`).
+2. Có xe → cách đọc **scene**: phát hiện biển trên cả ảnh, dual-OCR từng vùng cắt biển.
+   Không có xe → cách đọc **closeup**: dual-OCR cả ảnh (giống `/predict/plates/multiframe` với 1 file).
+3. Nếu cách đọc đầu tiên không ra chuỗi có dạng biển số, chạy cách còn lại và `fallback` = `true`.
+
+Vì sao không phát hiện biển trước: trên 45 ảnh chụp cận biển số, cách này trả 44 kết quả rỗng và 1 biển sai, còn OCR cả ảnh đọc đúng 45/45.
+
+#### Request (form-data + query)
+
+| Field | Kiểu | Bắt buộc/Mặc định | Mô tả |
+|---|---|---|---|
+| files | file[] | Bắt buộc, 1..N | ảnh (loại bất kỳ) và/hoặc zip chứa ảnh |
+| same_plate | bool | `false` | `true`: mọi ảnh là crop của cùng một biển, gộp (`mflpr2`, scale 1) thành một kết quả |
+
+**Ví dụ — curl**
+
+```bash
+curl -X POST 'http://10.8.0.16:7862/predict/plates/auto' -F files=@anh_can.jpg -F files=@duong_pho.jpg
+curl -X POST 'http://10.8.0.16:7862/predict/plates/auto?same_plate=true' -F files=@c1.jpg -F files=@c2.jpg
+```
+
+**Postman:** POST `{{base_url}}/predict/plates/auto` · Body → form-data: `files` (file, lặp lại được) · Params: `same_plate`
+
+#### Response (JSON)
+
+`{"results": [mục, ...]}`, mỗi ảnh một mục, theo thứ tự upload.
+
+| Field | Kiểu | Mô tả |
+|---|---|---|
+| source | str | tên file (đường dẫn trong zip với file trong zip; các tên nối bằng dấu phẩy với `fused`) |
+| type | str | `closeup` \| `scene` \| `fused` \| `error` |
+| plate | str | biển số cần dùng: đã làm sạch, không dấu phân cách; ảnh toàn cảnh lấy biển đọc được có độ tin cậy cao nhất; `""` nếu không có |
+| fallback | bool | cách đọc đầu không ra gì, đã dùng cách còn lại |
+| vehicles | int \| null | số xe phát hiện được (`null` với `fused`) |
+| plates | object[] | mọi kết quả đọc: `{plate, bbox, detector_confidence, fast, ppocr}`; `bbox`/`detector_confidence` là `null` khi đọc cả ảnh |
+| seconds | float | thời gian server xử lý ảnh này (không có ở `fused`) |
+| frames_used | int | chỉ `fused`: số crop đã gộp |
+| error | str | chỉ `error`: lý do bỏ qua file này |
+
+```json
+{"results": [
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+   "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
+               "fast": {"text": "51A01234", "confidence": 0.99},
+               "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
+   "seconds": 10.3},
+  {"source": "clip.mp4", "type": "error", "error": "video not supported here, use /predict/plates/video"}]}
+```
+
+**Lỗi riêng của endpoint này:** cả request không có ảnh nào giải mã được →
+`400`; `same_plate=true` khi fusion không sẵn sàng → `503`. Một file hỏng giữa
+các file tốt chỉ thành mục `error`, không phải lỗi HTTP.
+
 <!-- === kết thúc block endpoint lặp lại === -->
 
 ---
 
 ## Luồng tích hợp (cho backend implementer)
+
+```
+0. Người dùng upload ảnh biển số, không rõ loại (ảnh cận, crop hay toàn cảnh):
+1) POST /predict/plates/auto (files=[img1..imgN]) -> results[i].plate
+```
 
 ```
 A. Ảnh đơn lẻ, loại xe + biển số:

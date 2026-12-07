@@ -109,6 +109,10 @@ plate crop.
 | 15  | `POST /fuse` | `files`=3 crops | `engine=mflpr2&scale=2` | `200`, **PNG** restored plate (no OCR) |
 | 16  | `POST /fuse` | `files`=3 crops | `engine=eott` | `200`, **PNG** binarized plate |
 | 17  | `POST /fuse` | `files`=3 crops | `engine=bogus` | **`400`**, `unknown engine: 'bogus'` |
+| 18  | `POST /predict/plates/auto` | `files`=1 close-up plate photo | — | `200`, `results[0].type="closeup"`, `plate` set, `bbox` null |
+| 19  | `POST /predict/plates/auto` | `files`=1 scene + 1 close-up + 1 `.mp4` | — | `200`, 3 items in upload order: `scene`/`closeup`/`error` |
+| 20  | `POST /predict/plates/auto` | `files`=3 crops of one plate | `same_plate=true` | `200`, one item `type="fused"`, `frames_used=3` |
+| 21  | `POST /predict/plates/auto` | `files`=`.txt`/garbage | — | **`400`**, `no decodable images in upload` |
 
 ### `/predict/batch?format=json` response (scenario 5) — what to check
 
@@ -164,6 +168,7 @@ sequence frame-by-frame — call `POST /reset` before starting an unrelated clip
 | `multiframe` / `video` / `fuse` | `scale` | int | upscale factor — applied by `mflpr2`, **ignored by `eott`** |
 | `multiframe` / `video` | `max_frames` | int | cap on crops/frames fused (default 32) |
 | `video` | `min_frames` | int | min track length to attempt fusion (default 8) |
+| `plates/auto` | `same_plate` | bool | `true`: all files are crops of one plate, fused into one reading (default `false`) |
 
 ---
 

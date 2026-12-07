@@ -59,6 +59,24 @@
       }
     },
     {
+      "name": "Predict plates auto (any image, type auto-detected)",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "files", "type": "file", "src": [] },
+          { "key": "files", "type": "file", "src": [], "disabled": true }
+        ] },
+        "url": {
+          "raw": "{{base_url}}/predict/plates/auto",
+          "host": ["{{base_url}}"], "path": ["predict", "plates", "auto"],
+          "query": [
+            { "key": "same_plate", "value": "true", "disabled": true, "description": "all files are crops of ONE plate: fuse into one reading" }
+          ]
+        },
+        "description": "Any plate image(s): close-up, crop or street scene. One result per image in results[]; use results[i].plate."
+      }
+    },
+    {
       "name": "Predict plates batch (annotated + OCR)",
       "request": {
         "method": "POST", "header": [],

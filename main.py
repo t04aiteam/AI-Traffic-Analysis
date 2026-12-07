@@ -810,8 +810,10 @@ def _auto_inputs(files: list) -> list:
                 (name, None, "video not supported here, use /predict/plates/video")
             )
             continue
-        expanded = list(_expand_one(name, up.file.read(), 0, budget))
+        raw = up.file.read()
+        expanded = list(_expand_one(name, raw, 0, budget))
         if not expanded:
+            logger.warning("plates/auto could not decode %s (%d bytes)", name, len(raw))
             out.append((name, None, "could not decode image"))
         for src, kind, payload in expanded:
             if kind == "image":
@@ -886,7 +888,11 @@ def predict_plates_auto(
         except Exception:  # one bad image must not sink the batch
             logger.exception("plates/auto failed on %s", name)
             results.append(
-                {"source": name, "type": "error", "error": "processing failed, see server log"}
+                {
+                    "source": name,
+                    "type": "error",
+                    "error": "processing failed, see server log",
+                }
             )
     return {"results": results}
 

@@ -106,12 +106,16 @@ def post_one(
         "vehicles": "",
         "sec": 0.0,
         "status": "",
+        "bytes_sent": 0,
+        "error": "",
     }
     t0 = time.perf_counter()
     try:
+        data = path.read_bytes()
+        row["bytes_sent"] = len(data)
         r = client.post(
             f"{url}/predict/plates/auto",
-            files={"files": (path.name, path.read_bytes())},
+            files={"files": (path.name, data)},
         )
         row["status"] = r.status_code
         if r.status_code == 200:
@@ -121,6 +125,7 @@ def post_one(
                 plate=item.get("plate", ""),
                 fallback=item.get("fallback", ""),
                 vehicles=item.get("vehicles", ""),
+                error=item.get("error", ""),
             )
     except httpx.HTTPError as e:
         row["status"] = type(e).__name__

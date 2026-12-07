@@ -366,11 +366,75 @@ Array, one entry per plate track:
 **Errors specific to this endpoint:** `engine` invalid or video undecodable →
 `400`; fusion engine unavailable → `503`.
 
+### 11. Read plates from any image, type auto-detected
+
+**POST `/predict/plates/auto`**
+
+For callers that cannot tell close-ups from scenes. Each image is routed:
+
+1. The vehicle detector counts vehicles (same model and threshold as `/predict/batch`).
+2. Vehicle found → **scene** reader: plate detection on the full image, dual-OCR on each plate crop.
+   No vehicle → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file).
+3. If the first reader returns no plate-shaped text, the other reader runs and `fallback` is `true`.
+
+Why not plate detection first: on 45 close-up plate photos it returned 44 empty reads and 1 wrong plate, while whole-image OCR read 45/45.
+
+#### Request (form-data + query)
+
+| Field | Type | Required/Default | Description |
+|---|---|---|---|
+| files | file[] | Required, 1..N | images (any type) and/or zips of images |
+| same_plate | bool | `false` | `true`: all images are crops of one plate, fused (`mflpr2`, scale 1) into one reading |
+
+**Example — curl**
+
+```bash
+curl -X POST 'http://10.8.0.16:7862/predict/plates/auto' -F files=@closeup.jpg -F files=@street.jpg
+curl -X POST 'http://10.8.0.16:7862/predict/plates/auto?same_plate=true' -F files=@c1.jpg -F files=@c2.jpg
+```
+
+**Postman:** POST `{{base_url}}/predict/plates/auto` · Body → form-data: `files` (file, repeatable) · Params: `same_plate`
+
+#### Response (JSON)
+
+`{"results": [item, ...]}`, one item per image in upload order.
+
+| Field | Type | Description |
+|---|---|---|
+| source | str | file name (path inside the zip for zip members; comma-joined names for `fused`) |
+| type | str | `closeup` \| `scene` \| `fused` \| `error` |
+| plate | str | plate to use: cleaned, no separators; most confident readable plate in a scene; `""` if none |
+| fallback | bool | first reader read nothing, the other one was used |
+| vehicles | int \| null | vehicles detected (`null` for `fused`) |
+| plates | object[] | every reading: `{plate, bbox, detector_confidence, fast, ppocr}`; `bbox`/`detector_confidence` are `null` for whole-image reads |
+| seconds | float | server time for this image (not on `fused`) |
+| frames_used | int | `fused` only: crops fused |
+| error | str | `error` only: why this file was skipped |
+
+```json
+{"results": [
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+   "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
+               "fast": {"text": "51A01234", "confidence": 0.99},
+               "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
+   "seconds": 10.3},
+  {"source": "clip.mp4", "type": "error", "error": "video not supported here, use /predict/plates/video"}]}
+```
+
+**Errors specific to this endpoint:** no decodable image in the whole upload →
+`400`; `same_plate=true` with fusion unavailable → `503`. A bad file among good
+ones is an `error` item, not an HTTP error.
+
 <!-- === end repeatable endpoint block === -->
 
 ---
 
 ## Integration Flows (for backend implementers)
+
+```
+0. User uploads plate images, type unknown (close-up, crop or scene):
+1) POST /predict/plates/auto (files=[img1..imgN]) -> results[i].plate
+```
 
 ```
 A. One-off image, vehicle type + plate:

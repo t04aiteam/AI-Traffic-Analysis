@@ -1,11 +1,15 @@
 # Traffic AI API · Quick reference
 
-Base URL: `http://10.8.0.16:7862` (c09 VPN required) · Uploads: `multipart/form-data` · Query params in the URL · CPU server: 2-25 s per image
+Base URL: `http://10.8.0.16:7862` (c09 VPN) or `http://192.168.103.222:7862` (office LAN), same server · Uploads: `multipart/form-data` · Query params in the URL · CPU server: 2-25 s per image
 
 ## What to send where
 
+**Don't know the image type? Use `/predict/plates/auto`.** It takes any plate image (close-up, cropped plate, or street scene) and picks the right reader itself. The other plate endpoints remain for callers who know the type.
+
 | You have | Send to | Field | Get back |
 |---|---|---|---|
+| **Any plate image(s), type unknown** (recommended) | `/predict/plates/auto` | `files` × 1..N (images or zip) | plate text per image (JSON) |
+| Several crops of the **same** plate, via the auto endpoint | `/predict/plates/auto?same_plate=true` | `files` × N | one fused plate text (JSON) |
 | Cropped plate / close-up plate photo | `/predict/plates/multiframe` | `files` × 1 | plate text (JSON) |
 | Several crops of the **same** plate | `/predict/plates/multiframe` | `files` × N | one fused plate text (JSON) |
 | Street / traffic scene image(s) | `/predict/batch?format=json` | `files` × 1..N | vehicles + plate text (JSON); plates are read only on detected vehicles |
@@ -16,7 +20,7 @@ Base URL: `http://10.8.0.16:7862` (c09 VPN required) · Uploads: `multipart/form
 | Live camera frames, one at a time | `/predict/frame` (after `/reset`) | `file` × 1 | vehicles with stable `track_id` (JSON) |
 | Several same-size crops, restored image only | `/fuse` | `files` × N | restored plate (png), no text |
 
-**Not supported:** zips anywhere except `/predict/batch`; videos anywhere except `/predict/batch` and `/predict/plates/video`; scene images to `/predict/plates/multiframe` (it reads the whole image as one plate, so labels and other text get mixed in).
+**Not supported:** zips anywhere except `/predict/batch` and `/predict/plates/auto`; videos anywhere except `/predict/batch` and `/predict/plates/video`; scene images to `/predict/plates/multiframe` (it reads the whole image as one plate, so labels and other text get mixed in).
 
 ## Accepted formats
 
@@ -24,9 +28,9 @@ Base URL: `http://10.8.0.16:7862` (c09 VPN required) · Uploads: `multipart/form
 |---|---|---|
 | Image | jpg, jpeg, png, bmp, webp, tif, tiff | all except `/predict/plates/video` |
 | Video | mp4, avi, mov, mkv, webm, m4v | `/predict/batch`, `/predict/plates/video` |
-| Zip | zip of images and/or videos (nested zips up to 2 levels; max 500 files, 2 GB unzipped per request) | `/predict/batch` only |
+| Zip | zip of images and/or videos (nested zips up to 2 levels; max 500 files, 2 GB unzipped per request) | `/predict/batch`; `/predict/plates/auto` (images inside the zip only) |
 
-Mixed images, videos and zips can go in one `/predict/batch` request.
+Mixed images, videos and zips can go in one `/predict/batch` request. `/predict/plates/auto` takes images and zips; a video gets its own error item and the other files are still processed.
 
 ## Endpoints
 
@@ -41,6 +45,7 @@ Mixed images, videos and zips can go in one `/predict/batch` request.
 | 7 | POST | `/predict/frame` | `file` × 1 frame; `frame_number` | JSON `{detections, frame_count}` (keeps tracking state) |
 | 8 | POST | `/reset` | none | JSON `{status, message}` (clears tracking state) |
 | 9 | POST | `/fuse` | `files` × N same-size crops; `engine`, `scale` | `image/png` restored plate, no OCR (`eott`: fixed 264×88 black-and-white) |
+| 10 | POST | `/predict/plates/auto` | `files` × 1..N images or zips, any type; `same_plate` | JSON `{results: [{source, type, plate, fallback, vehicles, plates, seconds}]}` |
 
 ## Parameters
 
@@ -53,6 +58,7 @@ Mixed images, videos and zips can go in one `/predict/batch` request.
 | `format` | 5 | `media` | `media`, `json` |
 | `frame_stride` | 5 | `1` | process every Nth video frame |
 | `frame_number` | 7 | none | echoed back as `frame_count` |
+| `same_plate` | 10 | `false` | `true`: all files are crops of one plate, fused into one reading |
 
 ## Responses
 
@@ -83,11 +89,33 @@ Videos return `tracks` instead of `detections`.
   "ppocr": {"text": "51A12345", "confidence": 0.97}, "plate": "51A12345"}]
 ```
 
+**10 · `/predict/plates/auto`**
+```json
+{"results": [
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+   "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
+               "fast": {"text": "51A01234", "confidence": 0.99},
+               "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
+   "seconds": 10.3},
+  {"source": "street.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 2,
+   "plates": [{"plate": "30A12345", "bbox": {"x1": 412, "y1": 630, "x2": 520, "y2": 668},
+               "detector_confidence": 0.81, "fast": {...}, "ppocr": {...}}],
+   "seconds": 2.1},
+  {"source": "clip.mp4", "type": "error", "error": "video not supported here, use /predict/plates/video"}]}
+```
+- One item per image, in upload order (zip members by their path inside the zip).
+- `plate` = the plate to use; `""` when nothing plate-shaped was read. In a scene with several plates it is the most confident one; all are in `plates`.
+- `type`: `closeup` (whole image read as one plate), `scene` (plates detected, each crop read, `bbox` set), `fused` (`same_plate=true`), `error` (that file only; others still processed).
+- How the type is picked: a vehicle in the image → `scene`, else `closeup`; if that reads nothing, the other reader is tried and `fallback` is `true`.
+
 ## Examples
 
 ```bash
 B=http://10.8.0.16:7862
 curl $B/health
+curl -F files=@any_plate_photo.jpg "$B/predict/plates/auto"
+curl -F files=@a.jpg -F files=@street.jpg "$B/predict/plates/auto"
+curl -F files=@c1.jpg -F files=@c2.jpg "$B/predict/plates/auto?same_plate=true"
 curl -F files=@plate.jpg "$B/predict/plates/multiframe?engine=mflpr2&scale=1"
 curl -F files=@a.jpg -F files=@b.jpg "$B/predict/plates/multiframe"
 curl -F files=@scene.jpg $B/predict/plates/batch -o plates.jpg

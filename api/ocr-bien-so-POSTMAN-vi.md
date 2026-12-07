@@ -108,6 +108,10 @@ Chạy theo thứ tự. "scene" = ảnh đường có xe/biển số; "crop" = �
 | 15  | `POST /fuse` | `files`=3 crop | `engine=mflpr2&scale=2` | `200`, **PNG** biển số phục dựng (không OCR) |
 | 16  | `POST /fuse` | `files`=3 crop | `engine=eott` | `200`, **PNG** biển số nhị phân |
 | 17  | `POST /fuse` | `files`=3 crop | `engine=bogus` | **`400`**, `unknown engine: 'bogus'` |
+| 18  | `POST /predict/plates/auto` | `files`=1 ảnh chụp cận biển số | — | `200`, `results[0].type="closeup"`, có `plate`, `bbox` null |
+| 19  | `POST /predict/plates/auto` | `files`=1 ảnh toàn cảnh + 1 ảnh cận + 1 `.mp4` | — | `200`, 3 mục theo thứ tự upload: `scene`/`closeup`/`error` |
+| 20  | `POST /predict/plates/auto` | `files`=3 crop cùng một biển | `same_plate=true` | `200`, một mục `type="fused"`, `frames_used=3` |
+| 21  | `POST /predict/plates/auto` | `files`=`.txt`/rác | — | **`400`**, `no decodable images in upload` |
 
 ### Phản hồi `/predict/batch?format=json` (kịch bản 5) — cần kiểm tra gì
 
@@ -164,6 +168,7 @@ một clip không liên quan.
 | `multiframe` / `video` / `fuse` | `scale` | int | hệ số phóng to — `mflpr2` áp dụng, **`eott` bỏ qua** |
 | `multiframe` / `video` | `max_frames` | int | giới hạn số crop/frame gộp (mặc định 32) |
 | `video` | `min_frames` | int | độ dài track tối thiểu để gộp (mặc định 8) |
+| `plates/auto` | `same_plate` | bool | `true`: mọi file là crop của cùng một biển, gộp thành một kết quả (mặc định `false`) |
 
 ---
 
