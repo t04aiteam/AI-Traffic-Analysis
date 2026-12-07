@@ -626,6 +626,26 @@ class TrafficAnalysisService:
             if len(crops) >= min_frames
         }
 
+    def count_vehicles(self, frame: np.ndarray) -> int:
+        """Count vehicles in one image without touching tracker state.
+
+        Args:
+            frame: BGR image.
+
+        Returns:
+            Number of vehicle boxes at the configured vehicle confidence.
+        """
+        if frame is None or frame.size == 0:
+            return 0
+        det = self.vehicle_detector(
+            frame,
+            verbose=False,
+            imgsz=640,
+            device=self.opts.device,
+            conf=self.opts.vconf,
+        )[0]
+        return len(det.boxes)
+
     def detect_plates_dual_ocr(self, frame: np.ndarray) -> list:
         """Detect plates and run FPO + PPOCRv6-medium on each crop.
 
