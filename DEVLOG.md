@@ -1,13 +1,24 @@
 # DEVLOG · AI-Traffic-Analysis
 
 ## Open ideas
-- [ ] Plate endpoint for full photos: detect plate first, OCR the crop, return JSON text; fall back to whole-image OCR when no plate is found (pinned 2026-11-26, revisit later)
+- [ ] Real street-scene set with hand-labelled plates for `/predict/plates/auto` (the andan/ninhloc set is customer data: only plate-found rates are measured, not correctness)
+- [ ] `/predict/plates/auto` latency: close-ups run vehicle det + whole-image PP-OCR (~10 s alone, median 31 s at 3 concurrent on 8 CPUs); scene-routed images that fall back run both readers
 
 ## Rejected
 - 2026-11-26: Pad close-ups 2-3x before plate detection · 32/45 vs 45/45 for whole-image OCR + cleaning, and adds stray digits
 - 2026-11-26: Ask API users to shrink images before upload · users won't do it; the fix belongs server-side
 
 ## Log
+
+### 2026-12-07 · `/predict/plates/auto`: one endpoint, image type auto-detected [done]
+- **Goal:** integrator's app lets users upload any plate photo without choosing close-up / scene / burst; API picks the reader. Outcome measured: plate exact-match on the 45 front views, plate-found rate on scenes, 0 confident wrong reads
+- **Design** (`utils/plate_router.py`): vehicle detector picks the first reader (vehicle → plate detection + crop OCR, none → whole-image OCR); empty read falls back to the other. `same_plate=true` fuses N crops. Zips accepted; videos/undecodable files get per-file `error` items. Replaces the pinned "detect plate first" idea: detect-first on 45 close-ups = 44 empty + 1 wrong (`scripts/compare_detect_vs_whole.py`)
+- **Staging eval 1 (463aeb7) FAIL:** 32.1.jpg returned `33O10110` (want `19CD23456`): vehicle detector fired on the close-up, plate detector boxed the `330mm` label, fast-plate-ocr hallucinated a plate at 0.51. Fix: `read_plate` takes fast-plate-ocr alone only at ≥ 0.9 (regression tests in `tests/test_plate_router.py`). Eval itself graded 6/45 (bare names vs relative NFC paths, NN ground truth empty) → fixed + `tests/test_eval_ground_truth.py`
+- **Staging eval 2 (430ba05) PASS** (`evals/plates_auto/stage_430ba05.csv`): front views 45/45 exact, 0 wrong. lipla close-ups 168: routed closeup 132 / scene 35 / error 1, plate found 50 (rest are `.2`/`.3`/`.4` back/emblem shots, as before). Scenes 120 (andan 60 + ninhloc 60, redacted): plate found 114/120, routed scene 39 / closeup 81 (vehicle detector at 0.6 misses tight camera shots; whole-image OCR still reads them). Median 31 s close-up / 20 s scene at 3 concurrent requests
+- **Routing share is reported, not gated:** the vehicle detector fires on 35/168 close-ups and misses 81/120 camera shots, yet the fallback reads them; what callers see is the plate, so the gate is exact/wrong + plate-found
+- **Open:** 1.2TL.jpg came back `error` (could not decode) once in 288 requests, 0.2 s; not reproduced in 6 concurrent retries, no OOM (peak 3.2 GB / 8 GB). Undecodable uploads are now logged with byte count
+- **Deploy:** `deploy/box222/deploy.sh stage|promote|unstage` (thin code layer over `traffic-ai:cpu-plate`, rollback container kept). Prod `traffic-ai-7862` = `traffic-ai:cpu-d3902f7`, old one stopped as `traffic-ai-7862-prev`. Smoke on 192.168.103.222:7862: 1.1TL → `51A01234`, 32.1 → `19CD23456` (fallback), 26.1 → `19636NN01`, CSV upload → 400, multiframe unchanged
+- **Tests:** 36 → 55 passing (+6 router, +3 read_plate, +8 endpoint, +2 eval GT); same 4 pre-existing failures (test_batch_endpoint ×2, test_fusion_client ×2)
 
 ### 2026-11-27..2026-12-02 · Handoff docs + `plate` field [done]
 - **Goal:** recipient can call the API from Postman/curl without our help, and gets one usable plate string
