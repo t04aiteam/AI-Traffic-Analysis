@@ -2,6 +2,7 @@
 Copyright (C) 2023 TonAI
 Traffic AI Service - FastAPI Backend for License Plate Recognition
 """
+
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -29,7 +30,7 @@ from utils.plate_text import pick_plate
 app = FastAPI(
     title="Traffic AI Service",
     description="License Plate Recognition API for vehicle detection and tracking",
-    version="1.0.0"
+    version="1.0.0",
 )
 
 # CORS middleware
@@ -46,8 +47,12 @@ DEFAULT_DEVICE = os.environ.get("ALPR_DEVICE", "auto")
 
 # Initialize ALPR Core
 opts = SimpleNamespace(
-    vehicle_weight=os.environ.get("VEHICLE_WEIGHT", "weights/vehicle/vehicle_yolov9s_640_30oct2025.pt"),
-    plate_weight=os.environ.get("PLATE_WEIGHT", "weights/plate/plate_yolo12n_640_2025.pt"),
+    vehicle_weight=os.environ.get(
+        "VEHICLE_WEIGHT", "weights/vehicle/vehicle_yolov9s_640_30oct2025.pt"
+    ),
+    plate_weight=os.environ.get(
+        "PLATE_WEIGHT", "weights/plate/plate_yolo12n_640_2025.pt"
+    ),
     dsort_weight=os.environ.get("DSORT_WEIGHT", "weights/tracking/deepsort/ckpt.t7"),
     vconf=float(os.environ.get("VEHICLE_CONF", "0.6")),
     pconf=float(os.environ.get("PLATE_CONF", "0.25")),
@@ -125,8 +130,8 @@ async def root():
             "/predict/frame": "Process a video frame, stateful tracking (POST)",
             "/predict/batch": "Images/videos/zips -> annotated media or JSON (POST)",
             "/predict/plates/batch": "Plate detect + dual-OCR, annotated (POST)",
-            "/reset": "Reset tracker (POST)"
-        }
+            "/reset": "Reset tracker (POST)",
+        },
     }
 
 
@@ -134,22 +139,22 @@ async def root():
 async def health():
     """Health check endpoint"""
     return HealthResponse(
-        status="healthy",
-        device=str(traffic_service.opts.device),
-        models_loaded=True
+        status="healthy", device=str(traffic_service.opts.device), models_loaded=True
     )
 
 
 @app.post("/predict/frame", response_model=PredictionResponse)
-async def predict_frame(file: UploadFile = File(...), frame_number: Optional[int] = None):
+async def predict_frame(
+    file: UploadFile = File(...), frame_number: Optional[int] = None
+):
     """
     Process a video frame and return vehicle detections with license plates.
     Maintains tracking state across frames.
-    
+
     Args:
         file: Image file representing a video frame
         frame_number: Optional frame number for reference
-        
+
     Returns:
         JSON with list of detections containing track_id, bbox, vehicle_type, license_plate
     """
@@ -158,31 +163,31 @@ async def predict_frame(file: UploadFile = File(...), frame_number: Optional[int
         contents = await file.read()
         nparr = np.frombuffer(contents, np.uint8)
         frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-        
+
         if frame is None:
             raise HTTPException(status_code=400, detail="Invalid frame")
-        
+
         # Process frame (maintains tracking state)
         _ = traffic_service.process_frame(frame)
-        
+
         # Extract detections
         detections = []
         for track_id, vehicle in traffic_service.vehicles.items():
             bbox_xyxy = vehicle.bbox_xyxy
-            
+
             detection = VehicleDetection(
                 track_id=track_id,
                 bbox=BoundingBox(
                     x1=float(bbox_xyxy[0]),
                     y1=float(bbox_xyxy[1]),
                     x2=float(bbox_xyxy[2]),
-                    y2=float(bbox_xyxy[3])
+                    y2=float(bbox_xyxy[3]),
                 ),
                 vehicle_type=vehicle.vehicle_type if vehicle.vehicle_type else None,
                 license_plate=vehicle.plate_number if vehicle.plate_number else None,
-                confidence=float(vehicle.ocr_conf) if vehicle.ocr_conf > 0 else None
+                confidence=float(vehicle.ocr_conf) if vehicle.ocr_conf > 0 else None,
             )
-            
+
             # Add plate bbox if available
             if vehicle.license_plate_bbox is not None:
                 plate_bbox = vehicle.license_plate_bbox
@@ -190,15 +195,12 @@ async def predict_frame(file: UploadFile = File(...), frame_number: Optional[int
                     x1=float(plate_bbox[0]),
                     y1=float(plate_bbox[1]),
                     x2=float(plate_bbox[2]),
-                    y2=float(plate_bbox[3])
+                    y2=float(plate_bbox[3]),
                 )
-            
+
             detections.append(detection)
-        
-        return PredictionResponse(
-            detections=detections,
-            frame_count=frame_number
-        )
+
+        return PredictionResponse(detections=detections, frame_count=frame_number)
 
     except HTTPException:
         raise
@@ -233,7 +235,7 @@ async def get_config():
         "sr_scale": getattr(traffic_service, "sr_scale", 2),
         "use_deepsort": traffic_service.deepsort,
         "read_plate": traffic_service.read_plate,
-        "language": traffic_service.lang
+        "language": traffic_service.lang,
     }
 
 
@@ -241,9 +243,9 @@ _IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff", ".gif"}
 _VID_EXT = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
 # Anti-DoS limits for the smart-input expander (zip bombs / oversized media).
-_MAX_ZIP_DEPTH = 2                       # nested-zip recursion cap
-_MAX_MEMBERS = 500                       # total files expanded per request
-_MAX_ENTRY_BYTES = 300 * 1024 * 1024     # per zip member (uncompressed)
+_MAX_ZIP_DEPTH = 2  # nested-zip recursion cap
+_MAX_MEMBERS = 500  # total files expanded per request
+_MAX_ENTRY_BYTES = 300 * 1024 * 1024  # per zip member (uncompressed)
 _MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024  # summed uncompressed across request
 
 
@@ -271,7 +273,11 @@ def _expand_one(name, raw, depth=0, budget=None):
                 logger.warning("zip member cap (%d) hit, stopping", _MAX_MEMBERS)
                 return
             if info.file_size > _MAX_ENTRY_BYTES:
-                logger.warning("zip member %s too large (%d), skipping", info.filename, info.file_size)
+                logger.warning(
+                    "zip member %s too large (%d), skipping",
+                    info.filename,
+                    info.file_size,
+                )
                 continue
             budget["bytes"] += info.file_size
             if budget["bytes"] > _MAX_TOTAL_BYTES:
@@ -279,14 +285,14 @@ def _expand_one(name, raw, depth=0, budget=None):
                 return
             yield from _expand_one(info.filename, zf.read(info), depth + 1, budget)
         return
-    if ext in _IMG_EXT or ext not in _VID_EXT:          # image, or sniff unknown
+    if ext in _IMG_EXT or ext not in _VID_EXT:  # image, or sniff unknown
         arr = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         if arr is not None:
             yield (name, "image", arr)
             return
-        if ext in _IMG_EXT:                              # named image but undecodable
+        if ext in _IMG_EXT:  # named image but undecodable
             return
-    if ext in _VID_EXT or ext not in _IMG_EXT:           # video, or sniff unknown
+    if ext in _VID_EXT or ext not in _IMG_EXT:  # video, or sniff unknown
         frames = _read_video_frames(raw)
         if frames:
             yield (name, "video", frames)
@@ -305,14 +311,22 @@ def _vehicle_entry(track_id, vehicle):
         "vehicle_type": vehicle.vehicle_type or None,
         "license_plate": vehicle.plate_number or None,
         "confidence": float(vehicle.ocr_conf) if vehicle.ocr_conf > 0 else None,
-        "bbox": {"x1": float(b[0]), "y1": float(b[1]),
-                 "x2": float(b[2]), "y2": float(b[3])},
+        "bbox": {
+            "x1": float(b[0]),
+            "y1": float(b[1]),
+            "x2": float(b[2]),
+            "y2": float(b[3]),
+        },
         "plate_bbox": None,
     }
     if vehicle.license_plate_bbox is not None:
         pb = vehicle.license_plate_bbox
-        entry["plate_bbox"] = {"x1": float(pb[0]), "y1": float(pb[1]),
-                               "x2": float(pb[2]), "y2": float(pb[3])}
+        entry["plate_bbox"] = {
+            "x1": float(pb[0]),
+            "y1": float(pb[1]),
+            "x2": float(pb[2]),
+            "y2": float(pb[3]),
+        }
     return entry
 
 
@@ -331,8 +345,13 @@ def _tracks_video(name, frames, stride):
             e = tracks.setdefault(int(tid), {"frames_seen": 0})
             e.update(_vehicle_entry(tid, v))
             e["frames_seen"] = e.get("frames_seen", 0) + 1
-    return {"source": name, "kind": "video", "n_frames": len(frames),
-            "stride": stride, "tracks": list(tracks.values())}
+    return {
+        "source": name,
+        "kind": "video",
+        "n_frames": len(frames),
+        "stride": stride,
+        "tracks": list(tracks.values()),
+    }
 
 
 def _annotate_video(frames, stride):
@@ -379,14 +398,21 @@ def predict_batch(
 
     inputs = list(_expand_inputs(files))
     if not inputs:
-        raise HTTPException(status_code=400, detail="no decodable images/videos in upload")
+        raise HTTPException(
+            status_code=400, detail="no decodable images/videos in upload"
+        )
 
     if format == "json":
         results = []
         for name, kind, payload in inputs:
             if kind == "image":
-                results.append({"source": name, "kind": "image",
-                                "detections": _detections_image(payload)})
+                results.append(
+                    {
+                        "source": name,
+                        "kind": "image",
+                        "detections": _detections_image(payload),
+                    }
+                )
             else:
                 results.append(_tracks_video(name, payload, stride))
         return {"results": results}
@@ -397,11 +423,15 @@ def predict_batch(
         stem = pathlib.PurePosixPath(name.replace("\\", "/")).stem or "out"
         try:
             if kind == "image":
-                ok, buf = cv2.imencode(".jpg", traffic_service.detect_vehicles_only(payload))
+                ok, buf = cv2.imencode(
+                    ".jpg", traffic_service.detect_vehicles_only(payload)
+                )
                 if ok:
                     outputs.append((f"{stem}_pred.jpg", buf.tobytes(), "image/jpeg"))
             else:
-                outputs.append((f"{stem}_pred.mp4", _annotate_video(payload, stride), "video/mp4"))
+                outputs.append(
+                    (f"{stem}_pred.mp4", _annotate_video(payload, stride), "video/mp4")
+                )
         except Exception as e:
             logger.warning("Skipping %s: %s", name, e)
 
@@ -410,8 +440,11 @@ def predict_batch(
 
     if len(outputs) == 1:
         fn, data, mt = outputs[0]
-        return StreamingResponse(io.BytesIO(data), media_type=mt,
-                                 headers={"Content-Disposition": f'attachment; filename="{fn}"'})
+        return StreamingResponse(
+            io.BytesIO(data),
+            media_type=mt,
+            headers={"Content-Disposition": f'attachment; filename="{fn}"'},
+        )
 
     zip_buf = io.BytesIO()
     seen: dict[str, int] = {}
@@ -452,9 +485,8 @@ def predict_plates_batch(files: List[UploadFile] = File(...)):
         nparr = np.frombuffer(contents, np.uint8)
         frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         raw_name = (
-            pathlib.PurePosixPath(
-                (upload.filename or "").replace("\\", "/")
-            ).name or f"image_{len(results)}.jpg"
+            pathlib.PurePosixPath((upload.filename or "").replace("\\", "/")).name
+            or f"image_{len(results)}.jpg"
         )
         if not raw_name.lower().endswith((".jpg", ".jpeg")):
             base = raw_name.rsplit(".", 1)[0] if "." in raw_name else raw_name
@@ -475,10 +507,24 @@ def predict_plates_batch(files: List[UploadFile] = File(...)):
                 label1 = f"FAST: {fpo_text} ({fpo_conf:.2f})"
                 label2 = f"PPO: {ppo_text} ({ppo_conf:.2f})"
                 cy = max(y1 - 22, 0)
-                cv2.putText(annotated, label1, (x1, cy),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 100, 0), 2)
-                cv2.putText(annotated, label2, (x1, max(cy - 18, 0)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 100, 0), 2)
+                cv2.putText(
+                    annotated,
+                    label1,
+                    (x1, cy),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    (255, 100, 0),
+                    2,
+                )
+                cv2.putText(
+                    annotated,
+                    label2,
+                    (x1, max(cy - 18, 0)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    (255, 100, 0),
+                    2,
+                )
             ok, buf = cv2.imencode(".jpg", annotated)
             if not ok:
                 continue
@@ -626,7 +672,8 @@ def predict_plates_video(
         raise HTTPException(status_code=400, detail="could not decode video")
 
     bursts = traffic_service.collect_plate_bursts(
-        frames, min_frames=min_frames, max_frames=max_frames)
+        frames, min_frames=min_frames, max_frames=max_frames
+    )
 
     results = []
     for track_id, crops in bursts.items():
@@ -636,22 +683,25 @@ def predict_plates_video(
         except FusionUnavailable as e:
             raise HTTPException(status_code=503, detail=str(e))
         fast, ppocr = _dual_ocr(restored)
-        results.append({
-            "track_id": int(track_id),
-            "n_frames": len(crops),
-            "engine": engine,
-            "fast": fast,
-            "ppocr": ppocr,
-            "plate": pick_plate(fast["text"], ppocr["text"]),
-        })
+        results.append(
+            {
+                "track_id": int(track_id),
+                "n_frames": len(crops),
+                "engine": engine,
+                "fast": fast,
+                "ppocr": ppocr,
+                "plate": pick_plate(fast["text"], ppocr["text"]),
+            }
+        )
     return results
 
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(
         app,
         host=os.environ.get("HOST", "0.0.0.0"),
         port=int(os.environ.get("PORT", "7862")),
-        log_level="info"
+        log_level="info",
     )

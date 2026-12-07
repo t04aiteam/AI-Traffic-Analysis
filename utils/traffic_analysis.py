@@ -12,7 +12,7 @@ from tracking.deep_sort import DeepSort
 from tracking.sort import Sort
 from utils.utils import (
     BGR_COLORS,
-    VEHICLES,   
+    VEHICLES,
     Vehicle,
     check_image_size,
     check_legit_plate,
@@ -32,7 +32,7 @@ PPOCR_DET_CAP = dict(text_det_limit_type="max", text_det_limit_side_len=960)
 class TrafficAnalysisService:
     """
     AI Traffic Analysis Service - Core processing pipeline.
-    
+
     Analyzes traffic scenes with vehicle detection, license plate recognition,
     and multi-object tracking capabilities.
 
@@ -64,12 +64,16 @@ class TrafficAnalysisService:
 
         # OCR
         self.read_plate = bool(getattr(self.opts, "read_plate", True))
-        self.ocr_engine_name = str(getattr(self.opts, "ocr_engine", "paddle")).strip().lower()
+        self.ocr_engine_name = (
+            str(getattr(self.opts, "ocr_engine", "paddle")).strip().lower()
+        )
         self._init_ocr_engine()
         self.ocr_thres: float = float(getattr(self.opts, "ocr_thres", 0.9))
 
         # Super-resolution (optional, applied to plate crop before OCR)
-        self.sr_engine_name = str(getattr(self.opts, "sr_engine", "none")).strip().lower()
+        self.sr_engine_name = (
+            str(getattr(self.opts, "sr_engine", "none")).strip().lower()
+        )
         self.sr_scale = int(getattr(self.opts, "sr_scale", 2))
         self._init_sr_engine()
 
@@ -81,7 +85,9 @@ class TrafficAnalysisService:
 
         # Tracking
         self.deepsort: bool = bool(getattr(self.opts, "deepsort", False))
-        self.dsort_weight: str = str(getattr(self.opts, "dsort_weight", "weights/tracking/deepsort/ckpt.t7"))
+        self.dsort_weight: str = str(
+            getattr(self.opts, "dsort_weight", "weights/tracking/deepsort/ckpt.t7")
+        )
         self.vehicles: Dict[int, Vehicle] = {}
         self._init_tracker()
 
@@ -143,6 +149,7 @@ class TrafficAnalysisService:
         engine = self.ocr_engine_name
         if engine == "paddle":
             from paddleocr import PaddleOCR
+
             ocr_kwargs = dict(
                 use_doc_orientation_classify=False,
                 use_doc_unwarping=False,
@@ -159,14 +166,17 @@ class TrafficAnalysisService:
             self._ocr_predict = self._ocr_predict_paddle
         elif engine in ("fpo", "fast-plate-ocr", "fastplateocr"):
             from fast_plate_ocr import LicensePlateRecognizer
+
             model_name = str(getattr(self.opts, "fpo_model", "cct-s-v2-global-model"))
             device = "cuda" if self._is_cuda else "cpu"
             self.ocr = LicensePlateRecognizer(model_name, device=device)
             self._ocr_predict = self._ocr_predict_fpo
         elif engine in ("ppv6", "ppocr-v6", "ppocrv6", "ppocr_v6"):
             import os as _os
+
             _os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
             from paddleocr import PaddleOCR
+
             self.ocr = PaddleOCR(
                 text_detection_model_name="PP-OCRv6_medium_det",
                 text_recognition_model_name="PP-OCRv6_medium_rec",
@@ -181,7 +191,9 @@ class TrafficAnalysisService:
             self.ocr = None
             self._ocr_predict = lambda img: ("", 0.0)
         else:
-            raise ValueError(f"Unknown OCR_ENGINE: {engine!r} (expected 'paddle', 'ppv6', 'fpo', or 'none')")
+            raise ValueError(
+                f"Unknown OCR_ENGINE: {engine!r} (expected 'paddle', 'ppv6', 'fpo', or 'none')"
+            )
 
     def _ocr_predict_paddle(self, plate_image):
         results = self.ocr.predict(input=plate_image)
@@ -214,6 +226,7 @@ class TrafficAnalysisService:
 
     def _init_sr_engine(self) -> None:
         from utils.sr import create_sr_engine
+
         self.sr_engine = create_sr_engine(
             self.sr_engine_name,
             device=str(self.opts.device),
@@ -226,8 +239,13 @@ class TrafficAnalysisService:
         if not plate_info:
             return "", 0.0
         plate_info = re.sub(r"[^A-Za-z0-9\-.]", "", plate_info)
-        if plate_info and len(plate_info) > 2 and plate_info[0].isalpha() and plate_info[2] == 'C':
-            plate_info = plate_info[:2] + '0' + plate_info[3:]
+        if (
+            plate_info
+            and len(plate_info) > 2
+            and plate_info[0].isalpha()
+            and plate_info[2] == "C"
+        ):
+            plate_info = plate_info[:2] + "0" + plate_info[3:]
         return plate_info, conf_val
 
     def process_frame(self, frame: np.ndarray) -> np.ndarray:
@@ -248,7 +266,11 @@ class TrafficAnalysisService:
         boxes = detection.boxes
 
         det_xyxy = boxes.xyxy.cpu().numpy() if len(boxes) else np.empty((0, 4))
-        det_cls = boxes.cls.cpu().numpy().astype(int) if len(boxes) else np.empty((0,), dtype=int)
+        det_cls = (
+            boxes.cls.cpu().numpy().astype(int)
+            if len(boxes)
+            else np.empty((0,), dtype=int)
+        )
 
         label_lookup = VEHICLES.get(self.lang, VEHICLES.get("en", []))
 
@@ -293,7 +315,11 @@ class TrafficAnalysisService:
 
             x1, y1, x2, y2 = v.bbox_xyxy
             cv2.rectangle(
-                displayed_frame, (int(x1), int(y1)), (int(x2), int(y2)), compute_color(tid), 1
+                displayed_frame,
+                (int(x1), int(y1)),
+                (int(x2), int(y2)),
+                compute_color(tid),
+                1,
             )
 
             if det_xyxy.shape[0] > 0:
@@ -394,7 +420,9 @@ class TrafficAnalysisService:
                         cropped_plate = np.zeros((8, 8, 3), dtype=np.uint8)
 
                     v.plate_image = cropped_plate
-                    v.license_plate_bbox = pxyxy + np.array([box[0], box[1], box[0], box[1]])
+                    v.license_plate_bbox = pxyxy + np.array(
+                        [box[0], box[1], box[0], box[1]]
+                    )
                     with_plate.append(v)
 
                 for v in with_plate:
@@ -471,12 +499,15 @@ class TrafficAnalysisService:
             if self._dual_ocr_ready:
                 return
             from fast_plate_ocr import LicensePlateRecognizer
+
             device = "cuda" if self._is_cuda else "cpu"
             model_name = str(getattr(self.opts, "fpo_model", "cct-s-v2-global-model"))
             self._dual_fpo = LicensePlateRecognizer(model_name, device=device)
             import os as _os
+
             _os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
             from paddleocr import PaddleOCR
+
             self._dual_ppocr = PaddleOCR(
                 text_detection_model_name="PP-OCRv6_medium_det",
                 text_recognition_model_name="PP-OCRv6_medium_rec",
@@ -515,7 +546,9 @@ class TrafficAnalysisService:
             return text, conf
         return "", 0.0
 
-    def collect_plate_bursts(self, frames: list, min_frames: int = 8, max_frames: int = 32) -> dict:
+    def collect_plate_bursts(
+        self, frames: list, min_frames: int = 8, max_frames: int = 32
+    ) -> dict:
         """Group per-track plate crops across frames.
 
         Args:
@@ -533,15 +566,20 @@ class TrafficAnalysisService:
             if frame is None or frame.size == 0:
                 continue
             det = self.vehicle_detector(
-                frame, verbose=False, imgsz=640,
-                device=self.opts.device, conf=self.opts.vconf,
+                frame,
+                verbose=False,
+                imgsz=640,
+                device=self.opts.device,
+                conf=self.opts.vconf,
             )[0]
             boxes = det.boxes
             if len(boxes) == 0:
                 continue
             try:
                 if self.deepsort:
-                    outputs = self.tracker.update(boxes.cpu().xywh, boxes.cpu().conf, frame)
+                    outputs = self.tracker.update(
+                        boxes.cpu().xywh, boxes.cpu().conf, frame
+                    )
                 else:
                     outputs = self.tracker.update(boxes.cpu().xyxy).astype(int)
             except Exception:
@@ -554,7 +592,7 @@ class TrafficAnalysisService:
             for i in range(len(outputs)):
                 tid = int(outputs[i, -1])
                 x1, y1, x2, y2 = outputs[i, :4]
-                vcrop = frame[max(y1, 0):max(y2, 0), max(x1, 0):max(x2, 0), :]
+                vcrop = frame[max(y1, 0) : max(y2, 0), max(x1, 0) : max(x2, 0), :]
                 if vcrop.size == 0:
                     continue
                 tids.append(tid)
@@ -563,8 +601,11 @@ class TrafficAnalysisService:
                 continue
 
             pdets = self.plate_detector(
-                vcrops, verbose=False, imgsz=640,
-                device=self.opts.device, conf=self.opts.pconf,
+                vcrops,
+                verbose=False,
+                imgsz=640,
+                device=self.opts.device,
+                conf=self.opts.pconf,
             )
             for idx, pdet in enumerate(pdets):
                 plate_xyxy = pdet.boxes.xyxy
@@ -614,10 +655,17 @@ class TrafficAnalysisService:
                 continue
             fpo_text, fpo_conf = self._ocr_plates_fpo(crop)
             ppocr_text, ppocr_conf = self._ocr_plates_ppocr(crop)
-            results.append({
-                "bbox": {"x1": int(x1), "y1": int(y1), "x2": int(x2), "y2": int(y2)},
-                "confidence": conf,
-                "fpo": {"text": fpo_text, "confidence": fpo_conf},
-                "ppocr": {"text": ppocr_text, "confidence": ppocr_conf},
-            })
+            results.append(
+                {
+                    "bbox": {
+                        "x1": int(x1),
+                        "y1": int(y1),
+                        "x2": int(x2),
+                        "y2": int(y2),
+                    },
+                    "confidence": conf,
+                    "fpo": {"text": fpo_text, "confidence": fpo_conf},
+                    "ppocr": {"text": ppocr_text, "confidence": ppocr_conf},
+                }
+            )
         return results
