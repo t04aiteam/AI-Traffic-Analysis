@@ -144,12 +144,13 @@ def load_gt(path: str) -> dict:
         }
 
 
-def summarise(rows: list, gt: dict) -> dict:
+def summarise(rows: list, gt: dict, redact: tuple = ()) -> dict:
     """Compute per-label and ground-truth metrics.
 
     Args:
         rows: result rows from post_one.
         gt: {relative image path: expected plate}.
+        redact: labels never graded or printed (customer images).
 
     Returns:
         Metrics dict, plus 'gt_misses' listing every non-exact graded row.
@@ -169,7 +170,7 @@ def summarise(rows: list, gt: dict) -> dict:
             "fallback": sum(r["fallback"] is True for r in ok),
             "median_sec": sorted(r["sec"] for r in ok)[len(ok) // 2] if ok else None,
         }
-    graded = [r for r in rows if r["image"] in gt]
+    graded = [r for r in rows if r["image"] in gt and r["label"] not in redact]
     m["gt"] = {
         "n": len(graded),
         "exact": sum(r["plate"] == gt[r["image"]] for r in graded),
@@ -227,7 +228,7 @@ def main() -> int:
             if i % 20 == 0 or i == len(futures):
                 print(f"  {i}/{len(futures)}", flush=True)
 
-    m = summarise(rows, gt)
+    m = summarise(rows, gt, tuple(a.redact))
     for r in rows:
         r["plate_found"] = bool(r["plate"])
         if r["label"] in a.redact:
