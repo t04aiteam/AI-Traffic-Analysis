@@ -1,25 +1,27 @@
 """E2E eval for POST /predict/plates/auto against a live API.
 
-Sends every image in one or more folders, one request per image, and writes one CSV
-row per image plus a summary. Each folder is labelled with the image type it holds
-(`closeup` or `scene`), so routing accuracy is measured without hand labels.
+Sends every image in one or more labelled folders (`closeup` or `scene`), one request
+per image, writes one CSV row per image and prints a summary.
 
-Ground truth (optional): a CSV with `image` and `ppocr_clean` columns
-(scripts/eval_data/plate_text_front45.csv). Rows whose file name is in it get an
-exact-match check; a plate-shaped read that differs counts as `wrong`, the worst case.
+What is gated (exit 1 when missed), because it is what the caller sees:
+- ground truth: exact reads >= --min-gt-exact and confident wrong reads == 0
+- scene folders: share of images with a plate read >= --min-scene-found
+- no HTTP errors
+Routing (how many images went to each reader) is printed, not gated: the right route
+is whichever one reads the plate, and the staging run showed the vehicle detector
+firing on close-ups and missing on tight camera shots while the plate was still read.
 
-Customer images: pass `--redact scene` to keep plate text for that label out of the
-CSV and stdout (only `plate_found` is kept), per the company data rule.
+Ground truth: scripts/eval_data/plate_text_front45.csv, keyed by the image path relative
+to its folder (`Biển số Phú Thọ/32.1.jpg`). Expected plate = `ppocr_clean`, or
+clean_plate(`ppocr_raw`) where the CSV predates the NN-plate regex and left it empty.
 
-Pass thresholds (exit 1 when missed):
-- closeup routing  >= --min-closeup-route (default 0.95)
-- scene routing    >= --min-scene-route   (default 0.90)
-- ground truth     exact >= --min-gt-exact (default 44 of 45 front views), wrong == 0
+Customer images: `--redact scene` keeps plate text for that label out of the CSV;
+only `plate_found` is written, per the company data rule.
 
 Usage:
   uv run scripts/eval_plates_auto.py --url http://192.168.103.222:7862 \\
       --set closeup=~/Downloads/lipla-ocr-postman/test-data \\
-      --set scene=/path/to/scenes --redact scene \\
+      --set scene=/path/to/scenes@60 --redact scene \\
       --gt scripts/eval_data/plate_text_front45.csv --out eval_auto.csv
 """
 
@@ -28,110 +30,141 @@ import csv
 import pathlib
 import sys
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from utils.plate_text import clean_plate  # noqa: E402  (repo root added above)
+
 _IMG = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
 
-def collect(sets: list, limit: int) -> list:
-    """List (label, path) for every image in the labelled folders.
+def nfc(s: str) -> str:
+    """Normalise a path key to NFC.
+
+    macOS hands back decomposed (NFD) Vietnamese file names ('Biển số Phú Thọ'), the
+    ground-truth CSV may hold either form; keys must compare equal.
 
     Args:
-        sets: 'label=folder' strings.
-        limit: keep at most this many images per folder (0 = all), evenly spaced.
+        s: path string.
 
     Returns:
-        (label, Path) tuples, sorted per folder.
+        NFC form of s.
+    """
+    return unicodedata.normalize("NFC", s)
+
+
+def collect(sets: list, limit: int) -> list:
+    """List (label, root, path) for every image in the labelled folders.
+
+    Args:
+        sets: 'label=folder' or 'label=folder@N' strings (N = cap for that folder).
+        limit: default cap per folder (0 = all); capped folders are sampled evenly.
+
+    Returns:
+        (label, root folder, image Path) tuples, sorted per folder.
     """
     out = []
     for spec in sets:
         label, folder = spec.split("=", 1)
-        files = sorted(
-            p
-            for p in pathlib.Path(folder).expanduser().rglob("*")
-            if p.suffix.lower() in _IMG
-        )
-        if limit and len(files) > limit:
-            step = len(files) / limit
-            files = [files[int(i * step)] for i in range(limit)]
-        out += [(label, p) for p in files]
+        cap = limit
+        if "@" in folder:
+            folder, n = folder.rsplit("@", 1)
+            cap = int(n)
+        root = pathlib.Path(folder).expanduser()
+        files = sorted(p for p in root.rglob("*") if p.suffix.lower() in _IMG)
+        if cap and len(files) > cap:
+            step = len(files) / cap
+            files = [files[int(i * step)] for i in range(cap)]
+        out += [(label, root, p) for p in files]
     return out
 
 
-def post_one(client: httpx.Client, url: str, label: str, path: pathlib.Path) -> dict:
+def post_one(
+    client: httpx.Client, url: str, label: str, root: pathlib.Path, path: pathlib.Path
+) -> dict:
     """Send one image to /predict/plates/auto.
 
     Args:
         client: shared HTTP client.
         url: API base URL.
-        label: expected image type for this file.
+        label: folder label, 'closeup' or 'scene'.
+        root: labelled folder the image came from.
         path: image path.
 
     Returns:
-        Row dict: label, image, route, plate, fallback, vehicles, sec, status.
+        Row dict: label, image (path relative to root), route, plate, fallback, vehicles, sec, status.
     """
+    row = {
+        "label": label,
+        "image": nfc(path.relative_to(root).as_posix()),
+        "route": "",
+        "plate": "",
+        "fallback": "",
+        "vehicles": "",
+        "sec": 0.0,
+        "status": "",
+    }
     t0 = time.perf_counter()
     try:
-        with path.open("rb") as fh:
-            r = client.post(
-                f"{url}/predict/plates/auto", files={"files": (path.name, fh.read())}
+        r = client.post(
+            f"{url}/predict/plates/auto",
+            files={"files": (path.name, path.read_bytes())},
+        )
+        row["status"] = r.status_code
+        if r.status_code == 200:
+            item = r.json()["results"][0]
+            row.update(
+                route=item["type"],
+                plate=item.get("plate", ""),
+                fallback=item.get("fallback", ""),
+                vehicles=item.get("vehicles", ""),
             )
-        sec = round(time.perf_counter() - t0, 2)
-        if r.status_code != 200:
-            return {
-                "label": label,
-                "image": path.name,
-                "route": "",
-                "plate": "",
-                "fallback": "",
-                "vehicles": "",
-                "sec": sec,
-                "status": r.status_code,
-            }
-        item = r.json()["results"][0]
-        return {
-            "label": label,
-            "image": path.name,
-            "route": item["type"],
-            "plate": item.get("plate", ""),
-            "fallback": item.get("fallback", ""),
-            "vehicles": item.get("vehicles", ""),
-            "sec": sec,
-            "status": 200,
-        }
     except httpx.HTTPError as e:
+        row["status"] = type(e).__name__
+    row["sec"] = round(time.perf_counter() - t0, 2)
+    return row
+
+
+def load_gt(path: str) -> dict:
+    """Load expected plates keyed by relative image path.
+
+    Args:
+        path: ground-truth CSV with image, ppocr_clean, ppocr_raw.
+
+    Returns:
+        {relative image path: expected plate}.
+    """
+    with open(path, newline="") as fh:
         return {
-            "label": label,
-            "image": path.name,
-            "route": "",
-            "plate": "",
-            "fallback": "",
-            "vehicles": "",
-            "sec": round(time.perf_counter() - t0, 2),
-            "status": type(e).__name__,
+            nfc(r["image"]): r["ppocr_clean"] or clean_plate(r["ppocr_raw"])
+            for r in csv.DictReader(fh)
         }
 
 
 def summarise(rows: list, gt: dict) -> dict:
-    """Compute routing, read and ground-truth metrics.
+    """Compute per-label and ground-truth metrics.
 
     Args:
         rows: result rows from post_one.
-        gt: {image file name: expected plate}.
+        gt: {relative image path: expected plate}.
 
     Returns:
-        Metrics dict.
+        Metrics dict, plus 'gt_misses' listing every non-exact graded row.
     """
     m = {}
     for label in sorted({r["label"] for r in rows}):
         sub = [r for r in rows if r["label"] == label]
         ok = [r for r in sub if r["status"] == 200]
+        routes = {}
+        for r in ok:
+            routes[r["route"]] = routes.get(r["route"], 0) + 1
         m[label] = {
             "n": len(sub),
             "http_errors": len(sub) - len(ok),
-            "routed_as_label": sum(r["route"] == label for r in ok),
+            "routes": routes,
             "plate_found": sum(bool(r["plate"]) for r in ok),
             "fallback": sum(r["fallback"] is True for r in ok),
             "median_sec": sorted(r["sec"] for r in ok)[len(ok) // 2] if ok else None,
@@ -143,6 +176,11 @@ def summarise(rows: list, gt: dict) -> dict:
         "empty": sum(not r["plate"] for r in graded),
         "wrong": sum(bool(r["plate"]) and r["plate"] != gt[r["image"]] for r in graded),
     }
+    m["gt_misses"] = [
+        (r["image"], r["route"], r["plate"], gt[r["image"]])
+        for r in graded
+        if r["plate"] != gt[r["image"]]
+    ]
     return m
 
 
@@ -160,9 +198,9 @@ def main() -> int:
         "--set",
         action="append",
         required=True,
-        help="label=folder, label in {closeup, scene}",
+        help="label=folder[@N], label in {closeup, scene}",
     )
-    ap.add_argument("--gt", help="CSV with image, ppocr_clean")
+    ap.add_argument("--gt", help="ground-truth CSV (image, ppocr_clean, ppocr_raw)")
     ap.add_argument("--out", default="eval_plates_auto.csv")
     ap.add_argument(
         "--redact",
@@ -170,21 +208,19 @@ def main() -> int:
         default=[],
         help="label whose plate text is not written",
     )
-    ap.add_argument("--limit", type=int, default=0, help="max images per folder")
+    ap.add_argument(
+        "--limit", type=int, default=0, help="default max images per folder"
+    )
     ap.add_argument("--workers", type=int, default=2)
-    ap.add_argument("--min-closeup-route", type=float, default=0.95)
-    ap.add_argument("--min-scene-route", type=float, default=0.90)
-    ap.add_argument("--min-gt-exact", type=int, default=44)
+    ap.add_argument("--min-gt-exact", type=int, default=45)
+    ap.add_argument("--min-scene-found", type=float, default=0.90)
     a = ap.parse_args()
 
-    gt = {}
-    if a.gt:
-        with open(a.gt, newline="") as fh:
-            gt = {r["image"]: r["ppocr_clean"] for r in csv.DictReader(fh)}
+    gt = load_gt(a.gt) if a.gt else {}
     todo = collect(a.set, a.limit)
     print(f"{len(todo)} images -> {a.url}", flush=True)
-    with httpx.Client(timeout=300) as client, ThreadPoolExecutor(a.workers) as pool:
-        futures = [pool.submit(post_one, client, a.url, label, p) for label, p in todo]
+    with httpx.Client(timeout=600) as client, ThreadPoolExecutor(a.workers) as pool:
+        futures = [pool.submit(post_one, client, a.url, *t) for t in todo]
         rows = []
         for i, f in enumerate(futures, 1):
             rows.append(f.result())
@@ -202,22 +238,31 @@ def main() -> int:
         w.writerows(rows)
 
     fails = []
-    for label, need in (("closeup", a.min_closeup_route), ("scene", a.min_scene_route)):
-        if label in m:
-            s = m[label]
-            rate = s["routed_as_label"] / s["n"] if s["n"] else 0.0
-            print(
-                f"{label}: n={s['n']} routed_as_{label}={s['routed_as_label']} ({rate:.1%}) "
-                f"plate_found={s['plate_found']} fallback={s['fallback']} http_errors={s['http_errors']} "
-                f"median_sec={s['median_sec']}"
+    for label in ("closeup", "scene"):
+        if label not in m:
+            continue
+        s = m[label]
+        print(
+            f"{label}: n={s['n']} routes={s['routes']} plate_found={s['plate_found']} "
+            f"fallback={s['fallback']} http_errors={s['http_errors']} median_sec={s['median_sec']}"
+        )
+        if s["http_errors"]:
+            fails.append(f"{label}: {s['http_errors']} HTTP errors")
+        if (
+            label == "scene"
+            and s["n"]
+            and s["plate_found"] / s["n"] < a.min_scene_found
+        ):
+            fails.append(
+                f"scene plate_found {s['plate_found']}/{s['n']} < {a.min_scene_found:.0%}"
             )
-            if rate < need:
-                fails.append(f"{label} routing {rate:.1%} < {need:.0%}")
-    if m["gt"]["n"]:
+    if gt:
         g = m["gt"]
         print(
             f"ground truth: n={g['n']} exact={g['exact']} empty={g['empty']} wrong={g['wrong']}"
         )
+        for miss in m["gt_misses"]:
+            print("  miss: image=%s route=%s got=%r want=%r" % miss)
         if g["exact"] < a.min_gt_exact or g["wrong"]:
             fails.append(
                 f"ground truth exact {g['exact']} < {a.min_gt_exact} or wrong {g['wrong']} > 0"

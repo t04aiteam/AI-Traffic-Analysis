@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 from utils.traffic_analysis import TrafficAnalysisService
 from utils.fusion_client import fuse as fusion_fuse, FusionUnavailable
 from utils.plate_burst import resize_burst_to_common, select_burst_window
-from utils.plate_router import PlateRead
+from utils.plate_router import PlateRead, read_plate
 from utils.plate_router import route as route_plate
 from utils.plate_text import pick_plate
 
@@ -729,7 +729,7 @@ def _closeup_reads(img: np.ndarray) -> list:
         One PlateRead with no bbox.
     """
     fast, ppocr = _dual_ocr(img)
-    return [PlateRead(pick_plate(fast["text"], ppocr["text"]), fast, ppocr)]
+    return [PlateRead(read_plate(fast, ppocr), fast, ppocr)]
 
 
 def _scene_reads(img: np.ndarray) -> list:
@@ -743,7 +743,7 @@ def _scene_reads(img: np.ndarray) -> list:
     """
     return [
         PlateRead(
-            pick_plate(p["fpo"]["text"], p["ppocr"]["text"]),
+            read_plate(p["fpo"], p["ppocr"]),
             p["fpo"],
             p["ppocr"],
             p["bbox"],
@@ -883,10 +883,10 @@ def predict_plates_auto(
             continue
         try:
             results.append(_auto_one(name, img))
-        except Exception as e:  # one bad image must not sink the batch
+        except Exception:  # one bad image must not sink the batch
             logger.exception("plates/auto failed on %s", name)
             results.append(
-                {"source": name, "type": "error", "error": f"processing failed: {e}"}
+                {"source": name, "type": "error", "error": "processing failed, see server log"}
             )
     return {"results": results}
 

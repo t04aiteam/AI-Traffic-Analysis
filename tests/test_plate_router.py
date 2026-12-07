@@ -14,7 +14,7 @@ Failure modes this file pins down:
    detector confidence; unreadable boxes stay in `plates` with `plate == ""`.
 """
 
-from utils.plate_router import PlateRead, route
+from utils.plate_router import PlateRead, read_plate, route
 
 
 def _read(plate: str, conf: float | None = None, bbox: dict | None = None) -> PlateRead:
@@ -111,3 +111,22 @@ def test_best_plate_is_highest_confidence_valid_read():
     r = route(3, lambda: [], lambda: reads)
     assert r.plate == "51G67890"
     assert [p.plate for p in r.plates] == ["", "30A12345", "51G67890"]
+
+
+# Regression, staging eval 2026-12-07: on close-up 32.1.jpg the vehicle detector fired,
+# the plate detector boxed the "330mm" size label, PP-OCR read "330mm" (no plate) and
+# fast-plate-ocr, which always emits plate-shaped text, said "33O10110" at 0.51.
+# That garbage won over the correct whole-image read (19CD23456).
+def test_fast_only_low_confidence_is_not_a_plate():
+    fast = {"text": "33O10110", "confidence": 0.51}
+    assert read_plate(fast, {"text": "330mm", "confidence": 1.0}) == ""
+
+
+def test_fast_only_high_confidence_is_kept():
+    fast = {"text": "51A01234", "confidence": 0.99}
+    assert read_plate(fast, {"text": "", "confidence": 0.0}) == "51A01234"
+
+
+def test_ppocr_plate_wins_regardless_of_fast_confidence():
+    fast = {"text": "19636NN1", "confidence": 0.3}
+    assert read_plate(fast, {"text": "19-636-NN-01", "confidence": 0.98}) == "19636NN01"

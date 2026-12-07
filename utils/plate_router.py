@@ -15,6 +15,34 @@ first reader is the remaining failure; the eval (scripts/eval_plates_auto.py) co
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from utils.plate_text import clean_plate
+
+FAST_ONLY_MIN_CONF = 0.9
+"""fast-plate-ocr emits plate-shaped text for any crop, even a '330mm' label (0.51 on
+32.1.jpg). When PP-OCR sees no plate, trust fast-plate-ocr only above this confidence;
+its correct reads on the 45 front views sit at 0.99+."""
+
+
+def read_plate(fast: dict, ppocr: dict) -> str:
+    """Turn one dual-OCR result into a plate string for the auto router.
+
+    Like plate_text.pick_plate, but a fast-plate-ocr-only read needs
+    FAST_ONLY_MIN_CONF, since that engine never answers 'no plate'.
+
+    Args:
+        fast: fast-plate-ocr {text, confidence}.
+        ppocr: PP-OCRv6 {text, confidence}.
+
+    Returns:
+        Cleaned plate string, or '' when no trustworthy plate was read.
+    """
+    plate = clean_plate(ppocr["text"])
+    if plate:
+        return plate
+    if fast["confidence"] >= FAST_ONLY_MIN_CONF:
+        return clean_plate(fast["text"])
+    return ""
+
 
 @dataclass(frozen=True)
 class PlateRead:
