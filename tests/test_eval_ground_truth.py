@@ -70,6 +70,43 @@ def test_at_sign_in_folder_is_not_a_cap(tmp_path: pathlib.Path) -> None:
     assert len(mod.collect([f"scene={d}@2"], 0)) == 2
 
 
+def test_redacted_blanks_scene_text_but_keeps_the_original() -> None:
+    """The repo CSV loses street plate text; the private CSV, written from the originals, keeps it."""
+    mod = _eval_module()
+    rows = [
+        {"label": "scene", "plate": "99Z99999"},
+        {"label": "closeup", "plate": "19CD23456"},
+    ]
+    assert mod.redacted(rows, ["scene"]) == [
+        {"label": "scene", "plate": ""},
+        {"label": "closeup", "plate": "19CD23456"},
+    ]
+    assert rows[0]["plate"] == "99Z99999"
+
+
+def test_gt_only_keeps_graded_closeups_and_all_scenes(tmp_path: pathlib.Path) -> None:
+    """--gt-only sends only close-ups that have ground truth; street photos are untouched.
+
+    Args:
+        tmp_path: pytest temporary folder.
+    """
+    close = tmp_path / "close" / "Biển số Phú Thọ"
+    close.mkdir(parents=True)
+    for name in ("32.1.jpg", "32.2.jpg", "32.3.JPG"):
+        (close / name).write_bytes(b"x")
+    scene = tmp_path / "scene"
+    scene.mkdir()
+    (scene / "a.jpg").write_bytes(b"x")
+    mod = _eval_module()
+    gt = mod.load_gt(str(ROOT / "scripts" / "eval_data" / "plate_text_front45.csv"))
+    todo = mod.collect([f"closeup={tmp_path / 'close'}", f"scene={scene}"], 0)
+    kept = mod.keep_gt_only(todo, gt)
+    assert [(lbl, p.name) for lbl, _, p in kept] == [
+        ("closeup", "32.1.jpg"),
+        ("scene", "a.jpg"),
+    ]
+
+
 def test_server_error_items_count_as_errors():
     """Regression: a 200 response with type 'error' passed the 'no HTTP errors' gate."""
     mod = _eval_module()
