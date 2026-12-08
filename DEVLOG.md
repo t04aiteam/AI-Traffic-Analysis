@@ -11,6 +11,10 @@
 - 2026-11-26: Pad close-ups 2-3x before plate detection · 32/45 vs 45/45 for whole-image OCR + cleaning, and adds stray digits
 - 2026-11-26: Ask API users to shrink images before upload · users won't do it; the fix belongs server-side
 
+- **2026-12-08 smaller PP-OCR detection cap for whole-image reads (640/480 px):** whole read 2.20 s → 1.26 s (640) / 0.96 s (480) on the Mac, but 640 turned `19.1.jpg` into a confident wrong plate (ruler "4mm" merged in), so accuracy is not monotonic in the cap. 2-3 s per whole read is acceptable to the user; the slow box times come from the box CPU and queueing, not the cap. Kept at 960 (`scripts/time_det_cap.py`, `evals/plates_auto/time_det_cap.csv`)
+- **2026-12-08 `OMP_NUM_THREADS=8` on box 222** (base image sets 4): no change, one request at a time close-up 8.81 → 8.87 s, street 2.44 → 2.57 s, accuracy identical (`evals/plates_auto/stage_omp8_*_serial.csv`). Paddle inference sets its own CPU thread count, so the env var does not reach OCR
+- **2026-12-08 oneDNN for PP-OCRv6 on box 222** (`scripts/try_onednn.py`, run inside the container): paddlepaddle 3.3.1 (latest on PyPI) still raises `ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]` on the first image; `FLAGS_enable_pir_api=0` does not avoid it (the PP-OCRv6 models load as PIR). Recheck on the next paddlepaddle release. Whole-image read without oneDNN on the box: 5.8-7.9 s per close-up (Mac 2.2 s)
+
 ## Log
 
 ### 2026-12-07 · `/predict/plates/auto`: one endpoint, image type auto-detected [done]
