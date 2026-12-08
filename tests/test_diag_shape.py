@@ -15,3 +15,15 @@ def test_shape_keeps_digit_letter_layout() -> None:
 def test_shape_leaks_no_characters() -> None:
     """Nothing but D, L and separators survives the mask."""
     assert set(shape("29E1 28912 NN")) <= {"D", "L", " "}
+
+
+def test_batch_unread_placeholder_is_not_a_plate() -> None:
+    """/predict/batch reports unread vehicles as 'nan'; the comparison must not count it."""
+    from compare_endpoints_masked import read_batch
+
+    from utils.plate_text import clean_plate
+
+    body = {
+        "results": [{"detections": [{"license_plate": "nan"}, {"license_plate": None}]}]
+    }
+    assert [clean_plate(t) for t in read_batch(body) if t] == [""]

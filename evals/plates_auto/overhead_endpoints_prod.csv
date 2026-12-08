@@ -1,0 +1,19 @@
+image,endpoint,plate_found,plate_shape,raw_shapes,sec
+SCR-20260529-izxl.png,auto,True,DDLDDDDD,DDLDDDDD | DDLDDDDD | DDLDDDDD,1.97
+SCR-20260529-izxl.png,multiframe,False,,L,8.91
+SCR-20260529-izxl.png,batch,True,DDLDDDDD,vehicles=3 LLL | LLL | DDLDDDDD,0.67
+SCR-20260529-jtfi.png,auto,False,,DDD-DDD.DD | DDDDDDDD,12.86
+SCR-20260529-jtfi.png,multiframe,False,,LDDD 郑庆,11.12
+SCR-20260529-jtfi.png,batch,False,,vehicles=9 LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL,0.32
+SCR-20260616-jvab.png,auto,False,,DDDDDDD,5.42
+SCR-20260616-jvab.png,multiframe,False,,第,2.33
+SCR-20260616-jvab.png,batch,False,,vehicles=19 LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL,0.25
+SCR-20260616-jvch.png,auto,False,,D | _DD,7.39
+SCR-20260616-jvch.png,multiframe,False,,宣 DD 安 DDDD LDDD  LL,5.38
+SCR-20260616-jvch.png,batch,False,,vehicles=20 LLL | LLL | LLL | LLL | LLL | LLL | D | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL,0.56
+SCR-20260616-jvex.png,auto,False,,D | DDDD | D,6.22
+SCR-20260616-jvex.png,multiframe,False,,LLL LLLLL DDD-DDD.DD LLL,3.3
+SCR-20260616-jvex.png,batch,False,,vehicles=2 LLL | D,0.5
+SCR-20260623-pbfj.png,auto,False,,D | LDDD | LDDD,8.3
+SCR-20260623-pbfj.png,multiframe,False,,LDDD LDDD LLL L,4.91
+SCR-20260623-pbfj.png,batch,False,,vehicles=14 LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL | LLL,0.51
