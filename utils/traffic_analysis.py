@@ -10,6 +10,7 @@ from ultralytics import YOLO
 
 from tracking.deep_sort import DeepSort
 from tracking.sort import Sort
+from utils.serialized import Serialized
 from utils.utils import (
     BGR_COLORS,
     VEHICLES,
@@ -56,11 +57,13 @@ class TrafficAnalysisService:
 
         # Detectors
         self.vehicle_detector = self._create_vehicle_detector(self.opts.vehicle_weight)
-        self.plate_detector = YOLO(self.opts.plate_weight, task="detect")
+        plate_detector = YOLO(self.opts.plate_weight, task="detect")
         try:
-            self.plate_detector.to(self.opts.device)
+            plate_detector.to(self.opts.device)
         except Exception:
             pass
+        # Every model is shared by all request threads: see utils/serialized.py.
+        self.plate_detector = Serialized(plate_detector)
 
         # OCR
         self.read_plate = bool(getattr(self.opts, "read_plate", True))
@@ -68,6 +71,8 @@ class TrafficAnalysisService:
             str(getattr(self.opts, "ocr_engine", "paddle")).strip().lower()
         )
         self._init_ocr_engine()
+        if getattr(self, "ocr", None) is not None:
+            self.ocr = Serialized(self.ocr)
         self.ocr_thres: float = float(getattr(self.opts, "ocr_thres", 0.9))
 
         # Super-resolution (optional, applied to plate crop before OCR)
@@ -95,14 +100,14 @@ class TrafficAnalysisService:
         self.color = BGR_COLORS
         self.lang = getattr(self.opts, "lang", "en")
 
-    def _create_vehicle_detector(self, weight_path: str) -> YOLO:
+    def _create_vehicle_detector(self, weight_path: str) -> Serialized:
         detector = YOLO(weight_path, task="detect")
         try:
             detector.to(self.opts.device)
         except Exception:
             pass
         self.opts.vehicle_weight = weight_path
-        return detector
+        return Serialized(detector)
 
     def _resolve_device(self, requested: Optional[str]) -> str:
         if requested is None:
@@ -502,20 +507,24 @@ class TrafficAnalysisService:
 
             device = "cuda" if self._is_cuda else "cpu"
             model_name = str(getattr(self.opts, "fpo_model", "cct-s-v2-global-model"))
-            self._dual_fpo = LicensePlateRecognizer(model_name, device=device)
+            self._dual_fpo = Serialized(
+                LicensePlateRecognizer(model_name, device=device)
+            )
             import os as _os
 
             _os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
             from paddleocr import PaddleOCR
 
-            self._dual_ppocr = PaddleOCR(
-                text_detection_model_name="PP-OCRv6_medium_det",
-                text_recognition_model_name="PP-OCRv6_medium_rec",
-                use_doc_orientation_classify=False,
-                use_doc_unwarping=False,
-                use_textline_orientation=False,
-                enable_mkldnn=False,  # oneDNN PIR path crashes on PP-OCRv6 (ConvertPirAttribute2RuntimeAttribute)
-                **PPOCR_DET_CAP,
+            self._dual_ppocr = Serialized(
+                PaddleOCR(
+                    text_detection_model_name="PP-OCRv6_medium_det",
+                    text_recognition_model_name="PP-OCRv6_medium_rec",
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                    use_textline_orientation=False,
+                    enable_mkldnn=False,  # oneDNN PIR path crashes on PP-OCRv6 (ConvertPirAttribute2RuntimeAttribute)
+                    **PPOCR_DET_CAP,
+                )
             )
             self._dual_ocr_ready = True
 
