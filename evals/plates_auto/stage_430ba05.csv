@@ -1,0 +1,289 @@
+label,image,route,plate,fallback,vehicles,sec,status,plate_found
+closeup,1.1TL.jpg,closeup,51A01234,False,0,27.81,200,True
+closeup,1.2TL.jpg,error,,,,0.2,200,False
+closeup,11.1TL.jpg,closeup,50H01234,False,0,25.63,200,True
+closeup,12.1TL.jpg,closeup,50F56789,False,0,27.6,200,True
+closeup,13TLmscah.JPG,scene,,False,1,36.49,200,False
+closeup,13TLmtcah.JPG,closeup,15N15155,True,1,52.66,200,True
+closeup,14.1.jpg,closeup,50G56789,False,0,7.93,200,True
+closeup,14TLmscah.JPG,closeup,,False,0,53.31,200,False
+closeup,1TLmscah.JPG,closeup,51D15155,True,2,56.17,200,True
+closeup,2.1TL.jpg,closeup,51N56789,False,0,8.07,200,True
+closeup,3.1TL.jpg,closeup,51L01234,False,0,8.2,200,True
+closeup,3.2TL.jpg,closeup,,False,0,29.5,200,False
+closeup,3TLmscah.JPG,scene,,False,1,50.82,200,False
+closeup,4.1TL.jpg,closeup,51M56789,False,0,8.34,200,True
+closeup,5.2TL.jpg,closeup,,False,0,29.27,200,False
+closeup,7TLmtcah.JPG,scene,,False,1,57.41,200,False
+closeup,Biển số Phú Thọ/1.1.jpg,closeup,19CD45678,False,0,5.31,200,True
+closeup,Biển số Phú Thọ/1.2.jpg,closeup,,False,0,36.43,200,False
+closeup,Biển số Phú Thọ/1.3.JPG,closeup,,False,0,49.24,200,False
+closeup,Biển số Phú Thọ/1.4.JPG,closeup,,False,0,18.94,200,False
+closeup,Biển số Phú Thọ/10.1.jpg,closeup,19A01234,False,0,17.27,200,True
+closeup,Biển số Phú Thọ/10.2.jpg,scene,,False,2,6.5,200,False
+closeup,Biển số Phú Thọ/10.3.JPG,scene,,False,1,28.7,200,False
+closeup,Biển số Phú Thọ/10.4.JPG,scene,,False,1,53.18,200,False
+closeup,Biển số Phú Thọ/11.1.jpg,closeup,19A12345,False,0,5.1,200,True
+closeup,Biển số Phú Thọ/11.2.jpg,closeup,,False,0,45.25,200,False
+closeup,Biển số Phú Thọ/11.3.JPG,closeup,,False,0,54.03,200,False
+closeup,Biển số Phú Thọ/11.4.JPG,closeup,,False,0,29.66,200,False
+closeup,Biển số Phú Thọ/12.1.jpg,closeup,19A56789,False,0,17.85,200,True
+closeup,Biển số Phú Thọ/12.2.jpg,closeup,19A56789,False,0,5.04,200,True
+closeup,Biển số Phú Thọ/12.3.JPG,scene,,False,1,26.51,200,False
+closeup,Biển số Phú Thọ/12.4.JPG,scene,,False,1,48.2,200,False
+closeup,Biển số Phú Thọ/13.1.jpg,closeup,19A45678,False,0,4.86,200,True
+closeup,Biển số Phú Thọ/13.2.jpg,closeup,,False,0,44.49,200,False
+closeup,Biển số Phú Thọ/13.3.JPG,closeup,,False,0,31.06,200,False
+closeup,Biển số Phú Thọ/13.4.jpg,scene,,False,1,16.13,200,False
+closeup,Biển số Phú Thọ/14.1.jpg,closeup,19A12345,True,1,22.79,200,True
+closeup,Biển số Phú Thọ/14.2.jpg,closeup,,False,0,21.5,200,False
+closeup,Biển số Phú Thọ/14.3.JPG,scene,,False,1,49.18,200,False
+closeup,Biển số Phú Thọ/14.4.JPG,closeup,,False,0,54.3,200,False
+closeup,Biển số Phú Thọ/15.1.jpg,closeup,19A45678,False,0,20.54,200,True
+closeup,Biển số Phú Thọ/15.2.jpg,closeup,,False,0,31.68,200,False
+closeup,Biển số Phú Thọ/15.3.JPG,closeup,,False,0,41.43,200,False
+closeup,Biển số Phú Thọ/15.4.JPG,closeup,,False,0,40.2,200,False
+closeup,Biển số Phú Thọ/16.1.jpg,closeup,19A01234,False,0,19.56,200,True
+closeup,Biển số Phú Thọ/16.2.jpg,closeup,,False,0,22.55,200,False
+closeup,Biển số Phú Thọ/16.3.JPG,closeup,,False,0,42.77,200,False
+closeup,Biển số Phú Thọ/16.4.JPG,closeup,,False,0,42.24,200,False
+closeup,Biển số Phú Thọ/17.1.jpg,closeup,19A56789,False,0,19.79,200,True
+closeup,Biển số Phú Thọ/17.2.jpg,closeup,,False,0,22.6,200,False
+closeup,Biển số Phú Thọ/17.3.JPG,closeup,,False,0,41.03,200,False
+closeup,Biển số Phú Thọ/17.4.JPG,closeup,,False,0,29.69,200,False
+closeup,Biển số Phú Thọ/18.1.jpg,closeup,19A23456,False,0,18.92,200,True
+closeup,Biển số Phú Thọ/18.2.jpg,closeup,,False,0,8.64,200,False
+closeup,Biển số Phú Thọ/18.3.JPG,scene,,False,1,31.07,200,False
+closeup,Biển số Phú Thọ/18.4.JPG,closeup,,False,0,40.54,200,False
+closeup,Biển số Phú Thọ/19.1.jpg,closeup,19A134567,False,0,17.8,200,True
+closeup,Biển số Phú Thọ/19.2.jpg,closeup,,False,0,37.24,200,False
+closeup,Biển số Phú Thọ/19.3.JPG,scene,,False,1,42.09,200,False
+closeup,Biển số Phú Thọ/19.4.JPG,closeup,,False,0,44.49,200,False
+closeup,Biển số Phú Thọ/2.1.jpg,closeup,19CD01234,False,0,5.12,200,True
+closeup,Biển số Phú Thọ/2.2.jpg,scene,,False,2,29.28,200,False
+closeup,Biển số Phú Thọ/2.3.JPG,closeup,,False,0,49.72,200,False
+closeup,Biển số Phú Thọ/2.4.JPG,closeup,,False,0,50.52,200,False
+closeup,Biển số Phú Thọ/20.1.jpg,closeup,19A145678,False,0,23.3,200,True
+closeup,Biển số Phú Thọ/20.2.jpg,closeup,,False,0,36.08,200,False
+closeup,Biển số Phú Thọ/20.3.JPG,closeup,,False,0,48.41,200,False
+closeup,Biển số Phú Thọ/20.4.JPG,closeup,,False,0,35.76,200,False
+closeup,Biển số Phú Thọ/21.1.jpg,closeup,19A101234,False,0,10.74,200,True
+closeup,Biển số Phú Thọ/21.2.jpg,closeup,,False,0,26.4,200,False
+closeup,Biển số Phú Thọ/21.3.JPG,scene,,False,1,28.97,200,False
+closeup,Biển số Phú Thọ/21.4.JPG,closeup,,False,0,39.03,200,False
+closeup,Biển số Phú Thọ/22.1.jpg,closeup,19A123456,True,1,34.57,200,True
+closeup,Biển số Phú Thọ/22.2.jpg,closeup,,False,0,36.26,200,False
+closeup,Biển số Phú Thọ/22.3.JPG,scene,,False,1,57.44,200,False
+closeup,Biển số Phú Thọ/22.4.JPG,closeup,,False,0,47.98,200,False
+closeup,Biển số Phú Thọ/23.1.jpg,closeup,19A112345,False,0,10.53,200,True
+closeup,Biển số Phú Thọ/23.2.jpg,closeup,,False,0,36.96,200,False
+closeup,Biển số Phú Thọ/23.3.JPG,scene,,False,2,30.18,200,False
+closeup,Biển số Phú Thọ/23.4.JPG,closeup,,False,0,37.38,200,False
+closeup,Biển số Phú Thọ/24.1.jpg,closeup,19RM01234,True,1,43.6,200,True
+closeup,Biển số Phú Thọ/24.2.jpg,closeup,,False,0,29.11,200,False
+closeup,Biển số Phú Thọ/24.3.JPG,closeup,,False,0,42.76,200,False
+closeup,Biển số Phú Thọ/24.4.JPG,closeup,,False,0,35.9,200,False
+closeup,Biển số Phú Thọ/25.1.jpg,closeup,19RM12345,False,0,21.16,200,True
+closeup,Biển số Phú Thọ/25.2.jpg,scene,,False,1,23.76,200,False
+closeup,Biển số Phú Thọ/25.3.jpg,closeup,,False,0,23.91,200,False
+closeup,Biển số Phú Thọ/25.4.JPG,scene,,False,1,23.15,200,False
+closeup,Biển số Phú Thọ/26.1.jpg,closeup,19636NN01,True,1,21.54,200,True
+closeup,Biển số Phú Thọ/26.2.jpg,scene,,False,1,42.28,200,False
+closeup,Biển số Phú Thọ/26.3.JPG,closeup,,False,0,40.77,200,False
+closeup,Biển số Phú Thọ/26.4.JPG,closeup,,False,0,33.83,200,False
+closeup,Biển số Phú Thọ/27.1.jpg,closeup,19636NN12,True,2,34.38,200,True
+closeup,Biển số Phú Thọ/27.2.jpg,scene,,False,2,33.26,200,False
+closeup,Biển số Phú Thọ/27.3.JPG,closeup,,False,0,45.79,200,False
+closeup,Biển số Phú Thọ/27.4.JPG,closeup,,False,0,24.5,200,False
+closeup,Biển số Phú Thọ/28.1.jpg,closeup,19636NN34,True,2,21.81,200,True
+closeup,Biển số Phú Thọ/28.2.jpg,scene,,False,1,30.98,200,False
+closeup,Biển số Phú Thọ/28.3.JPG,closeup,,False,0,50.31,200,False
+closeup,Biển số Phú Thọ/28.4.JPG,closeup,,False,0,54.51,200,False
+closeup,Biển số Phú Thọ/29.1.jpg,closeup,19636NN23,False,0,19.64,200,True
+closeup,Biển số Phú Thọ/29.2.jpg,scene,,False,1,20.47,200,False
+closeup,Biển số Phú Thọ/29.3.JPG,closeup,,False,0,20.88,200,False
+closeup,Biển số Phú Thọ/29.4.JPG,scene,,False,1,23.11,200,False
+closeup,Biển số Phú Thọ/3.1.jpg,closeup,19CD23456,True,1,22.47,200,True
+closeup,Biển số Phú Thọ/3.2.jpg,scene,,False,1,27.62,200,False
+closeup,Biển số Phú Thọ/3.3.JPG,closeup,,False,0,37.36,200,False
+closeup,Biển số Phú Thọ/3.4.JPG,closeup,,False,0,30.74,200,False
+closeup,Biển số Phú Thọ/30.1.jpg,closeup,19636NN45,True,1,32.27,200,True
+closeup,Biển số Phú Thọ/30.2.jpg,scene,,False,1,29.72,200,False
+closeup,Biển số Phú Thọ/30.3.JPG,closeup,,False,0,29.7,200,False
+closeup,Biển số Phú Thọ/30.4.JPG,scene,,False,1,43.52,200,False
+closeup,Biển số Phú Thọ/31.1.jpg,closeup,19CD45678,True,1,33.01,200,True
+closeup,Biển số Phú Thọ/31.2.jpg,closeup,,False,0,36.39,200,False
+closeup,Biển số Phú Thọ/31.3.JPG,scene,,False,1,40.95,200,False
+closeup,Biển số Phú Thọ/31.4.JPG,closeup,,False,0,31.0,200,False
+closeup,Biển số Phú Thọ/32.1.jpg,closeup,19CD23456,True,1,46.44,200,True
+closeup,Biển số Phú Thọ/32.2.jpg,scene,,False,1,29.84,200,False
+closeup,Biển số Phú Thọ/32.3.JPG,closeup,,False,0,42.31,200,False
+closeup,Biển số Phú Thọ/32.4.JPG,closeup,,False,0,23.47,200,False
+closeup,Biển số Phú Thọ/33.1.jpg,closeup,19CD01234,True,1,21.93,200,True
+closeup,Biển số Phú Thọ/33.2.jpg,scene,,False,1,19.87,200,False
+closeup,Biển số Phú Thọ/33.3.JPG,scene,,False,1,54.52,200,False
+closeup,Biển số Phú Thọ/33.4.jpg,closeup,,False,0,67.81,200,False
+closeup,Biển số Phú Thọ/34.1.jpg,closeup,19123NN123,False,0,22.82,200,True
+closeup,Biển số Phú Thọ/34.2.jpg,closeup,,False,0,48.06,200,False
+closeup,Biển số Phú Thọ/34.3.JPG,closeup,,False,0,36.41,200,False
+closeup,Biển số Phú Thọ/34.4.JPG,closeup,,False,0,25.92,200,False
+closeup,Biển số Phú Thọ/35.1.jpg,closeup,19123NN345,True,2,34.5,200,True
+closeup,Biển số Phú Thọ/35.2.jpg,closeup,,False,0,46.85,200,False
+closeup,Biển số Phú Thọ/35.3.JPG,closeup,,False,0,57.51,200,False
+closeup,Biển số Phú Thọ/35.4.JPG,closeup,,False,0,47.54,200,False
+closeup,Biển số Phú Thọ/36.1.jpg,closeup,19123NN012,False,0,10.63,200,True
+closeup,Biển số Phú Thọ/36.2.jpg,closeup,,False,0,37.72,200,False
+closeup,Biển số Phú Thọ/36.3.JPG,closeup,,False,0,47.95,200,False
+closeup,Biển số Phú Thọ/36.4.JPG,closeup,,False,0,49.13,200,False
+closeup,Biển số Phú Thọ/37.1.jpg,closeup,19AA01234,False,0,10.22,200,True
+closeup,Biển số Phú Thọ/37.2.jpg,closeup,,False,0,37.46,200,False
+closeup,Biển số Phú Thọ/37.3.JPG,closeup,,False,0,27.65,200,False
+closeup,Biển số Phú Thọ/37.4.JPG,closeup,,False,0,24.22,200,False
+closeup,Biển số Phú Thọ/38.1.jpg,closeup,19AM45678,True,2,35.9,200,True
+closeup,Biển số Phú Thọ/38.2.jpg,closeup,,False,0,37.73,200,False
+closeup,Biển số Phú Thọ/38.3.JPG,closeup,,False,0,44.13,200,False
+closeup,Biển số Phú Thọ/38.4.JPG,closeup,,False,0,32.4,200,False
+closeup,Biển số Phú Thọ/4.1.jpg,closeup,19CD12345,False,0,16.57,200,True
+closeup,Biển số Phú Thọ/4.2.jpg,closeup,19CD12345,True,2,18.43,200,True
+closeup,Biển số Phú Thọ/4.3.JPG,closeup,,False,0,23.41,200,False
+closeup,Biển số Phú Thọ/4.4.JPG,scene,,False,1,34.35,200,False
+closeup,Biển số Phú Thọ/5.1.jpg,closeup,19CD34567,False,0,4.91,200,True
+closeup,Biển số Phú Thọ/5.2.jpg,scene,,False,2,29.19,200,False
+closeup,Biển số Phú Thọ/5.3.JPG,closeup,,False,0,51.28,200,False
+closeup,Biển số Phú Thọ/5.4.JPG,closeup,,False,0,52.09,200,False
+closeup,Biển số Phú Thọ/6.1.jpg,closeup,19636NN12,False,0,17.35,200,True
+closeup,Biển số Phú Thọ/6.2.jpg,closeup,19636NN12,False,0,5.0,200,True
+closeup,Biển số Phú Thọ/6.3.JPG,closeup,,False,0,34.82,200,False
+closeup,Biển số Phú Thọ/6.4.JPG,closeup,,False,0,47.3,200,False
+closeup,Biển số Phú Thọ/7.1.jpg,closeup,19636NN01,False,0,4.71,200,True
+closeup,Biển số Phú Thọ/7.2.jpg,closeup,,False,0,22.09,200,False
+closeup,Biển số Phú Thọ/7.3.JPG,closeup,,False,0,42.08,200,False
+closeup,Biển số Phú Thọ/7.4.JPG,closeup,,False,0,41.68,200,False
+closeup,Biển số Phú Thọ/8.1.jpg,closeup,19636NN45,False,0,17.17,200,True
+closeup,Biển số Phú Thọ/8.2.jpg,closeup,,False,0,21.09,200,False
+closeup,Biển số Phú Thọ/8.3.JPG,closeup,,False,0,20.22,200,False
+closeup,Biển số Phú Thọ/8.4.JPG,scene,,False,1,21.23,200,False
+closeup,Biển số Phú Thọ/9.1.jpg,closeup,19A23456,False,0,4.92,200,True
+closeup,Biển số Phú Thọ/9.2.jpg,scene,,False,1,20.71,200,False
+closeup,Biển số Phú Thọ/9.3.JPG,scene,,False,2,52.04,200,False
+closeup,Biển số Phú Thọ/9.4.JPG,closeup,,False,0,76.77,200,False
+scene,00/L1_Lpn_20251012000033280.jpg,closeup,,False,0,22.22,200,True
+scene,00/L2_Lpn_20251012005513269.jpg,closeup,,False,0,20.94,200,True
+scene,01/L1_Lpn_20251012011553988.jpg,closeup,,False,0,18.22,200,True
+scene,01/L4_Lpn_20251012013843160.jpg,closeup,,False,0,19.51,200,True
+scene,02/L2_Lpn_20251012021600523.jpg,scene,,True,0,40.81,200,True
+scene,02/L5_Lpn_20251012022226067.jpg,closeup,,False,0,39.82,200,False
+scene,03/L2_Lpn_20251012034721271.jpg,scene,,True,0,59.67,200,True
+scene,03/L5_Lpn_20251012035138831.jpg,closeup,,False,0,9.31,200,True
+scene,04/L4_Lpn_20251012045635967.jpg,closeup,,False,0,8.97,200,True
+scene,05/L2_Lpn_20251012051853287.jpg,closeup,,False,0,18.9,200,True
+scene,05/L5_Lpn_20251012050948416.jpg,closeup,,False,0,20.75,200,True
+scene,06/L2_Lpn_20251012064509226.jpg,scene,,False,1,31.25,200,True
+scene,06/L5_Lpn_20251012062011827.jpg,closeup,,False,0,9.38,200,True
+scene,07/L2_Lpn_20251012072712196.jpg,closeup,,False,0,18.61,200,True
+scene,07/L4_Lpn_20251012074640745.jpg,scene,,False,1,24.1,200,True
+scene,08/L1_Lpn_20251012082453523.jpg,closeup,,False,0,11.89,200,True
+scene,08/L2_Lpn_20251012084626724.jpg,scene,,False,1,36.64,200,True
+scene,08/L4_Lpn_20251012085409920.jpg,closeup,,False,0,12.67,200,True
+scene,09/L1_Lpn_20251012091923469.jpg,closeup,,False,0,21.62,200,True
+scene,09/L2_Lpn_20251012094002580.jpg,scene,,False,2,17.77,200,True
+scene,09/L4_Lpn_20251012093744795.jpg,scene,,False,1,17.56,200,True
+scene,09/L6_Lpn_20251012090102656.jpg,scene,,False,1,26.48,200,True
+scene,10/L2_Lpn_20251012102119549.jpg,closeup,,False,0,9.23,200,True
+scene,10/L4_Lpn_20251012102418598.jpg,scene,,False,1,27.53,200,True
+scene,10/L5_Lpn_20251012104940298.jpg,closeup,,False,0,8.89,200,True
+scene,11/L2_Lpn_20251012112133753.jpg,closeup,,False,0,11.48,200,True
+scene,11/L4_Lpn_20251012113055509.jpg,scene,,False,1,25.41,200,True
+scene,12/L1_Lpn_20251012122554425.jpg,scene,,False,2,37.56,200,True
+scene,12/L2_Lpn_20251012124824641.jpg,closeup,,False,0,9.1,200,True
+scene,12/L5_Lpn_20251012122044305.jpg,closeup,,False,0,11.6,200,True
+scene,13/L2_Lpn_20251012130915057.jpg,closeup,,False,0,18.32,200,True
+scene,13/L2_Lpn_20251012135926708.jpg,closeup,,False,0,20.46,200,True
+scene,13/L5_Lpn_20251012131326153.jpg,closeup,,False,0,20.55,200,True
+scene,14/L1_Lpn_20251012144155129.jpg,scene,,False,1,29.87,200,True
+scene,14/L2_Lpn_20251012143710458.jpg,closeup,,False,0,19.03,200,True
+scene,14/L4_Lpn_20251012144225942.jpg,closeup,,False,0,19.12,200,True
+scene,14/L5_Lpn_20251012145731510.jpg,closeup,,False,0,18.58,200,True
+scene,15/L2_Lpn_20251012151830659.jpg,closeup,,False,0,25.54,200,True
+scene,15/L4_Lpn_20251012150220789.jpg,scene,,False,1,30.24,200,True
+scene,15/L5_Lpn_20251012151721108.jpg,closeup,,False,0,18.93,200,True
+scene,16/L2_Lpn_20251012160354510.jpg,closeup,,False,0,20.98,200,True
+scene,16/L2_Lpn_20251012165459247.jpg,scene,,False,1,23.69,200,True
+scene,16/L5_Lpn_20251012160324902.jpg,closeup,,False,0,18.59,200,True
+scene,17/L1_Lpn_20251012171955358.jpg,closeup,,False,0,40.8,200,False
+scene,17/L2_Lpn_20251012174206616.jpg,closeup,,False,0,20.39,200,True
+scene,17/L4_Lpn_20251012175309835.jpg,closeup,,False,0,26.62,200,True
+scene,18/L2_Lpn_20251012180711463.jpg,scene,,False,1,31.99,200,True
+scene,18/L4_Lpn_20251012180125303.jpg,closeup,,False,0,11.27,200,True
+scene,18/L6_Lpn_20251012184418086.jpg,closeup,,False,0,18.98,200,True
+scene,19/L2_Lpn_20251012193745962.jpg,closeup,,False,0,20.63,200,True
+scene,19/L5_Lpn_20251012190249980.jpg,closeup,,False,0,20.19,200,True
+scene,20/L2_Lpn_20251012200845500.jpg,closeup,,False,0,26.73,200,True
+scene,20/L2_Lpn_20251012205029038.jpg,closeup,,False,0,26.8,200,True
+scene,20/L6_Lpn_20251012205019716.jpg,closeup,,False,0,26.93,200,True
+scene,21/L2_Lpn_20251012212121057.jpg,closeup,,False,0,27.2,200,True
+scene,21/L4_Lpn_20251012214826966.jpg,closeup,,False,0,29.48,200,True
+scene,22/L2_Lpn_20251012220655403.jpg,scene,,False,1,32.86,200,True
+scene,22/L4_Lpn_20251012220559007.jpg,closeup,,False,0,21.22,200,True
+scene,22/L6_Lpn_20251012224253242.jpg,scene,,True,0,43.46,200,True
+scene,23/L4_Lpn_20251012230035212.jpg,closeup,,False,0,19.99,200,True
+scene,00/L1_Lpn_20251012000014684.jpg,closeup,,False,0,49.99,200,False
+scene,01/L4_Lpn_20251012010146177.jpg,closeup,,False,0,23.7,200,True
+scene,02/L5_Lpn_20251012024444623.jpg,closeup,,False,0,18.95,200,True
+scene,04/L2_Lpn_20251012041203116.jpg,closeup,,False,0,36.45,200,False
+scene,05/L1_Lpn_20251012050658464.jpg,closeup,,False,0,18.38,200,True
+scene,05/L4_Lpn_20251012055612019.jpg,closeup,,False,0,27.24,200,True
+scene,06/L3_Lpn_20251012060944626.jpg,scene,,False,1,21.43,200,True
+scene,06/L4_Lpn_20251012065459154.jpg,scene,,False,1,15.55,200,True
+scene,07/L2_Lpn_20251012071304082.jpg,closeup,,False,0,12.26,200,True
+scene,07/L3_Lpn_20251012075352051.jpg,scene,,False,1,5.9,200,True
+scene,07/L5_Lpn_20251012071540587.jpg,scene,,False,1,18.4,200,True
+scene,08/L2_Lpn_20251012080335228.jpg,scene,,False,1,17.83,200,True
+scene,08/L3_Lpn_20251012082133917.jpg,closeup,,False,0,9.47,200,True
+scene,08/L4_Lpn_20251012081428451.jpg,scene,,False,1,8.37,200,True
+scene,08/L5_Lpn_20251012083859419.jpg,scene,,False,2,16.84,200,True
+scene,09/L1_Lpn_20251012095658110.jpg,scene,,False,1,28.44,200,True
+scene,09/L3_Lpn_20251012091105670.jpg,closeup,,False,0,9.07,200,True
+scene,09/L4_Lpn_20251012090907558.jpg,scene,,False,1,28.55,200,True
+scene,09/L5_Lpn_20251012091631805.jpg,closeup,,False,0,8.97,200,True
+scene,10/L1_Lpn_20251012103528861.jpg,closeup,,False,0,14.5,200,True
+scene,10/L2_Lpn_20251012104600603.jpg,scene,,False,1,14.39,200,True
+scene,10/L3_Lpn_20251012104308362.jpg,scene,,False,1,16.68,200,True
+scene,10/L5_Lpn_20251012100137553.jpg,scene,,False,1,25.83,200,True
+scene,11/L1_Lpn_20251012114138630.jpg,closeup,,False,0,9.19,200,True
+scene,11/L3_Lpn_20251012111942942.jpg,scene,,False,1,26.11,200,True
+scene,11/L4_Lpn_20251012113358875.jpg,closeup,,False,0,9.37,200,True
+scene,11/L6_Lpn_20251012115103620.jpg,scene,,False,1,24.54,200,True
+scene,12/L3_Lpn_20251012120214903.jpg,closeup,,False,0,9.32,200,True
+scene,12/L4_Lpn_20251012122038690.jpg,scene,,False,1,15.5,200,True
+scene,12/L5_Lpn_20251012125613006.jpg,closeup,,False,0,10.11,200,True
+scene,13/L2_Lpn_20251012134732984.jpg,scene,,False,2,26.8,200,True
+scene,13/L4_Lpn_20251012130427627.jpg,scene,,False,1,14.84,200,True
+scene,13/L5_Lpn_20251012132047918.jpg,closeup,,False,0,9.99,200,True
+scene,14/L1_Lpn_20251012144442132.jpg,closeup,,False,0,11.31,200,True
+scene,14/L3_Lpn_20251012141841905.jpg,scene,,False,1,31.87,200,True
+scene,14/L4_Lpn_20251012142707221.jpg,closeup,,False,0,11.95,200,True
+scene,14/L5_Lpn_20251012144014854.jpg,closeup,,False,0,19.76,200,True
+scene,15/L1_Lpn_20251012155231833.jpg,closeup,,False,0,19.35,200,True
+scene,15/L3_Lpn_20251012153343948.jpg,closeup,,False,0,18.01,200,True
+scene,15/L4_Lpn_20251012153451831.jpg,scene,,False,1,30.33,200,True
+scene,15/L5_Lpn_20251012153840466.jpg,closeup,,False,0,18.74,200,True
+scene,16/L1_Lpn_20251012161620278.jpg,scene,,False,1,15.3,200,True
+scene,16/L3_Lpn_20251012161212530.jpg,scene,,False,1,25.23,200,True
+scene,16/L4_Lpn_20251012161922482.jpg,closeup,,False,0,10.66,200,True
+scene,16/L5_Lpn_20251012161024437.jpg,closeup,,False,0,16.91,200,True
+scene,16/L6_Lpn_20251012164655185.jpg,closeup,,False,0,19.95,200,True
+scene,17/L3_Lpn_20251012171142320.jpg,closeup,,False,0,19.61,200,True
+scene,17/L4_Lpn_20251012172030108.jpg,closeup,,False,0,26.4,200,True
+scene,17/L5_Lpn_20251012172354571.jpg,closeup,,False,0,27.13,200,True
+scene,18/L1_Lpn_20251012183329197.jpg,closeup,,False,0,27.09,200,True
+scene,18/L4_Lpn_20251012180222912.jpg,closeup,,False,0,26.88,200,True
+scene,18/L5_Lpn_20251012181600297.jpg,closeup,,False,0,38.32,200,False
+scene,19/L2_Lpn_20251012191554430.jpg,scene,,False,1,49.89,200,True
+scene,19/L4_Lpn_20251012193730088.jpg,closeup,,False,0,18.25,200,True
+scene,20/L1_Lpn_20251012200021076.jpg,closeup,,False,0,42.87,200,False
+scene,20/L4_Lpn_20251012200126360.jpg,closeup,,False,0,17.97,200,True
+scene,20/L5_Lpn_20251012205510710.jpg,closeup,,False,0,11.12,200,True
+scene,21/L3_Lpn_20251012211207311.jpg,closeup,,False,0,18.28,200,True
+scene,22/L1_Lpn_20251012220458874.jpg,closeup,,False,0,20.5,200,True
+scene,22/L5_Lpn_20251012222342151.jpg,closeup,,False,0,19.85,200,True

@@ -56,6 +56,8 @@ lighter) → optional super-resolution pre-OCR (`SR_ENGINE`) → dual OCR
 
 ## Typical End-to-End Flow (prose)
 
+Plate photos of unknown type (close-up, crop or street scene), plate text is all
+you need → `POST /predict/plates/auto` (the service picks the reader per image).
 One-off image → `POST /predict/batch?format=json` (vehicle type + plate per
 detection, no state to manage). Live stream → `POST /predict/frame` per frame,
 consistent `track_id`s across calls, `POST /reset` when the stream restarts.
@@ -69,7 +71,7 @@ entire clip automatically. Need the restored image only, no OCR → `POST /fuse`
 ## Connection Info
 
 - **Base URL:** `http://10.8.0.16:7862` (shared CPU server; connect to the c09 VPN
-  first). A local run listens on `http://127.0.0.1:7862` (binds `0.0.0.0:7862`;
+  first) or `http://192.168.103.222:7862` from the office LAN (same server). A local run listens on `http://127.0.0.1:7862` (binds `0.0.0.0:7862`;
   override via `HOST`/`PORT`). Examples below use the shared server.
 - **Content-Type:** `multipart/form-data` for every request that uploads
   files. Responses are JSON except: `/predict/batch` (`format=media`, default)
@@ -366,11 +368,75 @@ Array, one entry per plate track:
 **Errors specific to this endpoint:** `engine` invalid or video undecodable →
 `400`; fusion engine unavailable → `503`.
 
+### 11. Read plates from any image, type auto-detected
+
+**POST `/predict/plates/auto`**
+
+For callers that cannot tell close-ups from scenes. Each image is routed:
+
+1. The vehicle detector counts vehicles (same model and threshold as `/predict/batch`).
+2. Vehicle found → **scene** reader: plate detection on the full image, dual-OCR on each plate crop.
+   No vehicle → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file).
+3. If the first reader returns no plate-shaped text, the other reader runs and `fallback` is `true`. Not with 3 or more vehicles: that is a street scene, where reading all text in the image is slow (5-10 s) and can join text from different signs into a false plate, so `plate` stays `""`.
+
+Why not plate detection first: on 45 close-up plate photos it returned 44 empty reads and 1 wrong plate, while whole-image OCR read 45/45.
+
+#### Request (form-data + query)
+
+| Field | Type | Required/Default | Description |
+|---|---|---|---|
+| files | file[] | Required, 1..N | images (any type) and/or zips of images |
+| same_plate | bool | `false` | `true`: all images are crops of one plate, fused (`mflpr2`, scale 1) into one reading |
+
+**Example — curl**
+
+```bash
+curl -X POST 'http://10.8.0.16:7862/predict/plates/auto' -F files=@closeup.jpg -F files=@street.jpg
+curl -X POST 'http://10.8.0.16:7862/predict/plates/auto?same_plate=true' -F files=@c1.jpg -F files=@c2.jpg
+```
+
+**Postman:** POST `{{base_url}}/predict/plates/auto` · Body → form-data: `files` (file, repeatable) · Params: `same_plate`
+
+#### Response (JSON)
+
+`{"results": [item, ...]}`, one item per image in upload order.
+
+| Field | Type | Description |
+|---|---|---|
+| source | str | file name (path inside the zip for zip members; comma-joined names for `fused`) |
+| type | str | `closeup` \| `scene` \| `fused` \| `error` |
+| plate | str | plate to use: cleaned, no separators; most confident readable plate in a scene; `""` if none |
+| fallback | bool | first reader read nothing, the other one was used |
+| vehicles | int \| null | vehicles detected (`null` for `fused`) |
+| plates | object[] | every reading: `{plate, bbox, detector_confidence, fast, ppocr}`; `bbox`/`detector_confidence` are `null` for whole-image reads |
+| seconds | float | server time for this image (not on `fused`) |
+| frames_used | int | `fused` only: crops fused |
+| error | str | `error` only: why this file was skipped |
+
+```json
+{"results": [
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+   "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
+               "fast": {"text": "51A01234", "confidence": 0.99},
+               "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
+   "seconds": 10.3},
+  {"source": "clip.mp4", "type": "error", "error": "video not supported here, use /predict/plates/video"}]}
+```
+
+**Errors specific to this endpoint:** no decodable image in the whole upload →
+`400`; `same_plate=true` with fusion unavailable → `503`. A bad file among good
+ones is an `error` item, not an HTTP error.
+
 <!-- === end repeatable endpoint block === -->
 
 ---
 
 ## Integration Flows (for backend implementers)
+
+```
+0. User uploads plate images, type unknown (close-up, crop or scene):
+1) POST /predict/plates/auto (files=[img1..imgN]) -> results[i].plate
+```
 
 ```
 A. One-off image, vehicle type + plate:
@@ -454,7 +520,7 @@ Fusion runs in-process — nothing else to configure or start.
 
 ```bash
 uv run main.py &                  # start API (7862) — fusion is in-process
-uv run scripts/smoke_api_all.py   # exercises all 10 endpoints (incl. /fuse + OCR paths)
+uv run scripts/smoke_api_all.py   # exercises all 11 endpoints (incl. /fuse, OCR and /predict/plates/auto)
 ```
 
 Synthetic inputs; checks status codes + response shape (not OCR accuracy).

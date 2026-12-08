@@ -290,6 +290,7 @@ export PORT=7862
 | `/predict/frame` | POST | Xử lý một frame video (giữ trạng thái tracking qua các lần gọi) |
 | `/predict/batch` | POST | N ảnh/video/zip → media đã chú thích (1→JPEG/MP4, N→ZIP) hoặc JSON (`?format=json`) |
 | `/predict/plates/batch` | POST | Phát hiện biển số trên N ảnh, dual-OCR (FAST + PPOCRv6) → JPEG/ZIP đã chú thích |
+| `/predict/plates/auto` | POST | Ảnh biển số bất kỳ (ảnh cận, crop hay toàn cảnh) → chữ biển số cho từng ảnh; tự chọn cách đọc |
 | `/predict/plates/multiframe` | POST | Gộp một chuỗi (burst) crop của một biển số → dual-OCR biển số đã phục dựng |
 | `/predict/plates/video` | POST | Phát hiện+theo dõi biển số trong video, gộp burst của từng track, dual-OCR |
 | `/fuse` | POST | Gộp một chuỗi crop → ảnh biển số đã phục dựng (PNG), không OCR |
@@ -809,7 +810,7 @@ uv run scripts/test_alpr.py --input_source path/to/image_or_video
 # Full pytest suite
 uv run pytest tests/
 
-# Smoke test the live API (all 10 endpoints)
+# Smoke test the live API (all 11 endpoints)
 uv run main.py &
 uv run scripts/smoke_api_all.py
 ```

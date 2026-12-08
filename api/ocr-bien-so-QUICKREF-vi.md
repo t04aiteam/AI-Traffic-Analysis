@@ -1,11 +1,15 @@
 # Traffic AI API · Tra cứu nhanh
 
-Base URL: `http://10.8.0.16:7862` (cần VPN c09) · Upload: `multipart/form-data` · Tham số query trên URL · Server CPU: 2-25 s mỗi ảnh
+Base URL: `http://10.8.0.16:7862` (qua VPN c09) hoặc `http://192.168.103.222:7862` (mạng LAN văn phòng), cùng một server · Upload: `multipart/form-data` · Tham số query trên URL · Server CPU: 2-25 s mỗi ảnh
 
 ## Gửi gì vào đâu
 
+**Không biết ảnh thuộc loại nào? Dùng `/predict/plates/auto`.** Endpoint này nhận mọi ảnh biển số (ảnh cận, ảnh crop, ảnh toàn cảnh) và tự chọn cách đọc. Các endpoint biển số khác vẫn giữ cho bên gọi đã biết loại ảnh.
+
 | Bạn có | Gửi tới | Trường | Nhận về |
 |---|---|---|---|
+| **Ảnh biển số bất kỳ, không rõ loại** (khuyên dùng) | `/predict/plates/auto` | `files` × 1..N (ảnh hoặc zip) | chữ biển số cho từng ảnh (JSON) |
+| Nhiều crop của **cùng một** biển số, qua endpoint auto | `/predict/plates/auto?same_plate=true` | `files` × N | một kết quả biển số đã gộp (JSON) |
 | Ảnh crop biển số / ảnh chụp cận biển số | `/predict/plates/multiframe` | `files` × 1 | chữ biển số (JSON) |
 | Nhiều crop của **cùng một** biển số | `/predict/plates/multiframe` | `files` × N | một kết quả biển số đã gộp (JSON) |
 | Ảnh toàn cảnh đường phố / giao thông | `/predict/batch?format=json` | `files` × 1..N | xe + chữ biển số (JSON); chỉ đọc biển số trên xe phát hiện được |
@@ -16,7 +20,7 @@ Base URL: `http://10.8.0.16:7862` (cần VPN c09) · Upload: `multipart/form-dat
 | Frame camera trực tiếp, từng frame | `/predict/frame` (sau `/reset`) | `file` × 1 | xe với `track_id` ổn định (JSON) |
 | Nhiều crop cùng kích thước, chỉ cần ảnh phục hồi | `/fuse` | `files` × N | ảnh biển số đã phục hồi (png), không có chữ |
 
-**Không hỗ trợ:** zip ở mọi endpoint trừ `/predict/batch`; video ở mọi endpoint trừ `/predict/batch` và `/predict/plates/video`; ảnh toàn cảnh gửi vào `/predict/plates/multiframe` (endpoint này đọc cả ảnh như một biển số nên lẫn nhãn và chữ khác).
+**Không hỗ trợ:** zip ở mọi endpoint trừ `/predict/batch` và `/predict/plates/auto`; video ở mọi endpoint trừ `/predict/batch` và `/predict/plates/video`; ảnh toàn cảnh gửi vào `/predict/plates/multiframe` (endpoint này đọc cả ảnh như một biển số nên lẫn nhãn và chữ khác).
 
 ## Định dạng hỗ trợ
 
@@ -24,9 +28,9 @@ Base URL: `http://10.8.0.16:7862` (cần VPN c09) · Upload: `multipart/form-dat
 |---|---|---|
 | Ảnh | jpg, jpeg, png, bmp, webp, tif, tiff | tất cả trừ `/predict/plates/video` |
 | Video | mp4, avi, mov, mkv, webm, m4v | `/predict/batch`, `/predict/plates/video` |
-| Zip | zip chứa ảnh và/hoặc video (zip lồng tối đa 2 cấp; tối đa 500 file, 2 GB sau giải nén mỗi request) | chỉ `/predict/batch` |
+| Zip | zip chứa ảnh và/hoặc video (zip lồng tối đa 2 cấp; tối đa 500 file, 2 GB sau giải nén mỗi request) | `/predict/batch`; `/predict/plates/auto` (chỉ ảnh trong zip) |
 
-Có thể trộn ảnh, video và zip trong một request `/predict/batch`.
+Có thể trộn ảnh, video và zip trong một request `/predict/batch`. `/predict/plates/auto` nhận ảnh và zip; video gửi vào sẽ nhận mục lỗi riêng, các file khác vẫn được xử lý.
 
 ## Endpoint
 
@@ -41,6 +45,7 @@ Có thể trộn ảnh, video và zip trong một request `/predict/batch`.
 | 7 | POST | `/predict/frame` | `file` × 1 frame; `frame_number` | JSON `{detections, frame_count}` (giữ trạng thái tracking) |
 | 8 | POST | `/reset` | không | JSON `{status, message}` (xóa trạng thái tracking) |
 | 9 | POST | `/fuse` | `files` × N crop cùng kích thước; `engine`, `scale` | `image/png` biển số đã phục hồi, không OCR (`eott`: cố định 264×88 đen trắng) |
+| 10 | POST | `/predict/plates/auto` | `files` × 1..N ảnh hoặc zip, loại bất kỳ; `same_plate` | JSON `{results: [{source, type, plate, fallback, vehicles, plates, seconds}]}` |
 
 ## Tham số
 
@@ -53,6 +58,7 @@ Có thể trộn ảnh, video và zip trong một request `/predict/batch`.
 | `format` | 5 | `media` | `media`, `json` |
 | `frame_stride` | 5 | `1` | xử lý mỗi frame thứ N của video |
 | `frame_number` | 7 | không | trả lại trong `frame_count` |
+| `same_plate` | 10 | `false` | `true`: mọi file là crop của cùng một biển, gộp thành một kết quả |
 
 ## Phản hồi
 
@@ -83,11 +89,33 @@ Với video, trả `tracks` thay cho `detections`.
   "ppocr": {"text": "51A12345", "confidence": 0.97}, "plate": "51A12345"}]
 ```
 
+**10 · `/predict/plates/auto`**
+```json
+{"results": [
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+   "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
+               "fast": {"text": "51A01234", "confidence": 0.99},
+               "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
+   "seconds": 10.3},
+  {"source": "street.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 2,
+   "plates": [{"plate": "30A12345", "bbox": {"x1": 412, "y1": 630, "x2": 520, "y2": 668},
+               "detector_confidence": 0.81, "fast": {...}, "ppocr": {...}}],
+   "seconds": 2.1},
+  {"source": "clip.mp4", "type": "error", "error": "video not supported here, use /predict/plates/video"}]}
+```
+- Mỗi ảnh một mục, theo thứ tự upload (file trong zip lấy theo đường dẫn trong zip).
+- `plate` = biển số cần dùng; `""` khi không đọc được chuỗi có dạng biển số. Ảnh toàn cảnh có nhiều biển thì lấy biển có độ tin cậy cao nhất; tất cả nằm trong `plates`.
+- `type`: `closeup` (đọc cả ảnh như một biển), `scene` (phát hiện biển, đọc từng vùng cắt, có `bbox`), `fused` (`same_plate=true`), `error` (chỉ file đó lỗi; các file khác vẫn xử lý).
+- Cách chọn loại: ảnh có xe → `scene`, không có xe → `closeup`; nếu cách đó không đọc được gì thì thử cách còn lại và `fallback` = `true`. Ngoại lệ: ảnh có từ 3 xe trở lên (ảnh đường phố) không thử lại, `plate` giữ là `""`.
+
 ## Ví dụ
 
 ```bash
 B=http://10.8.0.16:7862
 curl $B/health
+curl -F files=@anh_bien_so_bat_ky.jpg "$B/predict/plates/auto"
+curl -F files=@a.jpg -F files=@duong_pho.jpg "$B/predict/plates/auto"
+curl -F files=@c1.jpg -F files=@c2.jpg "$B/predict/plates/auto?same_plate=true"
 curl -F files=@plate.jpg "$B/predict/plates/multiframe?engine=mflpr2&scale=1"
 curl -F files=@a.jpg -F files=@b.jpg "$B/predict/plates/multiframe"
 curl -F files=@scene.jpg $B/predict/plates/batch -o plates.jpg

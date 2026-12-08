@@ -285,6 +285,7 @@ export PORT=7862
 | `/predict/frame` | POST | Process video frame (maintains tracking state across calls) |
 | `/predict/batch` | POST | N images/videos/zips → annotated media (1→JPEG/MP4, N→ZIP) or JSON (`?format=json`) |
 | `/predict/plates/batch` | POST | Plate-detect N images, dual-OCR (FAST + PPOCRv6) → annotated JPEG/ZIP |
+| `/predict/plates/auto` | POST | Any plate images (close-up, crop or scene) → plate text per image; picks the reader itself |
 | `/predict/plates/multiframe` | POST | Fuse a burst of one plate's crops → dual-OCR the restored plate |
 | `/predict/plates/video` | POST | Detect+track plates in a video, fuse each track's burst, dual-OCR |
 | `/fuse` | POST | Fuse a burst of crops → restored plate image (PNG), no OCR |
@@ -797,7 +798,7 @@ uv run scripts/test_alpr.py --input_source path/to/image_or_video
 # Full pytest suite
 uv run pytest tests/
 
-# Smoke test the live API (all 10 endpoints)
+# Smoke test the live API (all 11 endpoints)
 uv run main.py &
 uv run scripts/smoke_api_all.py
 ```

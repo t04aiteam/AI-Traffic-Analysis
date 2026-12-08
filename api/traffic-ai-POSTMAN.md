@@ -2,7 +2,7 @@
 
 A step-by-step guide for QA/testers. No coding needed. The API is the FastAPI
 service in [`main.py`](../main.py) (see [`traffic-ai-API.md`](traffic-ai-API.md)
-for the developer reference). It has **10 endpoints** for vehicle/plate
+for the developer reference). It has **11 endpoints** for vehicle/plate
 detection, tracking, license-plate OCR, and plate fusion.
 
 > All endpoints run on **one port** (default `7862`). Multi-frame fusion
@@ -11,8 +11,8 @@ detection, tracking, license-plate OCR, and plate fusion.
 
 ## 0. Use the deployed server, or start your own
 
-A shared instance runs at **`http://10.8.0.16:7862`** (CPU). Connect to the **c09 VPN** first,
-then check `GET http://10.8.0.16:7862/health` → `200`. The imported collection already points
+A shared instance runs at **`http://10.8.0.16:7862`** (CPU, c09 VPN) or **`http://192.168.103.222:7862`** (office LAN, same server). On the VPN,
+check `GET http://10.8.0.16:7862/health` → `200` (LAN: same path on 192.168.103.222). The imported collection already points
 there; skip to **§1**. To run your own copy instead:
 
 ```bash
@@ -109,6 +109,10 @@ plate crop.
 | 15  | `POST /fuse` | `files`=3 crops | `engine=mflpr2&scale=2` | `200`, **PNG** restored plate (no OCR) |
 | 16  | `POST /fuse` | `files`=3 crops | `engine=eott` | `200`, **PNG** binarized plate |
 | 17  | `POST /fuse` | `files`=3 crops | `engine=bogus` | **`400`**, `unknown engine: 'bogus'` |
+| 18  | `POST /predict/plates/auto` | `files`=1 close-up plate photo | — | `200`, `results[0].type="closeup"`, `plate` set, `bbox` null |
+| 19  | `POST /predict/plates/auto` | `files`=1 scene + 1 close-up + 1 `.mp4` | — | `200`, 3 items in upload order: `scene`/`closeup`/`error` |
+| 20  | `POST /predict/plates/auto` | `files`=3 crops of one plate | `same_plate=true` | `200`, one item `type="fused"`, `frames_used=3` |
+| 21  | `POST /predict/plates/auto` | `files`=`.txt`/garbage | — | **`400`**, `no decodable images in upload` |
 
 ### `/predict/batch?format=json` response (scenario 5) — what to check
 
@@ -137,6 +141,17 @@ may be `null` when no plate is read.
 **keeps** tracking state, so `track_id`s persist across calls when you feed a
 sequence frame-by-frame — call `POST /reset` before starting an unrelated clip.
 
+### `/predict/plates/auto` response (scenarios 18-21) — what to check
+
+- `results` has **one item per uploaded image, in upload order**.
+- Use `results[i].plate`; `""` means no plate was read. Do not parse `ppocr.text`
+  yourself: it holds every text in the image (e.g. `330mm 51A 165mm 012.34`).
+- `type` is `closeup`, `scene`, `fused` (with `same_plate=true`) or `error`. An
+  `error` item affects only that file; the request is still `200`.
+- `fallback: true` is normal: the first reader found nothing and the other one was used.
+- Expect 2-30 s per image on the CPU server; set Postman's request timeout to ≥ 300 s
+  for batches.
+
 ---
 
 ## 4. Handling responses
@@ -164,6 +179,7 @@ sequence frame-by-frame — call `POST /reset` before starting an unrelated clip
 | `multiframe` / `video` / `fuse` | `scale` | int | upscale factor — applied by `mflpr2`, **ignored by `eott`** |
 | `multiframe` / `video` | `max_frames` | int | cap on crops/frames fused (default 32) |
 | `video` | `min_frames` | int | min track length to attempt fusion (default 8) |
+| `plates/auto` | `same_plate` | bool | `true`: all files are crops of one plate, fused into one reading (default `false`) |
 
 ---
 

@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _black_jpeg(h: int = 64, w: int = 64) -> bytes:
     img = np.zeros((h, w, 3), dtype=np.uint8)
     _, buf = cv2.imencode(".jpg", img)
@@ -18,7 +19,11 @@ def _black_jpeg(h: int = 64, w: int = 64) -> bytes:
 
 
 def _make_service():
-    """TrafficAnalysisService with all heavy init (YOLO/OCR/SR) mocked out."""
+    """Build a TrafficAnalysisService with all heavy init (YOLO/OCR/SR) mocked out.
+
+    Returns:
+        TrafficAnalysisService: service instance with mocked models.
+    """
     from utils.traffic_analysis import TrafficAnalysisService
 
     with (
@@ -52,6 +57,7 @@ def _make_service():
 # ---------------------------------------------------------------------------
 # Unit: detect_vehicles_only
 # ---------------------------------------------------------------------------
+
 
 class TestDetectVehiclesOnly:
     def test_empty_frame_returns_same_object(self):
@@ -95,6 +101,7 @@ class TestDetectVehiclesOnly:
 # Integration: POST /predict/batch
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture()
 def client():
     import sys
@@ -111,8 +118,10 @@ def client():
         patch.object(TrafficAnalysisService, "_init_sr_engine"),
     ):
         import main
+
         main.traffic_service.detect_vehicles_only = MagicMock(side_effect=lambda f: f)
         from fastapi.testclient import TestClient
+
         yield TestClient(main.app)
     sys.modules.pop("main", None)
 
@@ -142,8 +151,8 @@ class TestPredictBatch:
         assert resp.headers["content-type"] == "application/zip"
         with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
             assert len(zf.namelist()) == 2
-            assert "a.jpg" in zf.namelist()
-            assert "b.jpg" in zf.namelist()
+            # documented in api/traffic-ai-API.md: <stem>_pred.jpg
+            assert sorted(zf.namelist()) == ["a_pred.jpg", "b_pred.jpg"]
 
     def test_all_invalid_files_returns_400(self, client):
         resp = client.post(
@@ -163,7 +172,7 @@ class TestPredictBatch:
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "image/jpeg"
 
-    def test_zip_filename_contains_annotated(self, client):
+    def test_zip_filename_is_predictions(self, client):
         jpeg = _black_jpeg()
         files = [
             ("files", ("x.jpg", jpeg, "image/jpeg")),
@@ -171,4 +180,4 @@ class TestPredictBatch:
         ]
         resp = client.post("/predict/batch", files=files)
         disposition = resp.headers.get("content-disposition", "")
-        assert "annotated_" in disposition
+        assert 'filename="predictions_' in disposition
