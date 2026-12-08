@@ -111,6 +111,26 @@ def test_nothing_readable_keeps_primary_route() -> None:
     assert calls.ran == ["scene", "closeup"]
 
 
+def test_busy_scene_skips_whole_image_retry() -> None:
+    """3+ vehicles and no plate box read: no whole-image retry, so no plate stitched from signs.
+
+    Overhead frames (2-20 vehicles) spent 5-10 s in the retry for nothing, and whole-image
+    OCR on a street joins text from different signs into plate-shaped strings.
+    """
+    calls = _Calls([_read("29A12345")], [_read("", 0.5)])
+    r = route(3, calls.closeup, calls.scene)
+    assert (r.type, r.plate, r.fallback) == ("scene", "", False)
+    assert calls.ran == ["scene"]
+
+
+def test_two_vehicles_still_retry_whole_image() -> None:
+    """Close-ups showed up to 2 vehicles (6 of 208 needed the retry at 2), so 2 still retries."""
+    calls = _Calls([_read("51A01234")], [_read("", 0.5)])
+    r = route(2, calls.closeup, calls.scene)
+    assert (r.type, r.plate, r.fallback) == ("closeup", "51A01234", True)
+    assert calls.ran == ["scene", "closeup"]
+
+
 def test_best_plate_is_highest_confidence_valid_read() -> None:
     """Several valid reads: the most confident plate box wins."""
     reads = [_read("", 0.95), _read("30A12345", 0.6), _read("51G67890", 0.7)]

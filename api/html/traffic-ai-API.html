@@ -790,7 +790,10 @@ the full image, dual-OCR on each plate crop. No vehicle →
 <strong>closeup</strong> reader: dual-OCR on the whole image (what
 <code>/predict/plates/multiframe</code> does with one file).</li>
 <li>If the first reader returns no plate-shaped text, the other reader
-runs and <code>fallback</code> is <code>true</code>.</li>
+runs and <code>fallback</code> is <code>true</code>. Not with 3 or more
+vehicles: that is a street scene, where reading all text in the image is
+slow (5-10 s) and can join text from different signs into a false plate,
+so <code>plate</code> stays <code>&quot;&quot;</code>.</li>
 </ol>
 <p>Why not plate detection first: on 45 close-up plate photos it
 returned 44 empty reads and 1 wrong plate, while whole-image OCR read

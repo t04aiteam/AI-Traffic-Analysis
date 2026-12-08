@@ -18,6 +18,10 @@ from typing import Callable, Optional
 from utils.plate_text import clean_plate
 
 FAST_ONLY_MIN_CONF = 0.9
+# At this many vehicles the image is a street scene: an empty plate-box read is final.
+# Close-ups showed at most 2 vehicles (0 of 208 had 3+); whole-image OCR on a street
+# costs 5-10 s and can stitch text from different signs into a plate-shaped string.
+SCENE_NO_RETRY_VEHICLES = 3
 """fast-plate-ocr emits plate-shaped text for any crop, even a '330mm' label (0.51 on
 32.1.jpg). When PP-OCR sees no plate, trust fast-plate-ocr only above this confidence;
 its correct reads on the 45 front views sit at 0.99+."""
@@ -104,7 +108,8 @@ def route(
         read_scene: runs plate detection + crop OCR, returns a PlateRead list.
 
     Returns:
-        Routed result. The second reader runs only when the first read no plate.
+        Routed result. The second reader runs only when the first read no plate, and
+        never for busy scenes (SCENE_NO_RETRY_VEHICLES or more vehicles).
     """
     order = [("scene", read_scene), ("closeup", read_closeup)]
     if n_vehicles == 0:
@@ -112,7 +117,7 @@ def route(
     (first_type, first), (second_type, second) = order
     first_reads = first()
     plate = best_plate(first_reads)
-    if plate:
+    if plate or n_vehicles >= SCENE_NO_RETRY_VEHICLES:
         return Routed(first_type, plate, False, first_reads)
     second_reads = second()
     plate = best_plate(second_reads)

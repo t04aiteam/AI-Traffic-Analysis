@@ -377,7 +377,7 @@ For callers that cannot tell close-ups from scenes. Each image is routed:
 1. The vehicle detector counts vehicles (same model and threshold as `/predict/batch`).
 2. Vehicle found → **scene** reader: plate detection on the full image, dual-OCR on each plate crop.
    No vehicle → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file).
-3. If the first reader returns no plate-shaped text, the other reader runs and `fallback` is `true`.
+3. If the first reader returns no plate-shaped text, the other reader runs and `fallback` is `true`. Not with 3 or more vehicles: that is a street scene, where reading all text in the image is slow (5-10 s) and can join text from different signs into a false plate, so `plate` stays `""`.
 
 Why not plate detection first: on 45 close-up plate photos it returned 44 empty reads and 1 wrong plate, while whole-image OCR read 45/45.
 

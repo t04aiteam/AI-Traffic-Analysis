@@ -500,7 +500,9 @@ plate), <code>scene</code> (plates detected, each crop read,
 others still processed).</li>
 <li>How the type is picked: a vehicle in the image → <code>scene</code>,
 else <code>closeup</code>; if that reads nothing, the other reader is
-tried and <code>fallback</code> is <code>true</code>.</li>
+tried and <code>fallback</code> is <code>true</code>. Exception: with 3
+or more vehicles (a street scene) there is no second try, so
+<code>plate</code> stays <code>&quot;&quot;</code>.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">B</span><span class="op">=</span>http://10.8.0.16:7862</span>

@@ -498,7 +498,9 @@ dẫn trong zip).</li>
 <code>error</code> (chỉ file đó lỗi; các file khác vẫn xử lý).</li>
 <li>Cách chọn loại: ảnh có xe → <code>scene</code>, không có xe →
 <code>closeup</code>; nếu cách đó không đọc được gì thì thử cách còn lại
-và <code>fallback</code> = <code>true</code>.</li>
+và <code>fallback</code> = <code>true</code>. Ngoại lệ: ảnh có từ 3 xe
+trở lên (ảnh đường phố) không thử lại, <code>plate</code> giữ là
+<code>&quot;&quot;</code>.</li>
 </ul>
 <h2 id="ví-dụ">Ví dụ</h2>
 <div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">B</span><span class="op">=</span>http://10.8.0.16:7862</span>

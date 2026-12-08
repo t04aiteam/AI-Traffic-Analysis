@@ -382,7 +382,7 @@ Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn c�
 1. Bộ phát hiện xe đếm số xe (cùng model và ngưỡng với `/predict/batch`).
 2. Có xe → cách đọc **scene**: phát hiện biển trên cả ảnh, dual-OCR từng vùng cắt biển.
    Không có xe → cách đọc **closeup**: dual-OCR cả ảnh (giống `/predict/plates/multiframe` với 1 file).
-3. Nếu cách đọc đầu tiên không ra chuỗi có dạng biển số, chạy cách còn lại và `fallback` = `true`.
+3. Nếu cách đọc đầu tiên không ra chuỗi có dạng biển số, chạy cách còn lại và `fallback` = `true`. Trừ ảnh có từ 3 xe trở lên: đó là ảnh đường phố, đọc toàn bộ chữ trong ảnh vừa chậm (5-10 giây) vừa có thể ghép chữ từ nhiều biển hiệu thành biển số sai, nên `plate` giữ là `""`.
 
 Vì sao không phát hiện biển trước: trên 45 ảnh chụp cận biển số, cách này trả 44 kết quả rỗng và 1 biển sai, còn OCR cả ảnh đọc đúng 45/45.
 
