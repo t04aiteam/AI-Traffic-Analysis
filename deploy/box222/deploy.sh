@@ -42,22 +42,36 @@ wait_healthy() {  # $1 = port; models load in 20-40 s
 
 if [ "$mode" = stage ]; then
   ssh -o BatchMode=yes "$host" "docker rm -f traffic-ai-stage >/dev/null 2>&1; docker run -d --name traffic-ai-stage -p 7863:7862 $run_flags $tag"
-  wait_healthy 7863 && echo "staged $tag on :7863"
-  exit 0
+  if wait_healthy 7863; then
+    echo "staged $tag on :7863"
+    exit 0
+  fi
+  echo "staged $tag on :7863 is unhealthy (docker logs traffic-ai-stage on the box)" >&2
+  exit 1
 fi
 
+rollback() {
+  echo "rolling back to traffic-ai-7862-prev" >&2
+  ssh -o BatchMode=yes "$host" "docker rm -f traffic-ai-7862 >/dev/null 2>&1; docker rename traffic-ai-7862-prev traffic-ai-7862 && docker start traffic-ai-7862"
+}
+
 if [ "$mode" = promote ]; then
+  # Nothing is renamed until this succeeds, so a failure here leaves prod as it was.
   ssh -o BatchMode=yes "$host" "docker rm -f traffic-ai-7862-prev >/dev/null 2>&1; \
-    docker stop traffic-ai-7862 && docker rename traffic-ai-7862 traffic-ai-7862-prev && \
-    docker run -d --name traffic-ai-7862 -p 7862:7862 $run_flags $tag"
-  if wait_healthy 7862; then
-    echo "promoted $tag on :7862 (previous kept stopped as traffic-ai-7862-prev)"
-  else
-    echo "unhealthy, rolling back" >&2
-    ssh -o BatchMode=yes "$host" "docker rm -f traffic-ai-7862 && docker rename traffic-ai-7862-prev traffic-ai-7862 && docker start traffic-ai-7862"
+    docker stop traffic-ai-7862 && docker rename traffic-ai-7862 traffic-ai-7862-prev"
+  # From here prod is down: every failure must roll back explicitly (set -e would skip it).
+  if ! ssh -o BatchMode=yes "$host" "docker run -d --name traffic-ai-7862 -p 7862:7862 $run_flags $tag"; then
+    echo "docker run failed" >&2
+    rollback
     exit 1
   fi
-  exit 0
+  if wait_healthy 7862; then
+    echo "promoted $tag on :7862 (previous kept stopped as traffic-ai-7862-prev)"
+    exit 0
+  fi
+  echo "unhealthy" >&2
+  rollback
+  exit 1
 fi
 echo "unknown mode: $mode" >&2
 exit 2

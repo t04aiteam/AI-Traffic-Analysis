@@ -28,6 +28,7 @@ Usage:
 import argparse
 import csv
 import pathlib
+import re
 import sys
 import time
 import unicodedata
@@ -70,9 +71,9 @@ def collect(sets: list, limit: int) -> list:
     for spec in sets:
         label, folder = spec.split("=", 1)
         cap = limit
-        if "@" in folder:
-            folder, n = folder.rsplit("@", 1)
-            cap = int(n)
+        m = re.fullmatch(r"(.*)@(\d+)", folder)  # '@' inside a path is not a cap
+        if m:
+            folder, cap = m.group(1), int(m.group(2))
         root = pathlib.Path(folder).expanduser()
         files = sorted(p for p in root.rglob("*") if p.suffix.lower() in _IMG)
         if cap and len(files) > cap:
@@ -170,6 +171,8 @@ def summarise(rows: list, gt: dict, redact: tuple = ()) -> dict:
         m[label] = {
             "n": len(sub),
             "http_errors": len(sub) - len(ok),
+            # 200 with type 'error': the endpoint caught an exception or couldn't decode
+            "server_errors": sum(r["route"] == "error" for r in ok),
             "routes": routes,
             "plate_found": sum(bool(r["plate"]) for r in ok),
             "fallback": sum(r["fallback"] is True for r in ok),
@@ -250,10 +253,13 @@ def main() -> int:
         s = m[label]
         print(
             f"{label}: n={s['n']} routes={s['routes']} plate_found={s['plate_found']} "
-            f"fallback={s['fallback']} http_errors={s['http_errors']} median_sec={s['median_sec']}"
+            f"fallback={s['fallback']} http_errors={s['http_errors']} "
+            f"server_errors={s['server_errors']} median_sec={s['median_sec']}"
         )
-        if s["http_errors"]:
-            fails.append(f"{label}: {s['http_errors']} HTTP errors")
+        if s["http_errors"] or s["server_errors"]:
+            fails.append(
+                f"{label}: {s['http_errors']} HTTP errors, {s['server_errors']} error items"
+            )
         if (
             label == "scene"
             and s["n"]

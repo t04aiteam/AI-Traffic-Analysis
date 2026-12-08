@@ -276,8 +276,15 @@ _MAX_ENTRY_BYTES = 300 * 1024 * 1024  # per zip member (uncompressed)
 _MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024  # summed uncompressed across request
 
 
+_VIDEO_NOT_HERE = "video not supported here, use /predict/plates/video"
+
+
 def _expand_one(
-    name: str, raw: bytes, depth: int = 0, budget: Optional[dict] = None
+    name: str,
+    raw: bytes,
+    depth: int = 0,
+    budget: Optional[dict] = None,
+    images_only: bool = False,
 ) -> Iterator[tuple]:
     """Expand one uploaded file into decoded images and videos.
 
@@ -289,9 +296,12 @@ def _expand_one(
         raw: file bytes.
         depth: current zip nesting depth.
         budget: running {bytes, members} totals shared across one request.
+        images_only: never decode video (a full decode holds up to 9000 frames);
+            anything that is not an image yields an 'error' item instead.
 
     Yields:
-        tuple: (source_name, kind, payload), kind 'image' (ndarray) or 'video' (list of frames).
+        tuple: (source_name, kind, payload), kind 'image' (ndarray), 'video' (list of
+        frames), or with images_only 'error' (message).
     """
     if budget is None:
         budget = {"bytes": 0, "members": 0}
@@ -322,7 +332,27 @@ def _expand_one(
             if budget["bytes"] > _MAX_TOTAL_BYTES:
                 logger.warning("zip total size cap hit, stopping")
                 return
-            yield from _expand_one(info.filename, zf.read(info), depth + 1, budget)
+            yield from _expand_one(
+                info.filename, zf.read(info), depth + 1, budget, images_only
+            )
+        return
+    if images_only:
+        arr = None
+        if ext not in _VID_EXT:
+            arr = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+        if arr is not None:
+            yield (name, "image", arr)
+        elif ext in _IMG_EXT:
+            logger.warning("could not decode %s (%d bytes)", name, len(raw))
+            yield (name, "error", "could not decode image")
+        else:
+            yield (
+                name,
+                "error",
+                _VIDEO_NOT_HERE
+                if ext in _VID_EXT
+                else "not an image; videos go to /predict/plates/video",
+            )
         return
     if ext in _IMG_EXT or ext not in _VID_EXT:  # image, or sniff unknown
         arr = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
@@ -792,8 +822,8 @@ def _auto_one(name: str, img: np.ndarray) -> dict:
 def _auto_inputs(files: list) -> list:
     """Decode uploads for /predict/plates/auto, keeping upload order.
 
-    Zips are expanded like /predict/batch. Videos are not decoded: they get an
-    error item pointing at /predict/plates/video.
+    Zips are expanded like /predict/batch. Videos, top-level or inside a zip, are
+    never decoded: they get an error item pointing at /predict/plates/video.
 
     Args:
         files: UploadFile list.
@@ -805,23 +835,15 @@ def _auto_inputs(files: list) -> list:
     budget = {"bytes": 0, "members": 0}
     for up in files:
         name = up.filename or "file"
-        if os.path.splitext(name)[1].lower() in _VID_EXT:
-            out.append(
-                (name, None, "video not supported here, use /predict/plates/video")
-            )
-            continue
         raw = up.file.read()
-        expanded = list(_expand_one(name, raw, 0, budget))
-        if not expanded:
+        expanded = list(_expand_one(name, raw, 0, budget, images_only=True))
+        if not expanded:  # unreadable or empty zip
             logger.warning("plates/auto could not decode %s (%d bytes)", name, len(raw))
             out.append((name, None, "could not decode image"))
         for src, kind, payload in expanded:
-            if kind == "image":
-                out.append((src, payload, None))
-            else:
-                out.append(
-                    (src, None, "video not supported here, use /predict/plates/video")
-                )
+            out.append(
+                (src, payload, None) if kind == "image" else (src, None, payload)
+            )
     return out
 
 
@@ -875,6 +897,11 @@ def predict_plates_auto(
                     "frames_used": len(crops),
                     "plates": [_read_dict(read)],
                 }
+            ]
+            + [
+                {"source": n, "type": "error", "error": err}
+                for n, _, err in inputs
+                if err is not None
             ]
         }
 

@@ -1,63 +1,81 @@
-import cv2
+"""utils.fusion_client.fuse: in-process dispatch to the fusion engines.
+
+The old tests mocked an HTTP sidecar that 06cf4ae removed (fusion now runs in-process),
+so they failed on `fusion_client.httpx`. These test the contract callers rely on:
+the right engine gets the crops and an int scale, bad input fails fast with ValueError.
+"""
+
 import numpy as np
 import pytest
-import httpx
 
 from utils import fusion_client
-from utils.fusion_client import fuse, FusionUnavailable
+from utils.fusion_client import fuse
 
 
-def _crop(h=32, w=96, val=120):
-    return np.full((h, w, 3), val, dtype=np.uint8)
+def _crop(val: int = 120) -> np.ndarray:
+    """Build a flat BGR crop.
+
+    Args:
+        val: grey level.
+
+    Returns:
+        32x96x3 uint8 array.
+    """
+    return np.full((32, 96, 3), val, dtype=np.uint8)
 
 
-def _png(arr):
-    ok, buf = cv2.imencode(".png", arr)
-    return buf.tobytes()
+def test_fuse_dispatches_to_engine_with_int_scale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The named engine receives every crop and scale as int; its image is returned.
 
-
-def test_fuse_posts_and_decodes(monkeypatch):
+    Args:
+        monkeypatch: pytest monkeypatch fixture.
+    """
     restored = np.full((64, 192, 3), 77, dtype=np.uint8)
+    calls = []
 
-    class FakeResp:
-        status_code = 200
-        content = _png(restored)
-        def raise_for_status(self): pass
+    def fake(crops: list, scale: int) -> np.ndarray:
+        """Record the call and return a fixed image.
 
-    captured = {}
+        Args:
+            crops: crops passed by fuse.
+            scale: scale passed by fuse.
 
-    class FakeClient:
-        def __init__(self, *a, **k): pass
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def post(self, url, files=None, params=None):
-            captured["url"] = url
-            captured["params"] = params
-            captured["nfiles"] = len(files)
-            return FakeResp()
+        Returns:
+            The fixed restored image.
+        """
+        calls.append((len(crops), scale, type(scale)))
+        return restored
 
-    monkeypatch.setattr(fusion_client.httpx, "Client", FakeClient)
-    out = fuse([_crop(), _crop(), _crop()], engine="eott", scale=2,
-               base_url="http://x:8100")
-    assert out.shape == (64, 192, 3)
-    assert captured["url"] == "http://x:8100/fuse"
-    assert captured["params"] == {"engine": "eott", "scale": 2}
-    assert captured["nfiles"] == 3
+    monkeypatch.setitem(fusion_client._ENGINES, "eott", fake)
+    out = fuse(
+        [_crop(), _crop(), _crop()], engine="eott", scale="2", base_url="ignored"
+    )
+    assert out is restored
+    assert calls == [(3, 2, int)]
 
 
-def test_fuse_unreachable_raises_fusion_unavailable(monkeypatch):
-    class FakeClient:
-        def __init__(self, *a, **k): pass
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def post(self, *a, **k):
-            raise httpx.ConnectError("refused")
-
-    monkeypatch.setattr(fusion_client.httpx, "Client", FakeClient)
-    with pytest.raises(FusionUnavailable):
-        fuse([_crop()], base_url="http://x:8100")
-
-
-def test_fuse_empty_crops_raises_value_error():
+def test_fuse_empty_crops_raises_value_error() -> None:
+    """No crops: ValueError before any engine runs."""
     with pytest.raises(ValueError):
-        fuse([], base_url="http://x:8100")
+        fuse([])
+
+
+def test_fuse_unknown_engine_raises_value_error() -> None:
+    """An engine name outside mflpr2/eott is rejected."""
+    with pytest.raises(ValueError, match="unknown engine"):
+        fuse([_crop()], engine="nope")
+
+
+def test_fuse_non_array_result_raises_value_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An engine returning something other than an image is an error, not a bad PNG later.
+
+    Args:
+        monkeypatch: pytest monkeypatch fixture.
+    """
+    monkeypatch.setitem(fusion_client._ENGINES, "mflpr2", lambda crops, scale: None)
+    with pytest.raises(ValueError, match="non-array"):
+        fuse([_crop()])

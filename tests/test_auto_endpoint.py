@@ -108,7 +108,12 @@ def _post(main: ModuleType, files: list, **params: str) -> Response:
     )
 
 
-def test_closeup_returns_clean_plate(app_main):
+def test_closeup_returns_clean_plate(app_main: ModuleType) -> None:
+    """Close-up: cleaned plate, type closeup, no bbox, raw PP-OCR kept.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     r = _post(app_main, [("1.1TL.jpg", _jpg(), "image/jpeg")])
     assert r.status_code == 200
     (item,) = r.json()["results"]
@@ -120,7 +125,12 @@ def test_closeup_returns_clean_plate(app_main):
     assert item["plates"][0]["ppocr"]["text"] == "330mm 51A 165mm 012.34"
 
 
-def test_scene_returns_every_plate_with_bbox(app_main):
+def test_scene_returns_every_plate_with_bbox(app_main: ModuleType) -> None:
+    """Scene: every plate box returned with bbox; plate is the most confident.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     app_main.traffic_service.count_vehicles = lambda img: 2
     app_main.traffic_service.detect_plates_dual_ocr = lambda img: [
         _scene_plate("30A-123.45", 0.7),
@@ -135,7 +145,12 @@ def test_scene_returns_every_plate_with_bbox(app_main):
     assert item["plates"][1]["detector_confidence"] == 0.9
 
 
-def test_bad_files_get_error_items_in_upload_order(app_main):
+def test_bad_files_get_error_items_in_upload_order(app_main: ModuleType) -> None:
+    """Bad files get their own error items; results keep upload order.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     files = [
         ("a.jpg", _jpg(), "image/jpeg"),
         ("broken.jpg", b"not an image", "image/jpeg"),
@@ -152,12 +167,22 @@ def test_bad_files_get_error_items_in_upload_order(app_main):
     assert "/predict/plates/video" in results[2]["error"]
 
 
-def test_all_undecodable_is_400(app_main):
+def test_all_undecodable_is_400(app_main: ModuleType) -> None:
+    """Every file undecodable: 400, not an empty 200.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     r = _post(app_main, [("x.jpg", b"nope", "image/jpeg")])
     assert r.status_code == 400
 
 
-def test_same_plate_fuses_into_one_reading(app_main):
+def test_same_plate_fuses_into_one_reading(app_main: ModuleType) -> None:
+    """same_plate=true fuses all crops into one fused reading.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     files = [(f"c{i}.jpg", _jpg(140 + i), "image/jpeg") for i in range(3)]
     with mock.patch(
         "main.fusion_fuse", return_value=np.full((64, 192, 3), 90, np.uint8)
@@ -171,7 +196,12 @@ def test_same_plate_fuses_into_one_reading(app_main):
     assert item["plate"] == "51A01234"
 
 
-def test_same_plate_fusion_down_is_503(app_main):
+def test_same_plate_fusion_down_is_503(app_main: ModuleType) -> None:
+    """same_plate=true with fusion down: 503.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     from utils.fusion_client import FusionUnavailable
 
     files = [(f"c{i}.jpg", _jpg(), "image/jpeg") for i in range(2)]
@@ -180,7 +210,12 @@ def test_same_plate_fusion_down_is_503(app_main):
     assert r.status_code == 503
 
 
-def test_zip_members_reported_by_name(app_main):
+def test_zip_members_reported_by_name(app_main: ModuleType) -> None:
+    """Zip members are reported by their path inside the zip.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("p/one.jpg", _jpg())
@@ -189,6 +224,55 @@ def test_zip_members_reported_by_name(app_main):
     assert [x["source"] for x in r.json()["results"]] == ["p/one.jpg", "p/two.jpg"]
 
 
-def test_no_files_is_rejected(app_main):
+def test_no_files_is_rejected(app_main: ModuleType) -> None:
+    """No files: 400 or 422.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
     r = TestClient(app_main.app).post("/predict/plates/auto")
     assert r.status_code in (400, 422)
+
+
+def test_videos_in_zip_are_never_decoded(app_main: ModuleType) -> None:
+    """Regression: a video inside a zip (or with an unknown extension) was decoded into
+    up to 9000 frames before being rejected, enough to OOM the 8 GB prod container.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("p/one.jpg", _jpg())
+        zf.writestr("p/clip.mp4", b"\x00" * 64)
+        zf.writestr("p/clip.3gp", b"\x00" * 64)
+    with mock.patch("main._read_video_frames", side_effect=AssertionError("decoded")) as rv:
+        r = _post(app_main, [("batch.zip", buf.getvalue(), "application/zip"), ("x.ts", b"\x00" * 64, "video/mp2t")])
+    assert rv.call_count == 0
+    assert [(x["source"], x["type"]) for x in r.json()["results"]] == [
+        ("p/one.jpg", "closeup"),
+        ("p/clip.mp4", "error"),
+        ("p/clip.3gp", "error"),
+        ("x.ts", "error"),
+    ]
+    assert "/predict/plates/video" in r.json()["results"][1]["error"]
+
+
+def test_same_plate_keeps_error_items(app_main: ModuleType) -> None:
+    """Regression: with same_plate=true, undecodable files and videos vanished from the response.
+
+    Args:
+        app_main: main imported with models mocked.
+    """
+    files = [
+        ("c0.jpg", _jpg(140), "image/jpeg"),
+        ("c1.jpg", _jpg(141), "image/jpeg"),
+        ("broken.jpg", b"nope", "image/jpeg"),
+        ("x.mp4", b"\x00" * 64, "video/mp4"),
+    ]
+    results = _post(app_main, files, same_plate="true").json()["results"]
+    assert [(x["source"], x["type"]) for x in results] == [
+        ("c0.jpg,c1.jpg", "fused"),
+        ("broken.jpg", "error"),
+        ("x.mp4", "error"),
+    ]

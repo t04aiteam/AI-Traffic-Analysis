@@ -68,21 +68,24 @@ class _Calls:
         return self.scene_reads
 
 
-def test_closeup_without_vehicle_skips_plate_detector():
+def test_closeup_without_vehicle_skips_plate_detector() -> None:
+    """No vehicle: whole-image OCR answers and the plate detector never runs."""
     calls = _Calls([_read("51A01234")], [_read("1A0123", 0.4)])
     r = route(0, calls.closeup, calls.scene)
     assert (r.type, r.plate, r.fallback) == ("closeup", "51A01234", False)
     assert calls.ran == ["closeup"]
 
 
-def test_closeup_with_vehicle_falls_back_to_whole_image():
+def test_closeup_with_vehicle_falls_back_to_whole_image() -> None:
+    """Vehicle found but no plate box read: whole-image OCR answers, fallback set."""
     calls = _Calls([_read("51A01234")], [_read("", 0.5)])
     r = route(1, calls.closeup, calls.scene)
     assert (r.type, r.plate, r.fallback) == ("closeup", "51A01234", True)
     assert calls.ran == ["scene", "closeup"]
 
 
-def test_scene_with_plate_skips_whole_image_ocr():
+def test_scene_with_plate_skips_whole_image_ocr() -> None:
+    """Vehicle and a readable plate box: the scene read answers, no fallback."""
     box = {"x1": 1, "y1": 2, "x2": 3, "y2": 4}
     calls = _Calls([_read("99Z99999")], [_read("30A12345", 0.8, box)])
     r = route(2, calls.closeup, calls.scene)
@@ -91,14 +94,16 @@ def test_scene_with_plate_skips_whole_image_ocr():
     assert calls.ran == ["scene"]
 
 
-def test_scene_without_vehicle_falls_back_to_plate_detector():
+def test_scene_without_vehicle_falls_back_to_plate_detector() -> None:
+    """No vehicle and an empty whole-image read: the plate detector answers."""
     calls = _Calls([_read("")], [_read("30A12345", 0.8)])
     r = route(0, calls.closeup, calls.scene)
     assert (r.type, r.plate, r.fallback) == ("scene", "30A12345", True)
     assert calls.ran == ["closeup", "scene"]
 
 
-def test_nothing_readable_keeps_primary_route():
+def test_nothing_readable_keeps_primary_route() -> None:
+    """Both readers empty: empty plate, type of the first reader, no fallback."""
     calls = _Calls([_read("")], [])
     r = route(1, calls.closeup, calls.scene)
     assert (r.type, r.plate, r.fallback) == ("scene", "", False)
@@ -106,7 +111,8 @@ def test_nothing_readable_keeps_primary_route():
     assert calls.ran == ["scene", "closeup"]
 
 
-def test_best_plate_is_highest_confidence_valid_read():
+def test_best_plate_is_highest_confidence_valid_read() -> None:
+    """Several valid reads: the most confident plate box wins."""
     reads = [_read("", 0.95), _read("30A12345", 0.6), _read("51G67890", 0.7)]
     r = route(3, lambda: [], lambda: reads)
     assert r.plate == "51G67890"
@@ -117,16 +123,19 @@ def test_best_plate_is_highest_confidence_valid_read():
 # the plate detector boxed the "330mm" size label, PP-OCR read "330mm" (no plate) and
 # fast-plate-ocr, which always emits plate-shaped text, said "33O10110" at 0.51.
 # That garbage won over the correct whole-image read (19CD23456).
-def test_fast_only_low_confidence_is_not_a_plate():
+def test_fast_only_low_confidence_is_not_a_plate() -> None:
+    """Regression (32.1.jpg): fast-plate-ocr alone below 0.9 is not a plate."""
     fast = {"text": "33O10110", "confidence": 0.51}
     assert read_plate(fast, {"text": "330mm", "confidence": 1.0}) == ""
 
 
-def test_fast_only_high_confidence_is_kept():
+def test_fast_only_high_confidence_is_kept() -> None:
+    """fast-plate-ocr alone at or above 0.9 is kept."""
     fast = {"text": "51A01234", "confidence": 0.99}
     assert read_plate(fast, {"text": "", "confidence": 0.0}) == "51A01234"
 
 
-def test_ppocr_plate_wins_regardless_of_fast_confidence():
+def test_ppocr_plate_wins_regardless_of_fast_confidence() -> None:
+    """A valid PP-OCR plate wins whatever fast-plate-ocr says."""
     fast = {"text": "19636NN1", "confidence": 0.3}
     assert read_plate(fast, {"text": "19-636-NN-01", "confidence": 0.98}) == "19636NN01"
