@@ -106,7 +106,7 @@ Videos return `tracks` instead of `detections`.
 - One item per image, in upload order (zip members by their path inside the zip).
 - `plate` = the plate to use; `""` when nothing plate-shaped was read. In a scene with several plates it is the most confident one; all are in `plates`.
 - `type`: `closeup` (whole image read as one plate), `scene` (plates detected, each crop read, `bbox` set), `fused` (`same_plate=true`), `error` (that file only; others still processed).
-- How the type is picked: plate boxes are detected and each crop is read first (`scene`); if no crop reads a plate, the whole image is read (`closeup`, `fallback` = `true`, the normal path for close-ups). With 3 or more vehicles (a street scene) there is no whole-image read, so `plate` stays `""`.
+- How the type is picked: plate boxes are detected and each crop is read first (`scene`); if no crop reads a plate, the whole image is read (`closeup`, `fallback` = `true`, the normal path for close-ups). A large plate box on an image with no vehicle is also checked against the whole-image read. With 3 or more vehicles (a street scene) there is no whole-image read, so `plate` stays `""`.
 
 ## Examples
 

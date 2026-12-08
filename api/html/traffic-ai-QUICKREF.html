@@ -501,9 +501,10 @@ others still processed).</li>
 <li>How the type is picked: plate boxes are detected and each crop is
 read first (<code>scene</code>); if no crop reads a plate, the whole
 image is read (<code>closeup</code>, <code>fallback</code> =
-<code>true</code>, the normal path for close-ups). With 3 or more
-vehicles (a street scene) there is no whole-image read, so
-<code>plate</code> stays <code>&quot;&quot;</code>.</li>
+<code>true</code>, the normal path for close-ups). A large plate box on
+an image with no vehicle is also checked against the whole-image read.
+With 3 or more vehicles (a street scene) there is no whole-image read,
+so <code>plate</code> stays <code>&quot;&quot;</code>.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">B</span><span class="op">=</span>http://10.8.0.16:7862</span>

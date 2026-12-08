@@ -784,19 +784,28 @@ from any image, type auto-detected</h3>
 routed:</p>
 <ol type="1">
 <li><strong>scene</strong> reader first: plate detection on the full
-image, dual-OCR on each plate crop. Fast (median 0.5 s vs 2.6 s for
-whole-image OCR on camera shots, same plate on 18 of 19).</li>
+image, dual-OCR on each plate crop. Fast: on the server, one request at
+a time, a street photo takes 2.4 s (median) and a plate-only crop
+2.0-2.5 s.</li>
 <li>If no crop reads a plate → <strong>closeup</strong> reader: dual-OCR
 on the whole image (what <code>/predict/plates/multiframe</code> does
 with one file), <code>type</code> = <code>closeup</code>,
 <code>fallback</code> = <code>true</code>. This is the normal path for
 full-frame close-ups: the plate detector does not read a plate that
-fills the frame (0 of 45 front views), whole-image OCR reads 45 of
-45.</li>
+fills the frame (0 of 45 front views), whole-image OCR reads 45 of 45. A
+large close-up takes about 9 s.</li>
+<li>With no vehicle detected and a plate box covering 5% or more of the
+image (the detector boxed part of a close-up plate), the whole image is
+read too, and its plate wins when it reads one.</li>
 <li>No whole-image read when the vehicle detector counts 3 or more
-vehicles: that is a street scene, where reading all text in the image is
-slow (5-10 s) and can join text from different signs into a false plate,
-so <code>plate</code> stays <code>&quot;&quot;</code>.</li>
+vehicles and no crop reads a plate: that is a street scene, where
+reading all text in the image is slow and can join text from different
+signs into a false plate, so <code>plate</code> stays
+<code>&quot;&quot;</code>.</li>
+<li>Nothing read: <code>plate</code> = <code>&quot;&quot;</code>.
+<code>plates</code> holds the unreadable plate boxes (<code>type</code>
+= <code>scene</code>), or, when no box was found, the whole-image read
+with its raw OCR text (<code>type</code> = <code>closeup</code>).</li>
 </ol>
 <h4 id="request-form-data-query-4">Request (form-data + query)</h4>
 <table>

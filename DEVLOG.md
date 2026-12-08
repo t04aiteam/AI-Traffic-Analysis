@@ -2,7 +2,7 @@
 
 ## Open ideas
 - [ ] Real street-scene set with hand-labelled plates for `/predict/plates/auto` (the andan/ninhloc set is customer data: only plate-found rates are measured, not correctness)
-- [ ] `/predict/plates/auto` latency: close-ups run vehicle det + whole-image PP-OCR (~10 s alone, median 31 s at 3 concurrent on 8 CPUs); scene-routed images that fall back run both readers
+- [ ] `/predict/plates/auto` on the 3090 (box 222 CPU: large close-up 8.8 s, street 2.4 s, ~3x more at 3 concurrent); needs a CUDA base image and shares the GPU with the Techainer stack
 - [ ] `reason` on empty reads (`no_plate_box` / `plate_too_small` below ~40 px wide / `unreadable`) so the app can ask for a closer photo
 - [ ] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead
 
@@ -10,10 +10,9 @@
 - 2026-12-08: Full-resolution overhead source frames · hard to obtain; plates at 7-30 px stay out of scope
 - 2026-11-26: Pad close-ups 2-3x before plate detection · 32/45 vs 45/45 for whole-image OCR + cleaning, and adds stray digits
 - 2026-11-26: Ask API users to shrink images before upload · users won't do it; the fix belongs server-side
-
-- **2026-12-08 smaller PP-OCR detection cap for whole-image reads (640/480 px):** whole read 2.20 s → 1.26 s (640) / 0.96 s (480) on the Mac, but 640 turned `19.1.jpg` into a confident wrong plate (ruler "4mm" merged in), so accuracy is not monotonic in the cap. 2-3 s per whole read is acceptable to the user; the slow box times come from the box CPU and queueing, not the cap. Kept at 960 (`scripts/time_det_cap.py`, `evals/plates_auto/time_det_cap.csv`)
-- **2026-12-08 `OMP_NUM_THREADS=8` on box 222** (base image sets 4): no change, one request at a time close-up 8.81 → 8.87 s, street 2.44 → 2.57 s, accuracy identical (`evals/plates_auto/stage_omp8_*_serial.csv`). Paddle inference sets its own CPU thread count, so the env var does not reach OCR
-- **2026-12-08 oneDNN for PP-OCRv6 on box 222** (`scripts/try_onednn.py`, run inside the container): paddlepaddle 3.3.1 (latest on PyPI) still raises `ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]` on the first image; `FLAGS_enable_pir_api=0` does not avoid it (the PP-OCRv6 models load as PIR). Recheck on the next paddlepaddle release. Whole-image read without oneDNN on the box: 5.8-7.9 s per close-up (Mac 2.2 s)
+- 2026-12-08: PP-OCR detection cap 640/480 px for whole-image reads · 640 returned a confident wrong plate on 19.1.jpg; 2-3 s per whole read is acceptable, so 960 stays
+- 2026-12-08: `OMP_NUM_THREADS=8` on box 222 · no change (close-up 8.81 → 8.87 s, street 2.44 → 2.57 s); Paddle sets its own thread count
+- 2026-12-08: oneDNN for PP-OCRv6 · still crashes on paddlepaddle 3.3.1, the latest release, PIR off included; recheck on the next release
 
 ## Log
 
@@ -34,6 +33,8 @@
 - **Staging eval 3 (8f256cb) PASS** (`evals/plates_auto/stage_8f256cb.csv`): front views 45/45 exact, 0 wrong, 0 error items (168 close-ups); scenes 114/120, median 19 s. Promoted: prod `traffic-ai-7862` = `traffic-ai:cpu-8f256cb`, rollback `traffic-ai-7862-prev` = `cpu-d3902f7`; prod smoke 23/23. Tests 72/72
 - **2026-12-08 crop-first routing** (65e374a, `utils/plate_router.py`): every image gets plate detection + crop OCR first; whole-image OCR only when no crop reads a plate (still skipped at 3+ vehicles). The vehicle count no longer picks the first reader. Staging eval (`evals/plates_auto/stage_65e374a.csv`, new `--gt-only` = 45 graded close-ups only, `--private-out` = unredacted CSV outside the repo for a person to check): 45/45 exact, 0 wrong, 0 error items; scenes 114/120 (same as prod). One request at a time on box 222 (`scripts/compare_eval_runs.py`): scene median 19.3 s → 8.3 s; close-up median 7.2 s → 8.8 s (`prod_8f256cb_closeup_serial.csv` vs `stage_65e374a_closeup_serial.csv`). Why close-ups pay +1.6 s (`scripts/diag_closeup_crop_step.py`, Mac): plate detector finds no box on 22/45 and only `330mm` labels / single letters / half of a 2-line plate on 23/45; 0/45 crop reads correct, crop step median 0.36 s on the Mac (box CPU ~3-4x slower). Promoted: prod = `traffic-ai:cpu-65e374a`, rollback = `cpu-8f256cb`; prod smoke 23/23. Tests 74/74
 - **2026-12-08 time per image type on prod (one request at a time, `evals/plates_auto/prod_65e374a_*_serial.csv`):** street photo 2.4 s median (misses ~9.5 s), close-up 8.8 s, adnl plate crops (~260x70 one-line / ~190x110 two-line, 60 each, redacted) 2.0 s / 2.5 s with a plate on 59/60 and 58/60. Close-ups are slow because the plate fills the frame: PP-OCR searches and reads a ~1 MP image instead of a ~100x40 crop. Plate detector at imgsz 320 does find close-up plates (34/45 exact, 0 wrong; 640: 20 exact, 4 wrong; 1280: 0) but the crop is nearly the whole photo, so reading it costs the same (`scripts/try_detector_imgsz.py`). ~2 s floor on the box even for tiny crops (detectors run at fixed imgsz)
+- **2026-12-08 speed experiments, rejected (details):** PP-OCR det cap for whole-image reads 2.20 s → 1.26 s (640) / 0.96 s (480) on the Mac, but 640 merged a ruler "4mm" into 19.1.jpg's plate (`scripts/time_det_cap.py`). `OMP_NUM_THREADS=8` (base image sets 4): accuracy identical, no speedup (`stage_omp8_*_serial.csv`). oneDNN (`scripts/try_onednn.py` inside the container): `ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]` on the first image, also with `FLAGS_enable_pir_api=0` (PP-OCRv6 loads as PIR); whole read without it 5.8-7.9 s per close-up on the box
+- **2026-12-08 PR #4 review fixes:** a plate box covering ≥ 5% of a 0-vehicle image (detector boxed part of a close-up plate) is now checked against the whole-image read, whose plate wins (`CLOSEUP_BOX_SHARE`); nothing read and no box → whole-image read returned (`type` closeup) so its raw text is kept; eval refuses `--gt-only` without `--gt` or with no graded close-up, and `--private-out` inside the repo; `compare_eval_runs.py` drops failed requests; diag scripts name missing ground-truth images. Endpoint/module docstrings and API docs describe crop-first routing
 
 ### 2026-11-27..2026-12-02 · Handoff docs + `plate` field [done]
 - **Goal:** recipient can call the API from Postman/curl without our help, and gets one usable plate string

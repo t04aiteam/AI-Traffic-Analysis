@@ -21,7 +21,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from eval_plates_auto import load_gt, nfc  # noqa: E402
+from eval_plates_auto import graded_images, load_gt  # noqa: E402
 from main import traffic_service as svc  # noqa: E402
 from utils.plate_router import read_plate  # noqa: E402
 
@@ -49,16 +49,13 @@ def main() -> int:
     """Print one row per image and a timing summary.
 
     Returns:
-        Exit code 0.
+        Exit code 0, or 1 when no graded image was found.
     """
     root = pathlib.Path(sys.argv[1]).expanduser()
     gt = load_gt(str(ROOT / "scripts" / "eval_data" / "plate_text_front45.csv"))
     svc._ensure_dual_ocr()
     rows = []
-    for key, truth in sorted(gt.items()):
-        path = next(
-            p for p in root.rglob("*") if nfc(p.relative_to(root).as_posix()) == key
-        )
+    for key, truth, path in graded_images(root, gt):
         img = cv2.imread(str(path))
         h, w = img.shape[:2]
         t0 = time.perf_counter()
@@ -83,6 +80,9 @@ def main() -> int:
         }
         rows.append(row)
         print(row, flush=True)
+    if not rows:
+        print("no graded image found")
+        return 1
     out = ROOT / "evals" / "plates_auto" / "diag_closeup_crop_step.csv"
     with open(out, "w", newline="") as fh:
         wr = csv.DictWriter(fh, fieldnames=list(rows[0]))

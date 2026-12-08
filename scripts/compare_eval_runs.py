@@ -4,13 +4,16 @@ Usage:
   uv run scripts/compare_eval_runs.py evals/plates_auto/stage_OLD.csv evals/plates_auto/stage_NEW.csv
 """
 
+import argparse
 import csv
 import statistics
 import sys
 
 
 def load(path: str) -> dict:
-    """Load eval rows keyed by (label, image).
+    """Load successful eval rows keyed by (label, image).
+
+    Failed requests and 'error' items are dropped: their time is time-to-failure.
 
     Args:
         path: eval CSV.
@@ -19,7 +22,11 @@ def load(path: str) -> dict:
         {(label, image): seconds}.
     """
     with open(path) as fh:
-        return {(r["label"], r["image"]): float(r["sec"]) for r in csv.DictReader(fh)}
+        return {
+            (r["label"], r["image"]): float(r["sec"])
+            for r in csv.DictReader(fh)
+            if r["status"] == "200" and r["route"] != "error"
+        }
 
 
 def compare(old: dict, new: dict) -> dict:
@@ -53,7 +60,11 @@ def main() -> int:
     Returns:
         Exit code 0.
     """
-    for label, s in compare(load(sys.argv[1]), load(sys.argv[2])).items():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("old", help="earlier eval CSV")
+    ap.add_argument("new", help="later eval CSV")
+    a = ap.parse_args()
+    for label, s in compare(load(a.old), load(a.new)).items():
         print(
             f"{label}: n={s['n']} median {s['old_median']:.2f}s -> {s['new_median']:.2f}s, "
             f"total {s['old_total']:.0f}s -> {s['new_total']:.0f}s"

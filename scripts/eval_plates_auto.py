@@ -100,6 +100,41 @@ def keep_gt_only(todo: list, gt: dict) -> list:
     ]
 
 
+def graded_images(root: pathlib.Path, gt: dict) -> list:
+    """Find each ground-truth image under root, walking the folder once.
+
+    Args:
+        root: folder holding the graded images (subfolders allowed).
+        gt: ground truth keyed by NFC relative path.
+
+    Returns:
+        (key, truth, Path) for every ground-truth image found, sorted by key.
+        Missing keys are printed and skipped.
+    """
+    index = {
+        nfc(p.relative_to(root).as_posix()): p
+        for p in root.rglob("*")
+        if p.suffix.lower() in _IMG
+    }
+    missing = sorted(set(gt) - set(index))
+    if missing:
+        print(f"{len(missing)} ground-truth images not under {root}: {missing}")
+    return [(k, gt[k], index[k]) for k in sorted(gt) if k in index]
+
+
+def inside_repo(path: str) -> bool:
+    """True when path resolves inside this repository, where a file could get committed.
+
+    Args:
+        path: file path to check.
+
+    Returns:
+        Whether path is under the repository root.
+    """
+    repo = pathlib.Path(__file__).resolve().parents[1]
+    return pathlib.Path(path).expanduser().resolve().is_relative_to(repo)
+
+
 def redacted(rows: list, labels: list) -> list:
     """Copy rows with the plate text blanked for the given labels.
 
@@ -283,11 +318,19 @@ def main() -> int:
     ap.add_argument("--min-gt-exact", type=int, default=45)
     ap.add_argument("--min-scene-found", type=float, default=0.90)
     a = ap.parse_args()
+    if a.gt_only and not a.gt:
+        ap.error("--gt-only needs --gt (it keeps only close-ups listed there)")
+    if a.private_out and inside_repo(a.private_out):
+        ap.error(
+            "--private-out must be outside the repository (it holds unredacted plates)"
+        )
 
     gt = load_gt(a.gt) if a.gt else {}
     todo = collect(a.set, a.limit)
     if a.gt_only:
         todo = keep_gt_only(todo, gt)
+        if not any(lbl == "closeup" for lbl, _, _ in todo):
+            ap.error("--gt-only left no close-up to grade (check the closeup folder)")
     print(f"{len(todo)} images -> {a.url}", flush=True)
     with httpx.Client(timeout=600) as client, ThreadPoolExecutor(a.workers) as pool:
         futures = [pool.submit(post_one, client, a.url, *t) for t in todo]

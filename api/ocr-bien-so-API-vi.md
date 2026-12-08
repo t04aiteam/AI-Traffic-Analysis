@@ -379,9 +379,11 @@ mã được → `400`; fusion engine không sẵn sàng → `503`.
 
 Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn cảnh. Mỗi ảnh được xử lý như sau:
 
-1. Chạy cách đọc **scene** trước: phát hiện biển trên cả ảnh, dual-OCR từng vùng cắt biển. Nhanh (trung vị 0,5 giây so với 2,6 giây khi OCR cả ảnh, trên ảnh camera; cùng biển số ở 18/19 ảnh).
-2. Nếu không vùng cắt nào ra biển số → cách đọc **closeup**: dual-OCR cả ảnh (giống `/predict/plates/multiframe` với 1 file), `type` = `closeup`, `fallback` = `true`. Đây là đường bình thường với ảnh chụp cận: bộ phát hiện biển không đọc được biển chiếm gần hết khung hình (0/45 ảnh chụp thẳng), OCR cả ảnh đọc được 45/45.
-3. Không OCR cả ảnh khi bộ phát hiện xe đếm được từ 3 xe trở lên: đó là ảnh đường phố, đọc toàn bộ chữ trong ảnh vừa chậm (5-10 giây) vừa có thể ghép chữ từ nhiều biển hiệu thành biển số sai, nên `plate` giữ là `""`.
+1. Chạy cách đọc **scene** trước: phát hiện biển trên cả ảnh, dual-OCR từng vùng cắt biển. Nhanh: trên máy chủ, gửi từng ảnh một, ảnh đường phố mất 2,4 giây (trung vị), ảnh chỉ có biển số mất 2,0-2,5 giây.
+2. Nếu không vùng cắt nào ra biển số → cách đọc **closeup**: dual-OCR cả ảnh (giống `/predict/plates/multiframe` với 1 file), `type` = `closeup`, `fallback` = `true`. Đây là đường bình thường với ảnh chụp cận: bộ phát hiện biển không đọc được biển chiếm gần hết khung hình (0/45 ảnh chụp thẳng), OCR cả ảnh đọc được 45/45. Ảnh chụp cận cỡ lớn mất khoảng 9 giây.
+3. Khi không phát hiện xe nào và một khung biển chiếm từ 5% ảnh trở lên (bộ phát hiện chỉ khoanh được một phần biển trên ảnh cận), cả ảnh cũng được OCR, và biển số đọc từ cả ảnh được ưu tiên nếu có.
+4. Không OCR cả ảnh khi bộ phát hiện xe đếm được từ 3 xe trở lên và không vùng cắt nào ra biển số: đó là ảnh đường phố, đọc toàn bộ chữ trong ảnh vừa chậm vừa có thể ghép chữ từ nhiều biển hiệu thành biển số sai, nên `plate` giữ là `""`.
+5. Không đọc được gì: `plate` = `""`. `plates` chứa các khung biển không đọc được (`type` = `scene`), hoặc, khi không tìm thấy khung biển nào, kết quả OCR cả ảnh kèm chữ thô (`type` = `closeup`).
 
 #### Request (form-data + query)
 

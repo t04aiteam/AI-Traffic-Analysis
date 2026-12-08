@@ -26,7 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
-from eval_plates_auto import load_gt, nfc  # noqa: E402
+from eval_plates_auto import graded_images, load_gt  # noqa: E402
 from paddleocr import PaddleOCR, TextDetection  # noqa: E402
 from utils.plate_router import read_plate  # noqa: E402
 
@@ -55,7 +55,7 @@ def main() -> int:
     """Print per-cap timing and accuracy, write a CSV.
 
     Returns:
-        Exit code 0.
+        Exit code 0, or 1 when no graded image was found.
     """
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")
@@ -79,10 +79,7 @@ def main() -> int:
     det = TextDetection(model_name=DET, enable_mkldnn=False)
 
     rows = []
-    for key, truth in sorted(gt.items()):
-        path = next(
-            p for p in root.rglob("*") if nfc(p.relative_to(root).as_posix()) == key
-        )
+    for key, truth, path in graded_images(root, gt):
         img = cv2.imread(str(path))
         preds = fpo.run(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), return_confidence=True)
         text = (getattr(preds[0], "plate", "") or "") if preds else ""
@@ -125,6 +122,9 @@ def main() -> int:
             flush=True,
         )
 
+    if not rows:
+        print("no graded image found")
+        return 1
     out = ROOT / "evals" / "plates_auto" / "time_det_cap.csv"
     with open(out, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))

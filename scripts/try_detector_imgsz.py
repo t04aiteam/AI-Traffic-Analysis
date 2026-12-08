@@ -23,7 +23,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from eval_plates_auto import load_gt, nfc  # noqa: E402
+from eval_plates_auto import graded_images, load_gt  # noqa: E402
 from main import traffic_service as svc  # noqa: E402
 from utils.plate_router import read_plate  # noqa: E402
 
@@ -60,7 +60,7 @@ def main() -> int:
     """Print exact/wrong/empty and timing per imgsz, write a CSV.
 
     Returns:
-        Exit code 0.
+        Exit code 0, or 1 when no graded image was found.
     """
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")
@@ -70,10 +70,7 @@ def main() -> int:
     gt = load_gt(str(ROOT / "scripts" / "eval_data" / "plate_text_front45.csv"))
     svc._ensure_dual_ocr()
     rows = []
-    for key, truth in sorted(gt.items()):
-        path = next(
-            p for p in root.rglob("*") if nfc(p.relative_to(root).as_posix()) == key
-        )
+    for key, truth, path in graded_images(root, gt):
         img = cv2.imread(str(path))
         for size in a.imgsz:
             t = time.perf_counter()
@@ -98,6 +95,9 @@ def main() -> int:
             [(r["imgsz"], r["result"], r["sec"]) for r in rows[-len(a.imgsz) :]],
             flush=True,
         )
+    if not rows:
+        print("no graded image found")
+        return 1
     out = ROOT / "evals" / "plates_auto" / "try_detector_imgsz.csv"
     with open(out, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))

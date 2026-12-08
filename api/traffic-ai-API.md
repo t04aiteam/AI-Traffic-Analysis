@@ -374,9 +374,11 @@ Array, one entry per plate track:
 
 For callers that cannot tell close-ups from scenes. Each image is routed:
 
-1. **scene** reader first: plate detection on the full image, dual-OCR on each plate crop. Fast (median 0.5 s vs 2.6 s for whole-image OCR on camera shots, same plate on 18 of 19).
-2. If no crop reads a plate → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file), `type` = `closeup`, `fallback` = `true`. This is the normal path for full-frame close-ups: the plate detector does not read a plate that fills the frame (0 of 45 front views), whole-image OCR reads 45 of 45.
-3. No whole-image read when the vehicle detector counts 3 or more vehicles: that is a street scene, where reading all text in the image is slow (5-10 s) and can join text from different signs into a false plate, so `plate` stays `""`.
+1. **scene** reader first: plate detection on the full image, dual-OCR on each plate crop. Fast: on the server, one request at a time, a street photo takes 2.4 s (median) and a plate-only crop 2.0-2.5 s.
+2. If no crop reads a plate → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file), `type` = `closeup`, `fallback` = `true`. This is the normal path for full-frame close-ups: the plate detector does not read a plate that fills the frame (0 of 45 front views), whole-image OCR reads 45 of 45. A large close-up takes about 9 s.
+3. With no vehicle detected and a plate box covering 5% or more of the image (the detector boxed part of a close-up plate), the whole image is read too, and its plate wins when it reads one.
+4. No whole-image read when the vehicle detector counts 3 or more vehicles and no crop reads a plate: that is a street scene, where reading all text in the image is slow and can join text from different signs into a false plate, so `plate` stays `""`.
+5. Nothing read: `plate` = `""`. `plates` holds the unreadable plate boxes (`type` = `scene`), or, when no box was found, the whole-image read with its raw OCR text (`type` = `closeup`).
 
 #### Request (form-data + query)
 
