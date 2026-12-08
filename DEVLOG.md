@@ -5,9 +5,11 @@
 - [ ] `/predict/plates/auto` latency: close-ups run vehicle det + whole-image PP-OCR (~10 s alone, median 31 s at 3 concurrent on 8 CPUs); scene-routed images that fall back run both readers
 - [ ] Skip the whole-image fallback at ≥3 vehicles: 0/208 close-ups had ≥3 (max 2), 5/6 overhead frames did; saves 5-10 s per overhead miss
 - [ ] `reason` on empty reads (`no_plate_box` / `plate_too_small` below ~40 px wide / `unreadable`) so the app can ask for a closer photo
-- [ ] Overhead frames: get full-resolution source frames instead of screen captures; plates at 7-30 px can't be read by any OCR
+- [ ] Thread safety: concurrent requests share one YOLO/PaddleOCR instance with no lock (ultralytics overwrites predictor args per call: 640 vs 1280 imgsz on plate_detector); serialise model calls or one instance per worker
+- [ ] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead
 
 ## Rejected
+- 2026-12-08: Full-resolution overhead source frames · hard to obtain; plates at 7-30 px stay out of scope
 - 2026-11-26: Pad close-ups 2-3x before plate detection · 32/45 vs 45/45 for whole-image OCR + cleaning, and adds stray digits
 - 2026-11-26: Ask API users to shrink images before upload · users won't do it; the fix belongs server-side
 
@@ -24,6 +26,7 @@
 - **Tests:** 36 → 55 passing (+6 router, +3 read_plate, +8 endpoint, +2 eval GT); same 4 pre-existing failures (test_batch_endpoint ×2, test_fusion_client ×2)
 - **2026-12-08 overhead frames** (`data/overhead-frames`, 6 screenshots, redacted, `evals/plates_auto/overhead_prod.csv`): plate found 1/6 on prod, 0 HTTP errors, all routed scene (2-20 vehicles). `scripts/diag_plates_auto.py` (numbers + D/L masks only, never text) per miss: 4 images have plate boxes 7-30 px wide (13x8, 15x9, 16x10...), too few pixels for 7-10 characters; the plate detector also boxes 1-3 plates for 2-20 vehicles. 1 image (jtfi) has a 75x22 plate both engines read as all digits (`DDD-DDD.DD`, PP-OCR 0.96): the series letter is read as a digit, regex rejects it, so no wrong plate is returned. Misses cost 6-16 s because the whole-image fallback also runs
 - **Same 6 frames, every plate pipeline** (`scripts/compare_endpoints_masked.py`, `evals/plates_auto/overhead_endpoints_prod.csv`): `/predict/plates/auto` 1/6, `/predict/batch?format=json` 1/6 (same image; 66 of 67 vehicles `nan`), `/predict/plates/multiframe` 0/6 (whole-image OCR mixes in on-screen overlay text, incl. CJK). No endpoint reads the other 5. `/predict/plates/batch` and `/predict/frame` share the detector/OCR of auto and batch, so not run separately
+- **2026-12-08 PR #3 review fixes** (e380ff0): `deploy.sh promote` left prod down when `docker run` failed (set -e skipped the rollback), `stage` exited 0 when unhealthy; `/predict/plates/auto` decoded videos inside zips / with unknown extensions (up to 9000 frames, OOM risk at 8 GB) before rejecting them, and `same_plate=true` dropped error items; eval split folder paths on any '@' and let 200 `error` items pass. Each has a regression test. Repaired the 4 stale tests (fusion_client tested the removed HTTP sidecar; batch tests expected old file names). Tests 68/68. Staged `traffic-ai:cpu-e380ff0` on :7863, smoke 23/23 (new check: real mp4 inside a zip → error item)
 
 ### 2026-11-27..2026-12-02 · Handoff docs + `plate` field [done]
 - **Goal:** recipient can call the API from Postman/curl without our help, and gets one usable plate string

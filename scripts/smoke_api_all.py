@@ -245,6 +245,22 @@ def main():
             and res[0].get("frames_used") == 4,
             str(r.status_code),
         )
+        # A real video inside a zip must come back as an error item, not be decoded.
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w") as zf, open(_video(), "rb") as vf:
+            zf.writestr("in/clip.mp4", vf.read())
+            zf.writestr("in/crop.jpg", mixed[1][1][1])
+        r = c.post(
+            f"{MAIN}/predict/plates/auto",
+            files={"files": ("mixed.zip", zbuf.getvalue(), "application/zip")},
+        )
+        items = r.json().get("results", []) if r.status_code == 200 else []
+        check(
+            "POST /predict/plates/auto (zip: video member -> error item, image read)",
+            [(x.get("source"), x.get("type") == "error") for x in items]
+            == [("in/clip.mp4", True), ("in/crop.jpg", False)],
+            f"{r.status_code} {[(x.get('source'), x.get('type')) for x in items]}",
+        )
         r = c.post(
             f"{MAIN}/predict/plates/auto",
             files={"files": ("x.jpg", b"nope", "image/jpeg")},
