@@ -1,0 +1,46 @@
+label,image,route,plate,fallback,vehicles,sec,status,bytes_sent,error,plate_found
+closeup,1.1TL.jpg,closeup,51A01234,True,0,12.16,200,1951278,,True
+closeup,11.1TL.jpg,closeup,50H01234,True,0,7.56,200,2765747,,True
+closeup,12.1TL.jpg,closeup,50F56789,True,0,7.43,200,2755913,,True
+closeup,14.1.jpg,closeup,50G56789,True,0,7.69,200,2814073,,True
+closeup,2.1TL.jpg,closeup,51N56789,True,0,9.51,200,2124527,,True
+closeup,3.1TL.jpg,closeup,51L01234,True,0,9.97,200,2175737,,True
+closeup,4.1TL.jpg,closeup,51M56789,True,0,10.71,200,2032130,,True
+closeup,Biển số Phú Thọ/1.1.jpg,closeup,19CD45678,True,0,9.68,200,138917,,True
+closeup,Biển số Phú Thọ/10.1.jpg,closeup,19A01234,True,0,4.6,200,288819,,True
+closeup,Biển số Phú Thọ/11.1.jpg,closeup,19A12345,True,0,4.65,200,292427,,True
+closeup,Biển số Phú Thọ/12.1.jpg,closeup,19A56789,True,0,12.33,200,255961,,True
+closeup,Biển số Phú Thọ/13.1.jpg,closeup,19A45678,True,0,8.0,200,277505,,True
+closeup,Biển số Phú Thọ/14.1.jpg,closeup,19A12345,True,1,7.55,200,210230,,True
+closeup,Biển số Phú Thọ/15.1.jpg,closeup,19A45678,True,0,7.7,200,253819,,True
+closeup,Biển số Phú Thọ/16.1.jpg,closeup,19A01234,True,0,8.86,200,216540,,True
+closeup,Biển số Phú Thọ/17.1.jpg,closeup,19A56789,True,0,8.87,200,241546,,True
+closeup,Biển số Phú Thọ/18.1.jpg,closeup,19A23456,True,0,7.65,200,220744,,True
+closeup,Biển số Phú Thọ/19.1.jpg,closeup,19A134567,True,0,10.95,200,219250,,True
+closeup,Biển số Phú Thọ/2.1.jpg,closeup,19CD01234,True,0,9.35,200,144865,,True
+closeup,Biển số Phú Thọ/20.1.jpg,closeup,19A145678,True,0,12.22,200,244565,,True
+closeup,Biển số Phú Thọ/21.1.jpg,closeup,19A101234,True,0,11.49,200,239532,,True
+closeup,Biển số Phú Thọ/22.1.jpg,closeup,19A123456,True,1,10.14,200,260328,,True
+closeup,Biển số Phú Thọ/23.1.jpg,closeup,19A112345,True,0,11.97,200,272249,,True
+closeup,Biển số Phú Thọ/24.1.jpg,closeup,19RM01234,True,1,8.67,200,284256,,True
+closeup,Biển số Phú Thọ/25.1.jpg,closeup,19RM12345,True,0,7.38,200,286746,,True
+closeup,Biển số Phú Thọ/26.1.jpg,closeup,19636NN01,True,1,7.47,200,273082,,True
+closeup,Biển số Phú Thọ/27.1.jpg,closeup,19636NN12,True,2,9.77,200,282426,,True
+closeup,Biển số Phú Thọ/28.1.jpg,closeup,19636NN34,True,2,7.48,200,253275,,True
+closeup,Biển số Phú Thọ/29.1.jpg,closeup,19636NN23,True,0,11.88,200,270472,,True
+closeup,Biển số Phú Thọ/3.1.jpg,closeup,19CD23456,True,1,6.4,200,157487,,True
+closeup,Biển số Phú Thọ/30.1.jpg,closeup,19636NN45,True,1,7.78,200,168574,,True
+closeup,Biển số Phú Thọ/31.1.jpg,closeup,19CD45678,True,1,10.12,200,297371,,True
+closeup,Biển số Phú Thọ/32.1.jpg,closeup,19CD23456,True,1,8.92,200,151269,,True
+closeup,Biển số Phú Thọ/33.1.jpg,closeup,19CD01234,True,1,7.5,200,255205,,True
+closeup,Biển số Phú Thọ/34.1.jpg,closeup,19123NN123,True,0,10.58,200,276116,,True
+closeup,Biển số Phú Thọ/35.1.jpg,closeup,19123NN345,True,2,9.93,200,296946,,True
+closeup,Biển số Phú Thọ/36.1.jpg,closeup,19123NN012,True,0,9.96,200,300888,,True
+closeup,Biển số Phú Thọ/37.1.jpg,closeup,19AA01234,True,0,9.59,200,316913,,True
+closeup,Biển số Phú Thọ/38.1.jpg,closeup,19AM45678,True,2,11.55,200,289250,,True
+closeup,Biển số Phú Thọ/4.1.jpg,closeup,19CD12345,True,0,4.45,200,168983,,True
+closeup,Biển số Phú Thọ/5.1.jpg,closeup,19CD34567,True,0,4.51,200,139792,,True
+closeup,Biển số Phú Thọ/6.1.jpg,closeup,19636NN12,True,0,11.52,200,143649,,True
+closeup,Biển số Phú Thọ/7.1.jpg,closeup,19636NN01,True,0,8.0,200,157896,,True
+closeup,Biển số Phú Thọ/8.1.jpg,closeup,19636NN45,True,0,4.47,200,144385,,True
+closeup,Biển số Phú Thọ/9.1.jpg,closeup,19A23456,True,0,6.59,200,256489,,True

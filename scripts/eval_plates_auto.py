@@ -83,6 +83,86 @@ def collect(sets: list, limit: int) -> list:
     return out
 
 
+def keep_gt_only(todo: list, gt: dict) -> list:
+    """Drop close-ups that have no ground truth; keep every other label.
+
+    Args:
+        todo: (label, root, path) tuples from collect().
+        gt: ground truth keyed by NFC relative path.
+
+    Returns:
+        The filtered tuples, order kept.
+    """
+    return [
+        (label, root, p)
+        for label, root, p in todo
+        if label != "closeup" or nfc(p.relative_to(root).as_posix()) in gt
+    ]
+
+
+def graded_images(root: pathlib.Path, gt: dict) -> list:
+    """Find each ground-truth image under root, walking the folder once.
+
+    Args:
+        root: folder holding the graded images (subfolders allowed).
+        gt: ground truth keyed by NFC relative path.
+
+    Returns:
+        (key, truth, Path) for every ground-truth image found, sorted by key.
+        Missing keys are printed and skipped.
+    """
+    index = {
+        nfc(p.relative_to(root).as_posix()): p
+        for p in root.rglob("*")
+        if p.suffix.lower() in _IMG
+    }
+    missing = sorted(set(gt) - set(index))
+    if missing:
+        print(f"{len(missing)} ground-truth images not under {root}: {missing}")
+    return [(k, gt[k], index[k]) for k in sorted(gt) if k in index]
+
+
+def inside_repo(path: str) -> bool:
+    """True when path resolves inside this repository, where a file could get committed.
+
+    Args:
+        path: file path to check.
+
+    Returns:
+        Whether path is under the repository root.
+    """
+    repo = pathlib.Path(__file__).resolve().parents[1]
+    return pathlib.Path(path).expanduser().resolve().is_relative_to(repo)
+
+
+def redacted(rows: list, labels: list) -> list:
+    """Copy rows with the plate text blanked for the given labels.
+
+    Args:
+        rows: result rows from post_one().
+        labels: labels whose plate text must not be written.
+
+    Returns:
+        New row dicts; the input rows are left unchanged.
+    """
+    return [{**r, "plate": ""} if r["label"] in labels else dict(r) for r in rows]
+
+
+def write_csv(path: str, rows: list) -> None:
+    """Write result rows to a CSV file, creating its folder.
+
+    Args:
+        path: output CSV path.
+        rows: row dicts with identical keys.
+    """
+    out = pathlib.Path(path).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
 def post_one(
     client: httpx.Client, url: str, label: str, root: pathlib.Path, path: pathlib.Path
 ) -> dict:
@@ -177,6 +257,11 @@ def summarise(rows: list, gt: dict, redact: tuple = ()) -> dict:
             "plate_found": sum(bool(r["plate"]) for r in ok),
             "fallback": sum(r["fallback"] is True for r in ok),
             "median_sec": sorted(r["sec"] for r in ok)[len(ok) // 2] if ok else None,
+            # per reader that answered: shows what the crop-first order saves or costs
+            "route_median_sec": {
+                rt: sorted(r["sec"] for r in ok if r["route"] == rt)[n // 2]
+                for rt, n in routes.items()
+            },
         }
     graded = [r for r in rows if r["image"] in gt and r["label"] not in redact]
     m["gt"] = {
@@ -220,13 +305,32 @@ def main() -> int:
     ap.add_argument(
         "--limit", type=int, default=0, help="default max images per folder"
     )
+    ap.add_argument(
+        "--private-out",
+        help="also write an unredacted CSV here, for a person to check (keep out of git)",
+    )
+    ap.add_argument(
+        "--gt-only",
+        action="store_true",
+        help="send only close-ups listed in --gt (street photos are always sent)",
+    )
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--min-gt-exact", type=int, default=45)
     ap.add_argument("--min-scene-found", type=float, default=0.90)
     a = ap.parse_args()
+    if a.gt_only and not a.gt:
+        ap.error("--gt-only needs --gt (it keeps only close-ups listed there)")
+    if a.private_out and inside_repo(a.private_out):
+        ap.error(
+            "--private-out must be outside the repository (it holds unredacted plates)"
+        )
 
     gt = load_gt(a.gt) if a.gt else {}
     todo = collect(a.set, a.limit)
+    if a.gt_only:
+        todo = keep_gt_only(todo, gt)
+        if not any(lbl == "closeup" for lbl, _, _ in todo):
+            ap.error("--gt-only left no close-up to grade (check the closeup folder)")
     print(f"{len(todo)} images -> {a.url}", flush=True)
     with httpx.Client(timeout=600) as client, ThreadPoolExecutor(a.workers) as pool:
         futures = [pool.submit(post_one, client, a.url, *t) for t in todo]
@@ -239,12 +343,10 @@ def main() -> int:
     m = summarise(rows, gt, tuple(a.redact))
     for r in rows:
         r["plate_found"] = bool(r["plate"])
-        if r["label"] in a.redact:
-            r["plate"] = ""
-    with open(a.out, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
+    if a.private_out:
+        write_csv(a.private_out, rows)
+        print(f"full plate text (not for git or AI): {a.private_out}")
+    write_csv(a.out, redacted(rows, a.redact))
 
     fails = []
     for label in ("closeup", "scene"):
@@ -254,7 +356,8 @@ def main() -> int:
         print(
             f"{label}: n={s['n']} routes={s['routes']} plate_found={s['plate_found']} "
             f"fallback={s['fallback']} http_errors={s['http_errors']} "
-            f"server_errors={s['server_errors']} median_sec={s['median_sec']}"
+            f"server_errors={s['server_errors']} median_sec={s['median_sec']} "
+            f"by_route={s['route_median_sec']}"
         )
         if s["http_errors"] or s["server_errors"]:
             fails.append(

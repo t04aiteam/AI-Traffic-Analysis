@@ -783,21 +783,30 @@ from any image, type auto-detected</h3>
 <p>For callers that cannot tell close-ups from scenes. Each image is
 routed:</p>
 <ol type="1">
-<li>The vehicle detector counts vehicles (same model and threshold as
-<code>/predict/batch</code>).</li>
-<li>Vehicle found → <strong>scene</strong> reader: plate detection on
-the full image, dual-OCR on each plate crop. No vehicle →
-<strong>closeup</strong> reader: dual-OCR on the whole image (what
-<code>/predict/plates/multiframe</code> does with one file).</li>
-<li>If the first reader returns no plate-shaped text, the other reader
-runs and <code>fallback</code> is <code>true</code>. Not with 3 or more
-vehicles: that is a street scene, where reading all text in the image is
-slow (5-10 s) and can join text from different signs into a false plate,
-so <code>plate</code> stays <code>&quot;&quot;</code>.</li>
+<li><strong>scene</strong> reader first: plate detection on the full
+image, dual-OCR on each plate crop. Fast: on the server, one request at
+a time, a street photo takes 2.4 s (median) and a plate-only crop
+2.0-2.5 s.</li>
+<li>If no crop reads a plate → <strong>closeup</strong> reader: dual-OCR
+on the whole image (what <code>/predict/plates/multiframe</code> does
+with one file), <code>type</code> = <code>closeup</code>,
+<code>fallback</code> = <code>true</code>. This is the normal path for
+full-frame close-ups: the plate detector does not read a plate that
+fills the frame (0 of 45 front views), whole-image OCR reads 45 of 45. A
+large close-up takes about 9 s.</li>
+<li>With no vehicle detected and a plate box covering 5% or more of the
+image (the detector boxed part of a close-up plate), the whole image is
+read too, and its plate wins when it reads one.</li>
+<li>No whole-image read when the vehicle detector counts 3 or more
+vehicles and no crop reads a plate: that is a street scene, where
+reading all text in the image is slow and can join text from different
+signs into a false plate, so <code>plate</code> stays
+<code>&quot;&quot;</code>.</li>
+<li>Nothing read: <code>plate</code> = <code>&quot;&quot;</code>.
+<code>plates</code> holds the unreadable plate boxes (<code>type</code>
+= <code>scene</code>), or, when no box was found, the whole-image read
+with its raw OCR text (<code>type</code> = <code>closeup</code>).</li>
 </ol>
-<p>Why not plate detection first: on 45 close-up plate photos it
-returned 44 empty reads and 1 wrong plate, while whole-image OCR read
-45/45.</p>
 <h4 id="request-form-data-query-4">Request (form-data + query)</h4>
 <table>
 <colgroup>
@@ -875,7 +884,8 @@ in a scene; <code>&quot;&quot;</code> if none</td>
 <tr>
 <td>fallback</td>
 <td>bool</td>
-<td>first reader read nothing, the other one was used</td>
+<td>no plate crop read a plate, the whole-image read was used (normal
+for close-ups)</td>
 </tr>
 <tr>
 <td>vehicles</td>
@@ -908,7 +918,7 @@ for whole-image reads</td>
 </tbody>
 </table>
 <div class="sourceCode" id="cb13"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;results&quot;</span><span class="fu">:</span> <span class="ot">[</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;1.1TL.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;closeup&quot;</span><span class="fu">,</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;fallback&quot;</span><span class="fu">:</span> <span class="kw">false</span><span class="fu">,</span> <span class="dt">&quot;vehicles&quot;</span><span class="fu">:</span> <span class="dv">0</span><span class="fu">,</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;1.1TL.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;closeup&quot;</span><span class="fu">,</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;fallback&quot;</span><span class="fu">:</span> <span class="kw">true</span><span class="fu">,</span> <span class="dt">&quot;vehicles&quot;</span><span class="fu">:</span> <span class="dv">0</span><span class="fu">,</span></span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;plates&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span> <span class="dt">&quot;detector_confidence&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span></span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">},</span></span>
 <span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;330mm 51A 165mm 012.34&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">}}</span><span class="ot">]</span><span class="fu">,</span></span>

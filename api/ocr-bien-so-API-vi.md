@@ -379,12 +379,11 @@ mã được → `400`; fusion engine không sẵn sàng → `503`.
 
 Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn cảnh. Mỗi ảnh được xử lý như sau:
 
-1. Bộ phát hiện xe đếm số xe (cùng model và ngưỡng với `/predict/batch`).
-2. Có xe → cách đọc **scene**: phát hiện biển trên cả ảnh, dual-OCR từng vùng cắt biển.
-   Không có xe → cách đọc **closeup**: dual-OCR cả ảnh (giống `/predict/plates/multiframe` với 1 file).
-3. Nếu cách đọc đầu tiên không ra chuỗi có dạng biển số, chạy cách còn lại và `fallback` = `true`. Trừ ảnh có từ 3 xe trở lên: đó là ảnh đường phố, đọc toàn bộ chữ trong ảnh vừa chậm (5-10 giây) vừa có thể ghép chữ từ nhiều biển hiệu thành biển số sai, nên `plate` giữ là `""`.
-
-Vì sao không phát hiện biển trước: trên 45 ảnh chụp cận biển số, cách này trả 44 kết quả rỗng và 1 biển sai, còn OCR cả ảnh đọc đúng 45/45.
+1. Chạy cách đọc **scene** trước: phát hiện biển trên cả ảnh, dual-OCR từng vùng cắt biển. Nhanh: trên máy chủ, gửi từng ảnh một, ảnh đường phố mất 2,4 giây (trung vị), ảnh chỉ có biển số mất 2,0-2,5 giây.
+2. Nếu không vùng cắt nào ra biển số → cách đọc **closeup**: dual-OCR cả ảnh (giống `/predict/plates/multiframe` với 1 file), `type` = `closeup`, `fallback` = `true`. Đây là đường bình thường với ảnh chụp cận: bộ phát hiện biển không đọc được biển chiếm gần hết khung hình (0/45 ảnh chụp thẳng), OCR cả ảnh đọc được 45/45. Ảnh chụp cận cỡ lớn mất khoảng 9 giây.
+3. Khi không phát hiện xe nào và một khung biển chiếm từ 5% ảnh trở lên (bộ phát hiện chỉ khoanh được một phần biển trên ảnh cận), cả ảnh cũng được OCR, và biển số đọc từ cả ảnh được ưu tiên nếu có.
+4. Không OCR cả ảnh khi bộ phát hiện xe đếm được từ 3 xe trở lên và không vùng cắt nào ra biển số: đó là ảnh đường phố, đọc toàn bộ chữ trong ảnh vừa chậm vừa có thể ghép chữ từ nhiều biển hiệu thành biển số sai, nên `plate` giữ là `""`.
+5. Không đọc được gì: `plate` = `""`. `plates` chứa các khung biển không đọc được (`type` = `scene`), hoặc, khi không tìm thấy khung biển nào, kết quả OCR cả ảnh kèm chữ thô (`type` = `closeup`).
 
 #### Request (form-data + query)
 
@@ -411,7 +410,7 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/auto?same_plate=true' -F file
 | source | str | tên file (đường dẫn trong zip với file trong zip; các tên nối bằng dấu phẩy với `fused`) |
 | type | str | `closeup` \| `scene` \| `fused` \| `error` |
 | plate | str | biển số cần dùng: đã làm sạch, không dấu phân cách; ảnh toàn cảnh lấy biển đọc được có độ tin cậy cao nhất; `""` nếu không có |
-| fallback | bool | cách đọc đầu không ra gì, đã dùng cách còn lại |
+| fallback | bool | không vùng cắt biển nào ra biển số, đã dùng kết quả OCR cả ảnh (bình thường với ảnh chụp cận) |
 | vehicles | int \| null | số xe phát hiện được (`null` với `fused`) |
 | plates | object[] | mọi kết quả đọc: `{plate, bbox, detector_confidence, fast, ppocr}`; `bbox`/`detector_confidence` là `null` khi đọc cả ảnh |
 | seconds | float | thời gian server xử lý ảnh này (không có ở `fused`) |
@@ -420,7 +419,7 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/auto?same_plate=true' -F file
 
 ```json
 {"results": [
-  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": true, "vehicles": 0,
    "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
                "fast": {"text": "51A01234", "confidence": 0.99},
                "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
