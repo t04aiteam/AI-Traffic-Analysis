@@ -6,6 +6,7 @@ OCR accuracy. Prints one PASS/FAIL line per check and a final tally.
 Run:  uv run scripts/smoke_api_all.py
 Env:  MAIN_URL (default http://127.0.0.1:7862), FUSION_URL (default :8100)
 """
+
 import io
 import os
 import sys
@@ -40,8 +41,16 @@ def _png(h=32, w=96, val=200):
     return cv2.imencode(".png", img)[1].tobytes()
 
 
-def _scene(w=640, h=480):
-    """Fake road scene: gray bg, a dark 'vehicle' box, a bright 'plate'."""
+def _scene(w: int = 640, h: int = 480) -> bytes:
+    """Fake road scene: gray bg, a dark 'vehicle' box, a bright 'plate'.
+
+    Args:
+        w: width in pixels.
+        h: height in pixels.
+
+    Returns:
+        JPEG bytes.
+    """
     img = np.full((h, w, 3), 120, np.uint8)
     cv2.rectangle(img, (220, 200), (420, 400), (60, 60, 60), -1)
     cv2.rectangle(img, (290, 360), (360, 390), (240, 240, 240), -1)
@@ -69,7 +78,9 @@ def main():
 
     try:
         r = c.get(f"{MAIN}/")
-        check("GET /", r.status_code == 200 and "service" in r.json(), str(r.status_code))
+        check(
+            "GET /", r.status_code == 200 and "service" in r.json(), str(r.status_code)
+        )
     except Exception as e:
         check("GET /", False, repr(e))
         print("main API unreachable — start it: uv run main.py")
@@ -77,80 +88,187 @@ def main():
         sys.exit(1)
 
     r = c.get(f"{MAIN}/health")
-    check("GET /health", r.status_code == 200 and r.json().get("status") == "healthy", str(r.status_code))
+    check(
+        "GET /health",
+        r.status_code == 200 and r.json().get("status") == "healthy",
+        str(r.status_code),
+    )
 
     r = c.get(f"{MAIN}/config")
-    check("GET /config", r.status_code == 200 and "device" in r.json(), str(r.status_code))
+    check(
+        "GET /config", r.status_code == 200 and "device" in r.json(), str(r.status_code)
+    )
 
     r = c.post(f"{MAIN}/reset")
     check("POST /reset", r.status_code == 200, str(r.status_code))
 
-    r = c.post(f"{MAIN}/predict/frame?frame_number=1", files={"file": ("s.jpg", img, "image/jpeg")})
-    check("POST /predict/frame", r.status_code == 200 and "detections" in r.json(), str(r.status_code))
+    r = c.post(
+        f"{MAIN}/predict/frame?frame_number=1",
+        files={"file": ("s.jpg", img, "image/jpeg")},
+    )
+    check(
+        "POST /predict/frame",
+        r.status_code == 200 and "detections" in r.json(),
+        str(r.status_code),
+    )
 
     r = c.post(f"{MAIN}/predict/batch", files={"files": ("s.jpg", img, "image/jpeg")})
-    check("POST /predict/batch (1 img -> jpeg)",
-          r.status_code == 200 and r.headers["content-type"] == "image/jpeg", str(r.status_code))
+    check(
+        "POST /predict/batch (1 img -> jpeg)",
+        r.status_code == 200 and r.headers["content-type"] == "image/jpeg",
+        str(r.status_code),
+    )
 
     multi = [("files", (f"s{i}.jpg", _scene(), "image/jpeg")) for i in range(3)]
     r = c.post(f"{MAIN}/predict/batch", files=multi)
     is_zip = r.headers.get("content-type") == "application/zip"
     n = len(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) if is_zip else 0
-    check("POST /predict/batch (3 imgs -> zip)", r.status_code == 200 and is_zip and n == 3,
-          f"{r.status_code}, {n} entries")
+    check(
+        "POST /predict/batch (3 imgs -> zip)",
+        r.status_code == 200 and is_zip and n == 3,
+        f"{r.status_code}, {n} entries",
+    )
 
-    r = c.post(f"{MAIN}/predict/batch", files={"files": ("x.txt", b"notimage", "text/plain")})
-    check("POST /predict/batch (garbage -> 400)", r.status_code == 400, str(r.status_code))
+    r = c.post(
+        f"{MAIN}/predict/batch", files={"files": ("x.txt", b"notimage", "text/plain")}
+    )
+    check(
+        "POST /predict/batch (garbage -> 400)", r.status_code == 400, str(r.status_code)
+    )
 
     # batch: JSON mode over 2 images
-    r = c.post(f"{MAIN}/predict/batch?format=json",
-               files=[("files", (f"s{i}.jpg", _scene(), "image/jpeg")) for i in range(2)])
+    r = c.post(
+        f"{MAIN}/predict/batch?format=json",
+        files=[("files", (f"s{i}.jpg", _scene(), "image/jpeg")) for i in range(2)],
+    )
     j = r.json() if r.status_code == 200 else {}
-    ok = r.status_code == 200 and len(j.get("results", [])) == 2 and j["results"][0]["kind"] == "image"
+    ok = (
+        r.status_code == 200
+        and len(j.get("results", [])) == 2
+        and j["results"][0]["kind"] == "image"
+    )
     check("POST /predict/batch (format=json, 2 imgs)", ok, str(r.status_code))
 
     # batch: a video file -> annotated mp4
     bvid = _video()
     with open(bvid, "rb") as fh:
-        r = c.post(f"{MAIN}/predict/batch?frame_stride=3", files={"files": ("clip.mp4", fh.read(), "video/mp4")})
-    check("POST /predict/batch (video -> mp4)",
-          r.status_code == 200 and r.headers.get("content-type") == "video/mp4", str(r.status_code))
+        r = c.post(
+            f"{MAIN}/predict/batch?frame_stride=3",
+            files={"files": ("clip.mp4", fh.read(), "video/mp4")},
+        )
+    check(
+        "POST /predict/batch (video -> mp4)",
+        r.status_code == 200 and r.headers.get("content-type") == "video/mp4",
+        str(r.status_code),
+    )
 
     # batch: a zip of 2 images -> zip of annotated
     zbuf = io.BytesIO()
     with zipfile.ZipFile(zbuf, "w") as zf:
         for i in range(2):
             zf.writestr(f"z{i}.jpg", _scene())
-    r = c.post(f"{MAIN}/predict/batch", files={"files": ("imgs.zip", zbuf.getvalue(), "application/zip")})
-    nz = len(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) if r.headers.get("content-type") == "application/zip" else 0
-    check("POST /predict/batch (zip -> zip of 2)", r.status_code == 200 and nz == 2, f"{r.status_code}, {nz}")
+    r = c.post(
+        f"{MAIN}/predict/batch",
+        files={"files": ("imgs.zip", zbuf.getvalue(), "application/zip")},
+    )
+    nz = (
+        len(zipfile.ZipFile(io.BytesIO(r.content)).namelist())
+        if r.headers.get("content-type") == "application/zip"
+        else 0
+    )
+    check(
+        "POST /predict/batch (zip -> zip of 2)",
+        r.status_code == 200 and nz == 2,
+        f"{r.status_code}, {nz}",
+    )
     os.unlink(bvid)
 
-    r = c.post(f"{MAIN}/predict/plates/batch", files={"files": ("s.jpg", img, "image/jpeg")})
-    check("POST /predict/plates/batch (1 img -> jpeg)",
-          r.status_code == 200 and r.headers["content-type"] == "image/jpeg", str(r.status_code))
+    r = c.post(
+        f"{MAIN}/predict/plates/batch", files={"files": ("s.jpg", img, "image/jpeg")}
+    )
+    check(
+        "POST /predict/plates/batch (1 img -> jpeg)",
+        r.status_code == 200 and r.headers["content-type"] == "image/jpeg",
+        str(r.status_code),
+    )
 
     crops = [("files", (f"c{i}.png", _png(val=180 + i), "image/png")) for i in range(4)]
     for eng in ("mflpr2", "eott"):
         try:
-            r = c.post(f"{MAIN}/predict/plates/multiframe?engine={eng}&scale=2", files=crops)
-            ok = r.status_code == 200 and r.json().get("engine") == eng and "ppocr" in r.json()
+            r = c.post(
+                f"{MAIN}/predict/plates/multiframe?engine={eng}&scale=2", files=crops
+            )
+            ok = (
+                r.status_code == 200
+                and r.json().get("engine") == eng
+                and "ppocr" in r.json()
+            )
             check(f"POST /predict/plates/multiframe ({eng})", ok, str(r.status_code))
         except Exception as e:
             check(f"POST /predict/plates/multiframe ({eng})", False, repr(e))
 
     try:
         r = c.post(f"{MAIN}/predict/plates/multiframe?engine=bogus", files=crops)
-        check("POST /predict/plates/multiframe (bad engine -> 400)", r.status_code == 400, str(r.status_code))
+        check(
+            "POST /predict/plates/multiframe (bad engine -> 400)",
+            r.status_code == 400,
+            str(r.status_code),
+        )
     except Exception as e:
         check("POST /predict/plates/multiframe (bad engine -> 400)", False, repr(e))
+
+    try:
+        mixed = [
+            ("files", ("s.jpg", img, "image/jpeg")),
+            ("files", ("c.png", _png(), "image/png")),
+            ("files", ("v.mp4", b"\x00" * 64, "video/mp4")),
+        ]
+        r = c.post(f"{MAIN}/predict/plates/auto", files=mixed)
+        types = (
+            [x.get("type") for x in r.json().get("results", [])]
+            if r.status_code == 200
+            else []
+        )
+        check(
+            "POST /predict/plates/auto (scene + crop + video -> 3 items, video = error)",
+            len(types) == 3
+            and types[2] == "error"
+            and all(t in ("closeup", "scene") for t in types[:2]),
+            f"{r.status_code} {types}",
+        )
+        r = c.post(f"{MAIN}/predict/plates/auto?same_plate=true", files=crops)
+        res = r.json().get("results", []) if r.status_code == 200 else []
+        check(
+            "POST /predict/plates/auto (same_plate -> 1 fused item)",
+            len(res) == 1
+            and res[0].get("type") == "fused"
+            and res[0].get("frames_used") == 4,
+            str(r.status_code),
+        )
+        r = c.post(
+            f"{MAIN}/predict/plates/auto",
+            files={"files": ("x.jpg", b"nope", "image/jpeg")},
+        )
+        check(
+            "POST /predict/plates/auto (undecodable -> 400)",
+            r.status_code == 400,
+            str(r.status_code),
+        )
+    except Exception as e:
+        check("POST /predict/plates/auto", False, repr(e))
 
     vpath = _video()
     try:
         with open(vpath, "rb") as fh:
-            r = c.post(f"{MAIN}/predict/plates/video?engine=mflpr2",
-                       files={"file": ("v.mp4", fh.read(), "video/mp4")})
-        check("POST /predict/plates/video", r.status_code == 200 and isinstance(r.json(), list), str(r.status_code))
+            r = c.post(
+                f"{MAIN}/predict/plates/video?engine=mflpr2",
+                files={"file": ("v.mp4", fh.read(), "video/mp4")},
+            )
+        check(
+            "POST /predict/plates/video",
+            r.status_code == 200 and isinstance(r.json(), list),
+            str(r.status_code),
+        )
     except Exception as e:
         check("POST /predict/plates/video", False, repr(e))
     os.unlink(vpath)
@@ -159,12 +277,25 @@ def main():
     print(f"\n== {label} ==")
     try:
         for eng in ("mflpr2", "eott"):
-            r = c.post(f"{FUSION}/fuse?engine={eng}",
-                       files=[("files", (f"c{i}.png", _png(val=180 + i), "image/png")) for i in range(4)])
-            check(f"POST /fuse ({eng})",
-                  r.status_code == 200 and r.headers["content-type"] == "image/png", str(r.status_code))
-        r = c.post(f"{FUSION}/fuse?engine=bogus", files=[("files", ("c.png", _png(), "image/png"))])
-        check("POST /fuse (bad engine -> 400)", r.status_code == 400, str(r.status_code))
+            r = c.post(
+                f"{FUSION}/fuse?engine={eng}",
+                files=[
+                    ("files", (f"c{i}.png", _png(val=180 + i), "image/png"))
+                    for i in range(4)
+                ],
+            )
+            check(
+                f"POST /fuse ({eng})",
+                r.status_code == 200 and r.headers["content-type"] == "image/png",
+                str(r.status_code),
+            )
+        r = c.post(
+            f"{FUSION}/fuse?engine=bogus",
+            files=[("files", ("c.png", _png(), "image/png"))],
+        )
+        check(
+            "POST /fuse (bad engine -> 400)", r.status_code == 400, str(r.status_code)
+        )
     except Exception as e:
         check("fusion sidecar reachable", False, repr(e))
 

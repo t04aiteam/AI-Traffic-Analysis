@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Testing the Traffic AI API with Postman</title>
+  <style>
+
+span.smallcaps{font-variant: small-caps;}
+em, em em em, em em em em em {
+font-style: italic;
+}
+em em, em em em em {
+font-style: normal;
+}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+@media print {
+html {
+color-scheme: light only;
+}
+html, body, pre, code {
+background-color: transparent;
+}
+body, a, a:visited, blockquote {
+color: black;
+}
+pre, code {
+padding: 0;
+}
+p, h2, h3 {
+orphans: 3;
+widows: 3;
+}
+h2, h3, h4 {
+page-break-after: avoid;
+}
+} </style>
+  <style type="text/css">
+body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
+h1 { font-size: 1.8rem; margin-top: 0; }
+h2 { border-bottom: 1px solid #d0d7de; padding-bottom: .3em; }
+code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #f3f5f7; padding: .1em .3em; border-radius: 4px; }
+pre { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: .9em 1em; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; font-size: 14px; display: block; overflow-x: auto; }
+th, td { border: 1px solid #d0d7de; padding: .4em .7em; text-align: left; vertical-align: top; }
+th { background: #f6f8fa; }
+tr:nth-child(even) td { background: #fbfcfd; }
+blockquote { margin: 1em 0; padding: .2em 1em; border-left: 4px solid #d0d7de; color: #57606a; }
+a { color: #0969da; }
+header#title-block-header { display: none; }
+</style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Testing the Traffic AI API with Postman</h1>
+</header>
+<h1 id="testing-the-traffic-ai-api-with-postman">Testing the Traffic AI
+API with Postman</h1>
+<p>A step-by-step guide for QA/testers. No coding needed. The API is the
+FastAPI service in <a href="../main.py"><code>main.py</code></a> (see <a href="traffic-ai-API.md"><code>traffic-ai-API.md</code></a> for the
+developer reference). It has <strong>11 endpoints</strong> for
+vehicle/plate detection, tracking, license-plate OCR, and plate
+fusion.</p>
+<blockquote>
+<p>All endpoints run on <strong>one port</strong> (default
+<code>7862</code>). Multi-frame fusion (<code>/fuse</code>,
+<code>/predict/plates/multiframe</code>,
+<code>/predict/plates/video</code>) runs in-process — no sidecar to
+start.</p>
+</blockquote>
+<h2 id="use-the-deployed-server-or-start-your-own">0. Use the deployed
+server, or start your own</h2>
+<p>A shared instance runs at
+<strong><code>http://10.8.0.16:7862</code></strong> (CPU, c09 VPN) or
+<strong><code>http://192.168.103.222:7862</code></strong> (office LAN,
+same server). On the VPN, check
+<code>GET http://10.8.0.16:7862/health</code> → <code>200</code> (LAN:
+same path on 192.168.103.222). The imported collection already points
+there; skip to <strong>§1</strong>. To run your own copy instead:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> sync                              <span class="co"># main deps</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">scripts/install_fusion_inproc.sh</span>     <span class="co"># vendored mf-lpr2 + eott (needed for the fusion endpoints)</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run main.py                       <span class="co"># binds 0.0.0.0:7862</span></span></code></pre></div>
+<p>Confirm it’s up: <code>GET http://127.0.0.1:7862/health</code> →
+<code>200</code>.</p>
+<p>You can either <strong>import the ready-made collection</strong>
+(fastest) or build the requests by hand. Both are covered.</p>
+<hr />
+<h2 id="import-the-collection-recommended">1. Import the collection
+(recommended)</h2>
+<ol type="1">
+<li>In Postman: <strong>File → Import</strong> (or the
+<strong>Import</strong> button, top-left).</li>
+<li>Select <strong><a href="ocr-bien-so.postman_collection.json"><code>ocr-bien-so.postman_collection.json</code></a></strong>
+from this repo.</li>
+<li>A collection <strong>“OCR biển số”</strong> appears in the left
+sidebar with all requests pre-built.</li>
+<li>Set the base URL once for the whole collection:
+<ul>
+<li>Click the collection name → <strong>Variables</strong> tab.</li>
+<li>Set <strong><code>base_url</code></strong> Current Value to your
+server, <code>http://10.8.0.16:7862</code> (the default), or
+<code>http://127.0.0.1:7862</code> for a local run (no trailing slash).
+<strong>Save</strong> (Ctrl/Cmd-S).</li>
+</ul></li>
+<li>For any request with a file, re-attach your own file (Postman does
+not store file contents): open the request → <strong>Body →
+form-data</strong> → on each <code>file</code>/<code>files</code> row
+click <strong>Select Files</strong> and pick your image/video.</li>
+</ol>
+<p>Then jump to <strong>§3 Test scenarios</strong>.</p>
+<hr />
+<h2 id="build-requests-by-hand-if-not-importing">2. Build requests by
+hand (if not importing)</h2>
+<p>Create a new collection, add a variable
+<code>base_url = http://10.8.0.16:7862</code>, then add the requests
+below. URLs use <code>{{base_url}}</code>.</p>
+<h3 id="a.-health-check-get-base_urlhealth">2a. Health check —
+<code>GET {{base_url}}/health</code></h3>
+<p>No params. Send. Expect <code>200</code> and JSON like:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span> <span class="dt">&quot;status&quot;</span><span class="fu">:</span> <span class="st">&quot;healthy&quot;</span><span class="fu">,</span> <span class="dt">&quot;device&quot;</span><span class="fu">:</span> <span class="st">&quot;cuda:0&quot;</span><span class="fu">,</span> <span class="dt">&quot;models_loaded&quot;</span><span class="fu">:</span> <span class="kw">true</span> <span class="fu">}</span></span></code></pre></div>
+<p><strong>This is your first test — if it fails, nothing else will
+work.</strong></p>
+<h3 id="b.-config-get-base_urlconfig">2b. Config —
+<code>GET {{base_url}}/config</code></h3>
+<p>No params. Returns the active weights, confidences, OCR + SR engine,
+language.</p>
+<h3 id="c.-predict-batch-post-base_urlpredictbatch">2c. Predict batch —
+<code>POST {{base_url}}/predict/batch</code></h3>
+<ul>
+<li>Method <strong>POST</strong>, URL
+<code>{{base_url}}/predict/batch</code>.</li>
+<li><strong>Body</strong> tab → <strong>form-data</strong> → Key =
+<code>files</code>, change type <em>Text</em> → <strong>File</strong>,
+<strong>Select Files</strong> → pick one or more images/videos/zips (add
+more <code>files</code> rows for more inputs).</li>
+<li><strong>Params</strong> tab → <code>format</code> =
+<code>json</code> for JSON, or omit for annotated media.</li>
+<li>Send. <code>format=json</code> → <code>{results:[...]}</code> with
+vehicle type + plate per source.</li>
+</ul>
+<blockquote>
+<p>Field name is <strong><code>file</code></strong> (singular) only for
+<code>/predict/frame</code> and <code>/predict/plates/video</code>;
+everything else uses <strong><code>files</code></strong> (plural) and
+takes 1..N files.</p>
+</blockquote>
+<hr />
+<h2 id="test-scenarios">3. Test scenarios</h2>
+<p>Run in order. “scene” = a road image with a vehicle/plate; “crop” = a
+tight plate crop.</p>
+<table>
+<colgroup>
+<col style="width: 10%" />
+<col style="width: 28%" />
+<col style="width: 14%" />
+<col style="width: 17%" />
+<col style="width: 28%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>Endpoint</th>
+<th>Body</th>
+<th>Query</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>GET /</code></td>
+<td>—</td>
+<td>—</td>
+<td><code>200</code>, service info + endpoint list</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>GET /health</code></td>
+<td>—</td>
+<td>—</td>
+<td><code>200</code>, <code>status:&quot;healthy&quot;</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>GET /config</code></td>
+<td>—</td>
+<td>—</td>
+<td><code>200</code>, weights/engines</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>POST /reset</code></td>
+<td>—</td>
+<td>—</td>
+<td><code>200</code>, <code>{&quot;status&quot;:&quot;success&quot;}</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>=1 scene</td>
+<td><code>format=json</code></td>
+<td><code>200</code>,
+<code>{results:[{kind:&quot;image&quot;,detections:[...]}]}</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>POST /predict/frame</code></td>
+<td><code>file</code>=1 scene</td>
+<td><code>frame_number=7</code></td>
+<td><code>200</code>, detections + <code>frame_count</code>
+(stateful)</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>=1 scene</td>
+<td>—</td>
+<td><code>200</code>, <strong>annotated JPEG</strong></td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>=3 scenes</td>
+<td>—</td>
+<td><code>200</code>, <strong>ZIP</strong> of
+<code>*_pred.jpg</code></td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>=<code>.txt</code>/garbage</td>
+<td>—</td>
+<td><strong><code>400</code></strong>,
+<code>no decodable images/videos in upload</code></td>
+</tr>
+<tr>
+<td>9a</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>=2 scenes</td>
+<td><code>format=json</code></td>
+<td><code>200</code>,
+<code>{results:[{source,kind:&quot;image&quot;,detections:[...]}]}</code></td>
+</tr>
+<tr>
+<td>9b</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>=1 video (mp4)</td>
+<td><code>frame_stride=2</code></td>
+<td><code>200</code>, <strong>annotated MP4</strong></td>
+</tr>
+<tr>
+<td>9c</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>=1 zip of images</td>
+<td>—</td>
+<td><code>200</code>, <strong>ZIP</strong> of annotated
+<code>*_pred.jpg</code></td>
+</tr>
+<tr>
+<td>9d</td>
+<td><code>POST /predict/batch</code></td>
+<td><code>files</code>= 1 image + 1 video</td>
+<td>—</td>
+<td><code>200</code>, <strong>ZIP</strong> with a <code>.jpg</code> + an
+<code>.mp4</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>POST /predict/plates/batch</code></td>
+<td><code>files</code>=1 scene</td>
+<td>—</td>
+<td><code>200</code>, <strong>JPEG</strong> w/ plate boxes +
+<code>FAST:</code>/<code>PPO:</code> labels</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>POST /predict/plates/multiframe</code></td>
+<td><code>files</code>=3 crops</td>
+<td><code>engine=mflpr2&amp;scale=2</code></td>
+<td><code>200</code>, JSON
+<code>{engine,frames_used,fast,ppocr,plate}</code></td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>POST /predict/plates/multiframe</code></td>
+<td><code>files</code>=3 crops</td>
+<td><code>engine=eott</code></td>
+<td><code>200</code>, JSON (binarized fuse + OCR)</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>POST /predict/plates/multiframe</code></td>
+<td><code>files</code>=3 crops</td>
+<td><code>engine=bogus</code></td>
+<td><strong><code>400</code></strong>,
+<code>unknown engine: &#39;bogus&#39;</code></td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>POST /predict/plates/video</code></td>
+<td><code>file</code>=1 mp4</td>
+<td><code>engine=mflpr2</code></td>
+<td><code>200</code>, <strong>list</strong> of per-track
+<code>{track_id,...,fast,ppocr,plate}</code></td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>POST /fuse</code></td>
+<td><code>files</code>=3 crops</td>
+<td><code>engine=mflpr2&amp;scale=2</code></td>
+<td><code>200</code>, <strong>PNG</strong> restored plate (no OCR)</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>POST /fuse</code></td>
+<td><code>files</code>=3 crops</td>
+<td><code>engine=eott</code></td>
+<td><code>200</code>, <strong>PNG</strong> binarized plate</td>
+</tr>
+<tr>
+<td>17</td>
+<td><code>POST /fuse</code></td>
+<td><code>files</code>=3 crops</td>
+<td><code>engine=bogus</code></td>
+<td><strong><code>400</code></strong>,
+<code>unknown engine: &#39;bogus&#39;</code></td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>POST /predict/plates/auto</code></td>
+<td><code>files</code>=1 close-up plate photo</td>
+<td>—</td>
+<td><code>200</code>, <code>results[0].type=&quot;closeup&quot;</code>,
+<code>plate</code> set, <code>bbox</code> null</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>POST /predict/plates/auto</code></td>
+<td><code>files</code>=1 scene + 1 close-up + 1 <code>.mp4</code></td>
+<td>—</td>
+<td><code>200</code>, 3 items in upload order:
+<code>scene</code>/<code>closeup</code>/<code>error</code></td>
+</tr>
+<tr>
+<td>20</td>
+<td><code>POST /predict/plates/auto</code></td>
+<td><code>files</code>=3 crops of one plate</td>
+<td><code>same_plate=true</code></td>
+<td><code>200</code>, one item <code>type=&quot;fused&quot;</code>,
+<code>frames_used=3</code></td>
+</tr>
+<tr>
+<td>21</td>
+<td><code>POST /predict/plates/auto</code></td>
+<td><code>files</code>=<code>.txt</code>/garbage</td>
+<td>—</td>
+<td><strong><code>400</code></strong>,
+<code>no decodable images in upload</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="predictbatchformatjson-response-scenario-5-what-to-check"><code>/predict/batch?format=json</code>
+response (scenario 5) — what to check</h3>
+<div class="sourceCode" id="cb3"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;results&quot;</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span> <span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;scene.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;kind&quot;</span><span class="fu">:</span> <span class="st">&quot;image&quot;</span><span class="fu">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>      <span class="dt">&quot;detections&quot;</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>        <span class="fu">{</span> <span class="dt">&quot;track_id&quot;</span><span class="fu">:</span> <span class="dv">1</span><span class="fu">,</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>          <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">&quot;x1&quot;</span><span class="fu">:</span> <span class="fl">220.0</span><span class="fu">,</span> <span class="dt">&quot;y1&quot;</span><span class="fu">:</span> <span class="fl">200.0</span><span class="fu">,</span> <span class="dt">&quot;x2&quot;</span><span class="fu">:</span> <span class="fl">420.0</span><span class="fu">,</span> <span class="dt">&quot;y2&quot;</span><span class="fu">:</span> <span class="fl">400.0</span> <span class="fu">},</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>          <span class="dt">&quot;vehicle_type&quot;</span><span class="fu">:</span> <span class="st">&quot;car&quot;</span><span class="fu">,</span> <span class="dt">&quot;license_plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>          <span class="dt">&quot;plate_bbox&quot;</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">&quot;x1&quot;</span><span class="fu">:</span> <span class="fl">290.0</span><span class="fu">,</span> <span class="dt">&quot;y1&quot;</span><span class="fu">:</span> <span class="fl">360.0</span><span class="fu">,</span> <span class="dt">&quot;x2&quot;</span><span class="fu">:</span> <span class="fl">360.0</span><span class="fu">,</span> <span class="dt">&quot;y2&quot;</span><span class="fu">:</span> <span class="fl">390.0</span> <span class="fu">},</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>          <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.87</span> <span class="fu">}</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>      <span class="ot">]</span> <span class="fu">}</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div>
+<p>For a video source, <code>kind</code> is <code>&quot;video&quot;</code> with
+<code>n_frames</code>, <code>stride</code>, and a <code>tracks</code>
+list instead of <code>detections</code>.
+<code>license_plate</code>/<code>plate_bbox</code>/<code>confidence</code>
+may be <code>null</code> when no plate is read.</p>
+<h3 id="batch-vs-frame"><code>batch</code> vs <code>frame</code></h3>
+<p><code>/predict/batch</code> is <strong>stateless</strong> — it resets
+the tracker per file. <code>/predict/frame</code> <strong>keeps</strong>
+tracking state, so <code>track_id</code>s persist across calls when you
+feed a sequence frame-by-frame — call <code>POST /reset</code> before
+starting an unrelated clip.</p>
+<h3 id="predictplatesauto-response-scenarios-18-21-what-to-check"><code>/predict/plates/auto</code>
+response (scenarios 18-21) — what to check</h3>
+<ul>
+<li><code>results</code> has <strong>one item per uploaded image, in
+upload order</strong>.</li>
+<li>Use <code>results[i].plate</code>; <code>&quot;&quot;</code> means no plate
+was read. Do not parse <code>ppocr.text</code> yourself: it holds every
+text in the image (e.g. <code>330mm 51A 165mm 012.34</code>).</li>
+<li><code>type</code> is <code>closeup</code>, <code>scene</code>,
+<code>fused</code> (with <code>same_plate=true</code>) or
+<code>error</code>. An <code>error</code> item affects only that file;
+the request is still <code>200</code>.</li>
+<li><code>fallback: true</code> is normal: the first reader found
+nothing and the other one was used.</li>
+<li>Expect 2-30 s per image on the CPU server; set Postman’s request
+timeout to ≥ 300 s for batches.</li>
+</ul>
+<hr />
+<h2 id="handling-responses">4. Handling responses</h2>
+<ul>
+<li><strong>JSON</strong> (<code>/</code>, <code>/health</code>,
+<code>/config</code>, <code>/reset</code>, <code>/predict/frame</code>,
+<code>/predict/batch?format=json</code>,
+<code>/predict/plates/multiframe</code>,
+<code>/predict/plates/video</code>): read directly in the response
+pane.</li>
+<li><strong>Image</strong> (<code>/predict/batch</code>,
+<code>/predict/plates/batch</code> with 1 file → JPEG;
+<code>/fuse</code> → PNG): the <strong>Preview</strong> tab renders it.
+Save via <strong>⋯ / Save Response → Save to a file</strong>
+(<code>.jpg</code> / <code>.png</code>).</li>
+<li><strong>ZIP</strong> (<code>batch</code>/<code>plates/batch</code>
+with &gt;1 file): Postman can’t preview. <strong>Save Response → Save to
+a file</strong> as <code>.zip</code>; the
+<code>Content-Disposition</code> header carries the suggested name
+(<code>annotated_*.zip</code> / <code>plates_*.zip</code>).</li>
+</ul>
+<hr />
+<h2 id="per-request-parameters">5. Per-request parameters</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 20%" />
+<col style="width: 16%" />
+<col style="width: 29%" />
+</colgroup>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Param</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/predict/frame</code></td>
+<td><code>frame_number</code></td>
+<td>int</td>
+<td>reference number echoed back as <code>frame_count</code></td>
+</tr>
+<tr>
+<td><code>/predict/batch</code></td>
+<td><code>format</code></td>
+<td><code>media</code>|<code>json</code></td>
+<td>annotated images/mp4 (default) or JSON detections/tracks</td>
+</tr>
+<tr>
+<td><code>/predict/batch</code></td>
+<td><code>frame_stride</code></td>
+<td>int</td>
+<td>for video inputs: process every Nth frame (default 1)</td>
+</tr>
+<tr>
+<td><code>multiframe</code> / <code>video</code> /
+<code>fuse</code></td>
+<td><code>engine</code></td>
+<td><code>mflpr2</code>|<code>eott</code></td>
+<td>fusion engine (default <code>mflpr2</code>); <code>eott</code>
+outputs binarized</td>
+</tr>
+<tr>
+<td><code>multiframe</code> / <code>video</code> /
+<code>fuse</code></td>
+<td><code>scale</code></td>
+<td>int</td>
+<td>upscale factor — applied by <code>mflpr2</code>, <strong>ignored by
+<code>eott</code></strong></td>
+</tr>
+<tr>
+<td><code>multiframe</code> / <code>video</code></td>
+<td><code>max_frames</code></td>
+<td>int</td>
+<td>cap on crops/frames fused (default 32)</td>
+</tr>
+<tr>
+<td><code>video</code></td>
+<td><code>min_frames</code></td>
+<td>int</td>
+<td>min track length to attempt fusion (default 8)</td>
+</tr>
+<tr>
+<td><code>plates/auto</code></td>
+<td><code>same_plate</code></td>
+<td>bool</td>
+<td><code>true</code>: all files are crops of one plate, fused into one
+reading (default <code>false</code>)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="bug-report-checklist">6. Bug-report checklist</h2>
+<p>When something looks wrong, capture for the dev:</p>
+<ul>
+<li>The <strong>request</strong>: endpoint, full URL incl. query params,
+and the file(s) uploaded.</li>
+<li>The <strong>response</strong>: status code + JSON body (or the saved
+image/zip).</li>
+<li><code>GET /health</code> + <code>GET /config</code> output (device,
+weights, OCR engine).</li>
+<li>Expected vs actual (e.g. “missed a vehicle”, “wrong plate text”,
+“empty list”).</li>
+</ul>
+<p>Common, <strong>not-a-bug</strong> results:</p>
+<ul>
+<li><code>400 no decodable images/videos in upload</code> → no file
+decoded as an image/video.</li>
+<li><code>400 unknown engine &#39;...&#39;</code> → <code>engine</code> must be
+<code>mflpr2</code> or <code>eott</code>.</li>
+<li><code>500 &lt;engine&gt; failed: ...</code> on <code>/fuse</code> →
+crops were different sizes; crop them to the same size
+(<code>/predict/plates/multiframe</code> auto-resizes,
+<code>/fuse</code> does not).</li>
+<li><code>/predict/plates/video</code> returns
+<strong><code>[]</code></strong> → no plate track met
+<code>min_frames</code>; try a longer clip or lower
+<code>min_frames</code>.</li>
+<li>First request is <strong>slow</strong> → model warm-up (YOLO + OCR
+lazy-load); retry.</li>
+<li><code>track_id</code>s reset between frames →
+<code>/predict/batch</code> is stateless (resets per file). Use
+<code>/predict/frame</code> for a live sequence.</li>
+</ul>
+</body>
+</html>

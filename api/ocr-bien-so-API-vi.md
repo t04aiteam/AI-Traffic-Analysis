@@ -59,6 +59,8 @@ sidecar.
 
 ## Luồng end-to-end điển hình (mô tả)
 
+Ảnh biển số không rõ loại (ảnh cận, crop hay toàn cảnh), chỉ cần chữ biển số →
+`POST /predict/plates/auto` (service tự chọn cách đọc cho từng ảnh).
 Ảnh đơn lẻ → `POST /predict/batch?format=json` (loại xe + biển số mỗi
 detection, không cần quản lý state). Stream trực tiếp → `POST /predict/frame`
 mỗi frame, `track_id` nhất quán qua các lần gọi, `POST /reset` khi stream bắt
@@ -72,7 +74,7 @@ cần OCR → `POST /fuse`.
 ## Thông tin kết nối
 
 - **Base URL:** `http://10.8.0.16:7862` (server CPU dùng chung; kết nối VPN c09
-  trước). Khi chạy local: `http://127.0.0.1:7862` (bind `0.0.0.0:7862`; đổi qua
+  trước) hoặc `http://192.168.103.222:7862` từ LAN văn phòng (cùng server). Khi chạy local: `http://127.0.0.1:7862` (bind `0.0.0.0:7862`; đổi qua
   `HOST`/`PORT`). Các ví dụ bên dưới dùng server dùng chung.
 - **Content-Type:** `multipart/form-data` cho mọi request upload file.
   Response là JSON, trừ: `/predict/batch` (`format=media`, mặc định) trả về
@@ -523,7 +525,7 @@ Fusion chạy in-process — không cần cấu hình/khởi động gì thêm.
 
 ```bash
 uv run main.py &                  # start API (7862) — fusion in-process
-uv run scripts/smoke_api_all.py   # test cả 10 endpoint (kể cả /fuse + đường OCR)
+uv run scripts/smoke_api_all.py   # test cả 11 endpoint (kể cả /fuse + đường OCR)
 ```
 
 Input tổng hợp; kiểm tra status code + shape response (không kiểm tra độ

@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Traffic AI API · Quick reference</title>
+  <style>
+
+span.smallcaps{font-variant: small-caps;}
+em, em em em, em em em em em {
+font-style: italic;
+}
+em em, em em em em {
+font-style: normal;
+}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+@media print {
+html {
+color-scheme: light only;
+}
+html, body, pre, code {
+background-color: transparent;
+}
+body, a, a:visited, blockquote {
+color: black;
+}
+pre, code {
+padding: 0;
+}
+p, h2, h3 {
+orphans: 3;
+widows: 3;
+}
+h2, h3, h4 {
+page-break-after: avoid;
+}
+} </style>
+  <style type="text/css">
+body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
+h1 { font-size: 1.8rem; margin-top: 0; }
+h2 { border-bottom: 1px solid #d0d7de; padding-bottom: .3em; }
+code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #f3f5f7; padding: .1em .3em; border-radius: 4px; }
+pre { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: .9em 1em; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; font-size: 14px; display: block; overflow-x: auto; }
+th, td { border: 1px solid #d0d7de; padding: .4em .7em; text-align: left; vertical-align: top; }
+th { background: #f6f8fa; }
+tr:nth-child(even) td { background: #fbfcfd; }
+blockquote { margin: 1em 0; padding: .2em 1em; border-left: 4px solid #d0d7de; color: #57606a; }
+a { color: #0969da; }
+header#title-block-header { display: none; }
+</style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Traffic AI API · Quick reference</h1>
+</header>
+<h1 id="traffic-ai-api-quick-reference">Traffic AI API · Quick
+reference</h1>
+<p>Base URL: <code>http://10.8.0.16:7862</code> (c09 VPN) or
+<code>http://192.168.103.222:7862</code> (office LAN), same server ·
+Uploads: <code>multipart/form-data</code> · Query params in the URL ·
+CPU server: 2-25 s per image</p>
+<h2 id="what-to-send-where">What to send where</h2>
+<p><strong>Don’t know the image type? Use
+<code>/predict/plates/auto</code>.</strong> It takes any plate image
+(close-up, cropped plate, or street scene) and picks the right reader
+itself. The other plate endpoints remain for callers who know the
+type.</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>You have</th>
+<th>Send to</th>
+<th>Field</th>
+<th>Get back</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Any plate image(s), type unknown</strong> (recommended)</td>
+<td><code>/predict/plates/auto</code></td>
+<td><code>files</code> × 1..N (images or zip)</td>
+<td>plate text per image (JSON)</td>
+</tr>
+<tr>
+<td>Several crops of the <strong>same</strong> plate, via the auto
+endpoint</td>
+<td><code>/predict/plates/auto?same_plate=true</code></td>
+<td><code>files</code> × N</td>
+<td>one fused plate text (JSON)</td>
+</tr>
+<tr>
+<td>Cropped plate / close-up plate photo</td>
+<td><code>/predict/plates/multiframe</code></td>
+<td><code>files</code> × 1</td>
+<td>plate text (JSON)</td>
+</tr>
+<tr>
+<td>Several crops of the <strong>same</strong> plate</td>
+<td><code>/predict/plates/multiframe</code></td>
+<td><code>files</code> × N</td>
+<td>one fused plate text (JSON)</td>
+</tr>
+<tr>
+<td>Street / traffic scene image(s)</td>
+<td><code>/predict/batch?format=json</code></td>
+<td><code>files</code> × 1..N</td>
+<td>vehicles + plate text (JSON); plates are read only on detected
+vehicles</td>
+</tr>
+<tr>
+<td>Street / traffic scene image(s), visual check</td>
+<td><code>/predict/plates/batch</code></td>
+<td><code>files</code> × 1..N</td>
+<td>image with plates boxed + read (jpeg / zip)</td>
+</tr>
+<tr>
+<td>Video</td>
+<td><code>/predict/plates/video</code></td>
+<td><code>file</code> × 1</td>
+<td>plate text per tracked plate (JSON)</td>
+</tr>
+<tr>
+<td>Video, vehicles + plates</td>
+<td><code>/predict/batch?format=json</code></td>
+<td><code>files</code> × 1</td>
+<td>per-track results (JSON)</td>
+</tr>
+<tr>
+<td>Zip of images / videos</td>
+<td><code>/predict/batch</code></td>
+<td><code>files</code> × 1..N</td>
+<td>JSON or annotated media</td>
+</tr>
+<tr>
+<td>Live camera frames, one at a time</td>
+<td><code>/predict/frame</code> (after <code>/reset</code>)</td>
+<td><code>file</code> × 1</td>
+<td>vehicles with stable <code>track_id</code> (JSON)</td>
+</tr>
+<tr>
+<td>Several same-size crops, restored image only</td>
+<td><code>/fuse</code></td>
+<td><code>files</code> × N</td>
+<td>restored plate (png), no text</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Not supported:</strong> zips anywhere except
+<code>/predict/batch</code> and <code>/predict/plates/auto</code>;
+videos anywhere except <code>/predict/batch</code> and
+<code>/predict/plates/video</code>; scene images to
+<code>/predict/plates/multiframe</code> (it reads the whole image as one
+plate, so labels and other text get mixed in).</p>
+<h2 id="accepted-formats">Accepted formats</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Formats</th>
+<th>Endpoints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image</td>
+<td>jpg, jpeg, png, bmp, webp, tif, tiff</td>
+<td>all except <code>/predict/plates/video</code></td>
+</tr>
+<tr>
+<td>Video</td>
+<td>mp4, avi, mov, mkv, webm, m4v</td>
+<td><code>/predict/batch</code>, <code>/predict/plates/video</code></td>
+</tr>
+<tr>
+<td>Zip</td>
+<td>zip of images and/or videos (nested zips up to 2 levels; max 500
+files, 2 GB unzipped per request)</td>
+<td><code>/predict/batch</code>; <code>/predict/plates/auto</code>
+(images inside the zip only)</td>
+</tr>
+</tbody>
+</table>
+<p>Mixed images, videos and zips can go in one
+<code>/predict/batch</code> request. <code>/predict/plates/auto</code>
+takes images and zips; a video gets its own error item and the other
+files are still processed.</p>
+<h2 id="endpoints">Endpoints</h2>
+<table>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>Method</th>
+<th>Path</th>
+<th>Input</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>GET</td>
+<td><code>/health</code></td>
+<td>none</td>
+<td>JSON <code>{status, device, models_loaded}</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>GET</td>
+<td><code>/config</code></td>
+<td>none</td>
+<td>JSON: active weights, thresholds, engines</td>
+</tr>
+<tr>
+<td>3</td>
+<td>POST</td>
+<td><code>/predict/plates/multiframe</code></td>
+<td><code>files</code> × 1..N plate crops; <code>engine</code>,
+<code>scale</code>, <code>max_frames</code></td>
+<td>JSON <code>{engine, frames_used, fast, ppocr, plate}</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>POST</td>
+<td><code>/predict/plates/batch</code></td>
+<td><code>files</code> × 1..N scene images</td>
+<td>1 file: <code>image/jpeg</code>; N: <code>application/zip</code>
+(boxes + OCR drawn on)</td>
+</tr>
+<tr>
+<td>5</td>
+<td>POST</td>
+<td><code>/predict/batch</code></td>
+<td><code>files</code> × 1..N images/videos/zips; <code>format</code>,
+<code>frame_stride</code></td>
+<td><code>format=json</code>: JSON <code>{results}</code>;
+<code>media</code>: jpeg/mp4/zip</td>
+</tr>
+<tr>
+<td>6</td>
+<td>POST</td>
+<td><code>/predict/plates/video</code></td>
+<td><code>file</code> × 1 video; <code>engine</code>,
+<code>scale</code>, <code>min_frames</code>,
+<code>max_frames</code></td>
+<td>JSON
+<code>[{track_id, n_frames, engine, fast, ppocr, plate}]</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td>POST</td>
+<td><code>/predict/frame</code></td>
+<td><code>file</code> × 1 frame; <code>frame_number</code></td>
+<td>JSON <code>{detections, frame_count}</code> (keeps tracking
+state)</td>
+</tr>
+<tr>
+<td>8</td>
+<td>POST</td>
+<td><code>/reset</code></td>
+<td>none</td>
+<td>JSON <code>{status, message}</code> (clears tracking state)</td>
+</tr>
+<tr>
+<td>9</td>
+<td>POST</td>
+<td><code>/fuse</code></td>
+<td><code>files</code> × N same-size crops; <code>engine</code>,
+<code>scale</code></td>
+<td><code>image/png</code> restored plate, no OCR (<code>eott</code>:
+fixed 264×88 black-and-white)</td>
+</tr>
+<tr>
+<td>10</td>
+<td>POST</td>
+<td><code>/predict/plates/auto</code></td>
+<td><code>files</code> × 1..N images or zips, any type;
+<code>same_plate</code></td>
+<td>JSON
+<code>{results: [{source, type, plate, fallback, vehicles, plates, seconds}]}</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="parameters">Parameters</h2>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Param</th>
+<th>Used by</th>
+<th>Default</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>engine</code></td>
+<td>3, 6, 9</td>
+<td><code>mflpr2</code></td>
+<td><code>mflpr2</code>, <code>eott</code></td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td>3, 6, 9</td>
+<td><code>1</code></td>
+<td>upscale factor, <code>mflpr2</code> only. Use <code>1</code></td>
+</tr>
+<tr>
+<td><code>max_frames</code></td>
+<td>3, 6</td>
+<td><code>32</code></td>
+<td>max crops fused</td>
+</tr>
+<tr>
+<td><code>min_frames</code></td>
+<td>6</td>
+<td><code>8</code></td>
+<td>min track length to read</td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td>5</td>
+<td><code>media</code></td>
+<td><code>media</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>frame_stride</code></td>
+<td>5</td>
+<td><code>1</code></td>
+<td>process every Nth video frame</td>
+</tr>
+<tr>
+<td><code>frame_number</code></td>
+<td>7</td>
+<td>none</td>
+<td>echoed back as <code>frame_count</code></td>
+</tr>
+<tr>
+<td><code>same_plate</code></td>
+<td>10</td>
+<td><code>false</code></td>
+<td><code>true</code>: all files are crops of one plate, fused into one
+reading</td>
+</tr>
+</tbody>
+</table>
+<h2 id="responses">Responses</h2>
+<p><strong>3 · <code>/predict/plates/multiframe</code></strong></p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;engine&quot;</span><span class="fu">:</span> <span class="st">&quot;mflpr2&quot;</span><span class="fu">,</span> <span class="dt">&quot;frames_used&quot;</span><span class="fu">:</span> <span class="dv">1</span><span class="fu">,</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a> <span class="dt">&quot;fast&quot;</span><span class="fu">:</span>  <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;30A12345&quot;</span><span class="fu">,</span>   <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.995</span><span class="fu">},</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a> <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;30A-123.45&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">1.0</span><span class="fu">},</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;30A12345&quot;</span><span class="fu">}</span></span></code></pre></div>
+<ul>
+<li><code>fast</code> = fast-plate-ocr: plate characters only.</li>
+<li><code>ppocr</code> = PP-OCRv6: all text in the image (may include
+labels such as <code>330mm</code>).</li>
+<li><code>plate</code> = cleaned plate string (labels removed, no
+separators); PP-OCR’s reading first, else fast-plate-ocr’s;
+<code>&quot;&quot;</code> when neither read a plate. <strong>Use this
+field.</strong></li>
+</ul>
+<p><strong>5 · <code>/predict/batch?format=json</code></strong></p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;results&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;scene.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;kind&quot;</span><span class="fu">:</span> <span class="st">&quot;image&quot;</span><span class="fu">,</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;detections&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;track_id&quot;</span><span class="fu">:</span> <span class="dv">1</span><span class="fu">,</span> <span class="dt">&quot;vehicle_type&quot;</span><span class="fu">:</span> <span class="st">&quot;car&quot;</span><span class="fu">,</span> <span class="dt">&quot;license_plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.94</span><span class="fu">,</span> <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;x1&quot;</span><span class="fu">:</span> <span class="dv">10</span><span class="fu">,</span> <span class="dt">&quot;y1&quot;</span><span class="fu">:</span> <span class="dv">20</span><span class="fu">,</span> <span class="dt">&quot;x2&quot;</span><span class="fu">:</span> <span class="dv">200</span><span class="fu">,</span> <span class="dt">&quot;y2&quot;</span><span class="fu">:</span> <span class="dv">180</span><span class="fu">},</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;plate_bbox&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;x1&quot;</span><span class="fu">:</span> <span class="dv">60</span><span class="fu">,</span> <span class="dt">&quot;y1&quot;</span><span class="fu">:</span> <span class="dv">140</span><span class="fu">,</span> <span class="dt">&quot;x2&quot;</span><span class="fu">:</span> <span class="dv">120</span><span class="fu">,</span> <span class="dt">&quot;y2&quot;</span><span class="fu">:</span> <span class="dv">165</span><span class="fu">}}</span><span class="ot">]</span><span class="fu">}</span><span class="ot">]</span><span class="fu">}</span></span></code></pre></div>
+<p>Videos return <code>tracks</code> instead of
+<code>detections</code>.</p>
+<p><strong>6 · <code>/predict/plates/video</code></strong></p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;track_id&quot;</span><span class="fu">:</span> <span class="dv">3</span><span class="fu">,</span> <span class="dt">&quot;n_frames&quot;</span><span class="fu">:</span> <span class="dv">12</span><span class="fu">,</span> <span class="dt">&quot;engine&quot;</span><span class="fu">:</span> <span class="st">&quot;mflpr2&quot;</span><span class="fu">,</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.91</span><span class="fu">},</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.97</span><span class="fu">},</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">}</span><span class="ot">]</span></span></code></pre></div>
+<p><strong>10 · <code>/predict/plates/auto</code></strong></p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;results&quot;</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;1.1TL.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;closeup&quot;</span><span class="fu">,</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;fallback&quot;</span><span class="fu">:</span> <span class="kw">false</span><span class="fu">,</span> <span class="dt">&quot;vehicles&quot;</span><span class="fu">:</span> <span class="dv">0</span><span class="fu">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;plates&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span> <span class="dt">&quot;detector_confidence&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">},</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;330mm 51A 165mm 012.34&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">}}</span><span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;seconds&quot;</span><span class="fu">:</span> <span class="fl">10.3</span><span class="fu">}</span><span class="ot">,</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;street.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;scene&quot;</span><span class="fu">,</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;30A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;fallback&quot;</span><span class="fu">:</span> <span class="kw">false</span><span class="fu">,</span> <span class="dt">&quot;vehicles&quot;</span><span class="fu">:</span> <span class="dv">2</span><span class="fu">,</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;plates&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;30A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;x1&quot;</span><span class="fu">:</span> <span class="dv">412</span><span class="fu">,</span> <span class="dt">&quot;y1&quot;</span><span class="fu">:</span> <span class="dv">630</span><span class="fu">,</span> <span class="dt">&quot;x2&quot;</span><span class="fu">:</span> <span class="dv">520</span><span class="fu">,</span> <span class="dt">&quot;y2&quot;</span><span class="fu">:</span> <span class="dv">668</span><span class="fu">},</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;detector_confidence&quot;</span><span class="fu">:</span> <span class="fl">0.81</span><span class="fu">,</span> <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="er">...</span><span class="fu">},</span> <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="er">...</span><span class="fu">}}</span><span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;seconds&quot;</span><span class="fu">:</span> <span class="fl">2.1</span><span class="fu">}</span><span class="ot">,</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;clip.mp4&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;error&quot;</span><span class="fu">,</span> <span class="dt">&quot;error&quot;</span><span class="fu">:</span> <span class="st">&quot;video not supported here, use /predict/plates/video&quot;</span><span class="fu">}</span><span class="ot">]</span><span class="fu">}</span></span></code></pre></div>
+<ul>
+<li>One item per image, in upload order (zip members by their path
+inside the zip).</li>
+<li><code>plate</code> = the plate to use; <code>&quot;&quot;</code> when nothing
+plate-shaped was read. In a scene with several plates it is the most
+confident one; all are in <code>plates</code>.</li>
+<li><code>type</code>: <code>closeup</code> (whole image read as one
+plate), <code>scene</code> (plates detected, each crop read,
+<code>bbox</code> set), <code>fused</code>
+(<code>same_plate=true</code>), <code>error</code> (that file only;
+others still processed).</li>
+<li>How the type is picked: a vehicle in the image → <code>scene</code>,
+else <code>closeup</code>; if that reads nothing, the other reader is
+tried and <code>fallback</code> is <code>true</code>.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">B</span><span class="op">=</span>http://10.8.0.16:7862</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="va">$B</span>/health</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@any_plate_photo.jpg <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/auto&quot;</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@a.jpg <span class="at">-F</span> files=@street.jpg <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/auto&quot;</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@c1.jpg <span class="at">-F</span> files=@c2.jpg <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/auto?same_plate=true&quot;</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@plate.jpg <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/multiframe?engine=mflpr2&amp;scale=1&quot;</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@a.jpg <span class="at">-F</span> files=@b.jpg <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/multiframe&quot;</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@scene.jpg <span class="va">$B</span>/predict/plates/batch <span class="at">-o</span> plates.jpg</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@scene.jpg <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/batch?format=json&quot;</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> file=@clip.mp4 <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/video&quot;</span></span></code></pre></div>
+<h2 id="errors">Errors</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td>file not decodable, no files, bad <code>engine</code> /
+<code>format</code></td>
+</tr>
+<tr>
+<td>500</td>
+<td>processing error</td>
+</tr>
+<tr>
+<td>503</td>
+<td>fusion engine unavailable</td>
+</tr>
+</tbody>
+</table>
+<p>Body: <code>{&quot;detail&quot;: &quot;&lt;reason&gt;&quot;}</code></p>
+</body>
+</html>

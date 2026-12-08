@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Computer Vision API — Traffic AI Service (`traffic-ai`)</title>
+  <style>
+
+span.smallcaps{font-variant: small-caps;}
+em, em em em, em em em em em {
+font-style: italic;
+}
+em em, em em em em {
+font-style: normal;
+}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+@media print {
+html {
+color-scheme: light only;
+}
+html, body, pre, code {
+background-color: transparent;
+}
+body, a, a:visited, blockquote {
+color: black;
+}
+pre, code {
+padding: 0;
+}
+p, h2, h3 {
+orphans: 3;
+widows: 3;
+}
+h2, h3, h4 {
+page-break-after: avoid;
+}
+} </style>
+  <style type="text/css">
+body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
+h1 { font-size: 1.8rem; margin-top: 0; }
+h2 { border-bottom: 1px solid #d0d7de; padding-bottom: .3em; }
+code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #f3f5f7; padding: .1em .3em; border-radius: 4px; }
+pre { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: .9em 1em; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; font-size: 14px; display: block; overflow-x: auto; }
+th, td { border: 1px solid #d0d7de; padding: .4em .7em; text-align: left; vertical-align: top; }
+th { background: #f6f8fa; }
+tr:nth-child(even) td { background: #fbfcfd; }
+blockquote { margin: 1em 0; padding: .2em 1em; border-left: 4px solid #d0d7de; color: #57606a; }
+a { color: #0969da; }
+header#title-block-header { display: none; }
+</style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Computer Vision API — Traffic AI Service
+(`traffic-ai`)</h1>
+</header>
+<h1 id="computer-vision-api-traffic-ai-service-traffic-ai">Computer
+Vision API — Traffic AI Service (<code>traffic-ai</code>)</h1>
+<p>Backend FastAPI cho phát hiện phương tiện, phát hiện/tracking biển
+số, và OCR biển số song công cụ, kèm phục hồi biển số đa khung hình chạy
+in-process. Một process, một port — client gửi ảnh/video/chuỗi crop biển
+số qua HTTP và nhận lại JSON detections, media đã annotate, hoặc ảnh
+biển số đã phục hồi.</p>
+<h2 id="nguyên-tắc-cốt-lõi-gần-như-stateless-1-route-có-state">Nguyên
+tắc cốt lõi — GẦN NHƯ STATELESS, 1 ROUTE CÓ STATE</h2>
+<p>Mọi endpoint đều stateless (mỗi call độc lập) <strong>trừ</strong>
+<code>POST /predict/frame</code>, route này giữ state tracker
+(DeepSORT/tracker) qua các lần gọi để client có thể đẩy từng frame của
+một stream và nhận <code>track_id</code> nhất quán. Gọi
+<code>POST /reset</code> giữa các clip/stream không liên quan khi dùng
+route này. Không auth, không hàng đợi request, không lưu trữ — backend
+của caller tự chịu trách nhiệm retry, lưu trữ, và điều phối nhiều
+request.</p>
+<h2 id="cách-hoạt-động-pipeline-tổng-quan">Cách hoạt động (pipeline tổng
+quan)</h2>
+<p><strong>Bước 1 — Detect:</strong> model YOLO phương tiện + YOLO biển
+số xác định vị trí xe và biển số trong 1 frame. Chạy trong mọi route
+<code>/predict/*</code>.</p>
+<p><strong>Bước 2 — Track:</strong> DeepSORT (hoặc tracker nhẹ tích hợp)
+gán/giữ <code>track_id</code> qua các frame — dùng trong
+<code>/predict/frame</code>, <code>/predict/batch</code> (input video),
+và <code>/predict/plates/video</code>.</p>
+<p><strong>Bước 3 — Đọc (dual OCR):</strong> mỗi crop biển số được đọc
+bởi 2 engine độc lập — <code>fast-plate-ocr</code> và PaddleOCR
+(PP-OCRv6) — trả về cả hai kết quả để caller tự chọn/so sánh
+(<code>/predict/plates/batch</code>,
+<code>/predict/plates/multiframe</code>,
+<code>/predict/plates/video</code>).</p>
+<p><strong>Bước 4 — Phục hồi (tùy chọn, fusion in-process):</strong> với
+biển số độ phân giải thấp/mờ, một chuỗi crop của cùng 1 biển số có thể
+được fuse thành 1 ảnh chất lượng cao hơn trước khi OCR. Hai engine:
+<code>mflpr2</code> (phục hồi màu, upscale qua <code>scale</code>) và
+<code>eott</code> (nhị phân hóa, lưới cố định, bỏ qua
+<code>scale</code>). Gọi qua <code>POST /fuse</code> (chỉ trả ảnh) hoặc
+để <code>/predict/plates/multiframe</code> và
+<code>/predict/plates/video</code> tự fuse-rồi-OCR trong 1 lần gọi.</p>
+<h3 id="xử-lý-nội-bộ">Xử lý nội bộ</h3>
+<p>Thứ tự pipeline: YOLO detect xe → YOLO detect biển số → tracker
+(DeepSORT hoặc loại nhẹ) → super-resolution tùy chọn trước OCR
+(<code>SR_ENGINE</code>) → dual OCR (<code>fast-plate-ocr</code> +
+PP-OCRv6). Fusion (<code>mflpr2</code> / <code>eott</code>, vendor trong
+<a href="../fusion_svc/"><code>fusion_svc/</code></a>) chạy
+<strong>in-process</strong> qua <a href="../utils/fusion_client.py"><code>utils/fusion_client.py</code></a>
+— không có HTTP hop qua sidecar.</p>
+<h3 id="ràng-buộc-input">Ràng buộc input</h3>
+<ul>
+<li>Ảnh: <code>.jpg .jpeg .png .bmp .webp .tif .tiff .gif</code>. Video:
+<code>.mp4 .avi .mov .mkv .webm .m4v</code>. <code>.zip</code> được giải
+nén đệ quy (độ sâu ≤ 2).</li>
+<li>Giới hạn chống DoS trên <code>/predict/batch</code>: ≤ 500 member
+sau khi giải nén mỗi request, ≤ 300 MB mỗi entry trong zip (chưa nén), ≤
+2 GB tổng (chưa nén) mỗi request.</li>
+<li>Giải mã video giới hạn 9000 frame (~5 phút ở 30fps) mỗi file.</li>
+<li><code>/fuse</code> và <code>/predict/plates/multiframe</code> yêu
+cầu crop của <strong>một</strong> biển số;
+<code>/predict/plates/multiframe</code> tự resize chuỗi crop kích thước
+không đều về cùng kích thước trước khi fuse — <code>/fuse</code> thì
+không, nên phải resize crop đồng đều trước khi gọi
+<code>/fuse</code>.</li>
+</ul>
+<h2 id="luồng-end-to-end-điển-hình-mô-tả">Luồng end-to-end điển hình (mô
+tả)</h2>
+<p>Ảnh biển số không rõ loại (ảnh cận, crop hay toàn cảnh), chỉ cần chữ
+biển số → <code>POST /predict/plates/auto</code> (service tự chọn cách
+đọc cho từng ảnh). Ảnh đơn lẻ →
+<code>POST /predict/batch?format=json</code> (loại xe + biển số mỗi
+detection, không cần quản lý state). Stream trực tiếp →
+<code>POST /predict/frame</code> mỗi frame, <code>track_id</code> nhất
+quán qua các lần gọi, <code>POST /reset</code> khi stream bắt đầu lại.
+Cần mọi biển số được đọc bởi 2 OCR engine kèm box vẽ sẵn →
+<code>POST /predict/plates/batch</code>. Biển số quá nhỏ/mờ để OCR tin
+cậy → thu thập 1 chuỗi crop ngắn của biển số đó và gọi
+<code>POST /predict/plates/multiframe</code> (fuse + dual-OCR trong 1
+lần gọi), hoặc chạy <code>POST /predict/plates/video</code> để service
+tự track + gom chuỗi + fuse + OCR toàn bộ clip. Chỉ cần ảnh đã phục hồi,
+không cần OCR → <code>POST /fuse</code>.</p>
+<h2 id="thông-tin-kết-nối">Thông tin kết nối</h2>
+<ul>
+<li><strong>Base URL:</strong> <code>http://10.8.0.16:7862</code>
+(server CPU dùng chung; kết nối VPN c09 trước) hoặc
+<code>http://192.168.103.222:7862</code> từ LAN văn phòng (cùng server).
+Khi chạy local: <code>http://127.0.0.1:7862</code> (bind
+<code>0.0.0.0:7862</code>; đổi qua <code>HOST</code>/<code>PORT</code>).
+Các ví dụ bên dưới dùng server dùng chung.</li>
+<li><strong>Content-Type:</strong> <code>multipart/form-data</code> cho
+mọi request upload file. Response là JSON, trừ:
+<code>/predict/batch</code> (<code>format=media</code>, mặc định) trả về
+<code>image/jpeg</code>, <code>video/mp4</code>, hoặc
+<code>application/zip</code>; <code>/predict/plates/batch</code> trả về
+<code>image/jpeg</code> hoặc <code>application/zip</code>;
+<code>/fuse</code> trả về <code>image/png</code>.</li>
+<li><strong>Network:</strong> service nội bộ, không auth — truy cập qua
+network nội bộ/VPN, không expose ra ngoài công khai ở dạng hiện
+tại.</li>
+<li><strong>Quy ước route:</strong> <code>/{entity}/{action}</code> — vd
+<code>/predict/frame</code>, <code>/predict/plates/video</code>.</li>
+<li><strong>Docs tương tác:</strong> Swagger UI tại
+<code>GET /docs</code> · OpenAPI JSON tại
+<code>GET /openapi.json</code>.</li>
+</ul>
+<h2 id="field-chung-xuất-hiện-ở-nhiều-endpoint">Field chung (xuất hiện ở
+nhiều endpoint)</h2>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/Default</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>track_id</code></td>
+<td>int</td>
+<td>—</td>
+<td>id ổn định cho mỗi xe/biển số từ tracker; nhất quán qua các frame
+trong 1 phiên</td>
+</tr>
+<tr>
+<td><code>bbox</code> / <code>plate_bbox</code></td>
+<td>object <code>{x1,y1,x2,y2}</code></td>
+<td>—</td>
+<td>box pixel, từ detector xe hoặc biển số</td>
+</tr>
+<tr>
+<td><code>vehicle_type</code></td>
+<td>str | null</td>
+<td>—</td>
+<td>tên class loại xe, <code>null</code> nếu chưa phân loại</td>
+</tr>
+<tr>
+<td><code>license_plate</code></td>
+<td>str | null</td>
+<td>—</td>
+<td>text OCR tốt nhất cho biển số của xe (từ
+<code>/predict/frame</code>, <code>/predict/batch</code>)</td>
+</tr>
+<tr>
+<td><code>confidence</code></td>
+<td>float | null</td>
+<td>—</td>
+<td>độ tin cậy OCR cho <code>license_plate</code>, <code>null</code> nếu
+chưa đọc</td>
+</tr>
+<tr>
+<td><code>engine</code></td>
+<td>str</td>
+<td>mặc định <code>mflpr2</code></td>
+<td>engine fusion — <code>mflpr2</code> (phục hồi màu) |
+<code>eott</code> (nhị phân hóa)</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td>int</td>
+<td>mặc định <code>1</code></td>
+<td>hệ số upscale khi fusion — áp dụng bởi <code>mflpr2</code>,
+<strong>bỏ qua bởi <code>eott</code></strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="endpoints">Endpoints</h2>
+<h3 id="thông-tin-service">1. Thông tin service</h3>
+<p><strong>GET <code>/</code></strong></p>
+<p>Trả về tên service, version, và danh sách endpoint ngắn gọn. Không
+tham số.</p>
+<h4 id="response-json">Response (JSON)</h4>
+<div class="sourceCode" id="cb1"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;service&quot;</span><span class="fu">:</span> <span class="st">&quot;Traffic AI - License Plate Recognition&quot;</span><span class="fu">,</span> <span class="dt">&quot;version&quot;</span><span class="fu">:</span> <span class="st">&quot;1.0.0&quot;</span><span class="fu">,</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a> <span class="dt">&quot;endpoints&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;/health&quot;</span><span class="fu">:</span> <span class="st">&quot;Health check&quot;</span><span class="fu">,</span> <span class="dt">&quot;...&quot;</span><span class="fu">:</span> <span class="st">&quot;...&quot;</span><span class="fu">}}</span></span></code></pre></div>
+<h3 id="health-check">2. Health check</h3>
+<p><strong>GET <code>/health</code></strong></p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>status</td>
+<td>str</td>
+<td><code>&quot;healthy&quot;</code></td>
+</tr>
+<tr>
+<td>device</td>
+<td>str</td>
+<td>thiết bị compute đã resolve (<code>cuda:0</code> /
+<code>cpu</code>)</td>
+</tr>
+<tr>
+<td>models_loaded</td>
+<td>bool</td>
+<td>luôn <code>true</code> khi process đã chạy</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Postman:</strong> GET <code>{{base_url}}/health</code></p>
+<h3 id="lấy-cấu-hình-đang-chạy">3. Lấy cấu hình đang chạy</h3>
+<p><strong>GET <code>/config</code></strong></p>
+<p>Trả về weights, confidence, OCR/SR engine, và cấu hình tracker mà
+service đang chạy (xem <a href="#config-env-tất-cả-tùy-chọn">Config</a>).</p>
+<h3 id="detect-xe-biển-số-batch">4. Detect xe + biển số (batch)</h3>
+<p><strong>POST <code>/predict/batch</code></strong></p>
+<p>Nhận bất kỳ tổ hợp ảnh, video, và zip nào (giải nén đệ quy) → trả về
+media đã annotate hoặc JSON detections/tracks. Đây là entry point
+stateless, đa dụng.</p>
+<h4 id="request-form-data">Request (form-data)</h4>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/Default</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>files</td>
+<td>file[]</td>
+<td>Bắt buộc, 1..N</td>
+<td>ảnh/video/zip, bất kỳ tổ hợp</td>
+</tr>
+<tr>
+<td>format</td>
+<td>str</td>
+<td><code>media</code></td>
+<td><code>media</code> → output đã annotate; <code>json</code> → chỉ
+detections/tracks</td>
+</tr>
+<tr>
+<td>frame_stride</td>
+<td>int</td>
+<td><code>1</code></td>
+<td>xử lý mỗi N frame video</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ — curl</strong></p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@scene.jpg <span class="st">&#39;http://10.8.0.16:7862/predict/batch?format=json&#39;</span></span></code></pre></div>
+<p><strong>Postman:</strong> POST
+<code>{{base_url}}/predict/batch</code> · Body → form-data:
+<code>files</code> (file, lặp lại) · Params: <code>format</code>,
+<code>frame_stride</code></p>
+<h4 id="response-json-formatjson">Response (JSON,
+<code>format=json</code>)</h4>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>results</td>
+<td>array</td>
+<td>1 entry mỗi input; <code>detections</code> cho ảnh,
+<code>tracks</code> cho video</td>
+</tr>
+</tbody>
+</table>
+<div class="sourceCode" id="cb3"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;results&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;scene.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;kind&quot;</span><span class="fu">:</span> <span class="st">&quot;image&quot;</span><span class="fu">,</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;detections&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;track_id&quot;</span><span class="fu">:</span> <span class="dv">1</span><span class="fu">,</span> <span class="dt">&quot;vehicle_type&quot;</span><span class="fu">:</span> <span class="st">&quot;car&quot;</span><span class="fu">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;license_plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.94</span><span class="fu">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;x1&quot;</span><span class="fu">:</span> <span class="dv">10</span><span class="fu">,</span> <span class="dt">&quot;y1&quot;</span><span class="fu">:</span> <span class="dv">20</span><span class="fu">,</span> <span class="dt">&quot;x2&quot;</span><span class="fu">:</span> <span class="dv">200</span><span class="fu">,</span> <span class="dt">&quot;y2&quot;</span><span class="fu">:</span> <span class="dv">180</span><span class="fu">},</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">&quot;plate_bbox&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;x1&quot;</span><span class="fu">:</span> <span class="dv">60</span><span class="fu">,</span> <span class="dt">&quot;y1&quot;</span><span class="fu">:</span> <span class="dv">140</span><span class="fu">,</span> <span class="dt">&quot;x2&quot;</span><span class="fu">:</span> <span class="dv">120</span><span class="fu">,</span> <span class="dt">&quot;y2&quot;</span><span class="fu">:</span> <span class="dv">165</span><span class="fu">}}</span><span class="ot">]</span><span class="fu">}</span><span class="ot">]</span><span class="fu">}</span></span></code></pre></div>
+<p><code>format=media</code> (mặc định): 1 output → bytes
+<code>image/jpeg</code>/<code>video/mp4</code> thô; nhiều output →
+<code>application/zip</code> gồm <code>&lt;stem&gt;_pred.jpg</code> /
+<code>&lt;stem&gt;_pred.mp4</code>.</p>
+<p><strong>Lỗi riêng của endpoint này:</strong> không file nào giải mã
+được →
+<code>400 {&quot;detail&quot;:&quot;no decodable images/videos in upload&quot;}</code>;
+<code>format</code> không phải <code>media</code>/<code>json</code> →
+<code>400</code>; annotate không ra output nào → <code>500</code>.</p>
+<h3 id="detect-dual-ocr-biển-số-batch-đã-annotate">5. Detect + dual-OCR
+biển số (batch, đã annotate)</h3>
+<p><strong>POST <code>/predict/plates/batch</code></strong></p>
+<p>Detect biển số trong 1 hoặc nhiều ảnh, đọc mỗi biển số bằng cả 2 OCR
+engine, trả về ảnh đã annotate box + label text
+<code>FAST:</code>/<code>PPO:</code>.</p>
+<h4 id="request-form-data-1">Request (form-data)</h4>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/Default</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>files</td>
+<td>file[]</td>
+<td>Bắt buộc, 1..N</td>
+<td>ảnh</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ — curl</strong></p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> files=@scene.jpg http://10.8.0.16:7862/predict/plates/batch <span class="at">-o</span> plates.jpg</span></code></pre></div>
+<p><strong>Postman:</strong> POST
+<code>{{base_url}}/predict/plates/batch</code> · Body → form-data:
+<code>files</code> (file, lặp lại)</p>
+<h4 id="response">Response</h4>
+<p>1 ảnh → <code>image/jpeg</code> (đã annotate). Nhiều ảnh →
+<code>application/zip</code> gồm các jpeg đã annotate.</p>
+<p><strong>Lỗi riêng của endpoint này:</strong> mọi file không giải mã
+được → <code>400 {&quot;detail&quot;:&quot;No valid images in batch&quot;}</code>.</p>
+<h3 id="xử-lý-1-frame-stateful-tracking">6. Xử lý 1 frame (stateful
+tracking)</h3>
+<p><strong>POST <code>/predict/frame</code></strong></p>
+<p>Xử lý 1 ảnh như 1 frame của stream, <strong>giữ state
+tracker</strong> qua các lần gọi để cùng 1 xe giữ nguyên
+<code>track_id</code> ở lần gọi tiếp theo. Gọi <code>POST /reset</code>
+trước khi bắt đầu clip không liên quan.</p>
+<h4 id="request-form-data-query">Request (form-data + query)</h4>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/Default</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>file</td>
+<td>file</td>
+<td>Bắt buộc</td>
+<td>1 ảnh, coi như frame tiếp theo</td>
+</tr>
+<tr>
+<td>frame_number</td>
+<td>int</td>
+<td>tùy chọn</td>
+<td>echo lại trong response, để caller tự quản lý</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ — curl</strong></p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> file=@frame0007.jpg <span class="st">&#39;http://10.8.0.16:7862/predict/frame?frame_number=7&#39;</span></span></code></pre></div>
+<p><strong>Postman:</strong> POST
+<code>{{base_url}}/predict/frame</code> · Body → form-data:
+<code>file</code> (file) · Params: <code>frame_number</code></p>
+<h4 id="response-json-1">Response (JSON)</h4>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>detections</td>
+<td>array</td>
+<td>các xe đang được track, cùng shape với <a href="#field-chung-xuất-hiện-ở-nhiều-endpoint">Field chung</a></td>
+</tr>
+<tr>
+<td>frame_count</td>
+<td>int | null</td>
+<td>echo <code>frame_number</code> nếu có truyền</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Lỗi riêng của endpoint này:</strong> ảnh không giải mã được →
+<code>400 {&quot;detail&quot;:&quot;Invalid frame&quot;}</code>; lỗi khi inference →
+<code>500 {&quot;detail&quot;:&quot;Processing error: ...&quot;}</code>.</p>
+<h3 id="reset-tracker">7. Reset tracker</h3>
+<p><strong>POST <code>/reset</code></strong></p>
+<p>Xóa state tracker (dùng trước khi chuyển <code>/predict/frame</code>
+sang clip mới). Không body.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;status&quot;</span><span class="fu">:</span> <span class="st">&quot;success&quot;</span><span class="fu">,</span> <span class="dt">&quot;message&quot;</span><span class="fu">:</span> <span class="st">&quot;Tracker reset successfully&quot;</span><span class="fu">}</span></span></code></pre></div>
+<h3 id="fuse-chuỗi-crop-biển-số-chỉ-ảnh-không-ocr">8. Fuse chuỗi crop
+biển số (chỉ ảnh, không OCR)</h3>
+<p><strong>POST <code>/fuse</code></strong></p>
+<p>Gộp N crop cùng kích thước, có thứ tự, của 1 biển số thành 1 ảnh biển
+số đã phục hồi. Không OCR — mirror route <code>/fuse</code> của fusion
+sidecar độc lập nhưng chạy in-process ở đây.</p>
+<h4 id="request-form-data-query-1">Request (form-data + query)</h4>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/Default</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>files</td>
+<td>file[]</td>
+<td>Bắt buộc, N crop</td>
+<td>crop cùng kích thước, có thứ tự, của 1 biển số</td>
+</tr>
+<tr>
+<td>engine</td>
+<td>str</td>
+<td><code>mflpr2</code></td>
+<td><code>mflpr2</code> | <code>eott</code></td>
+</tr>
+<tr>
+<td>scale</td>
+<td>int</td>
+<td><code>1</code></td>
+<td>hệ số upscale, chỉ áp dụng cho <code>mflpr2</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ — curl</strong></p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-X</span> POST <span class="st">&#39;http://10.8.0.16:7862/fuse?engine=mflpr2&amp;scale=2&#39;</span> <span class="dt">\</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-F</span> files=@01.png <span class="at">-F</span> files=@02.png <span class="at">-o</span> fused.png</span></code></pre></div>
+<p><strong>Postman:</strong> POST <code>{{base_url}}/fuse</code> · Body
+→ form-data: <code>files</code> (file, lặp lại) · Params:
+<code>engine</code>, <code>scale</code></p>
+<h4 id="response-1">Response</h4>
+<p><code>image/png</code> — biển số đã phục hồi, mã hóa BGR.
+<code>mflpr2</code> giữ kích thước đầu vào (× <code>scale</code>);
+<code>eott</code> luôn trả ảnh đen trắng 264×88.</p>
+<p><strong>Lỗi riêng của endpoint này:</strong> <code>engine</code>
+không phải <code>mflpr2</code>/<code>eott</code> → <code>400</code>;
+không file nào giải mã được →
+<code>400 {&quot;detail&quot;:&quot;no decodable frames&quot;}</code>; engine lỗi (vd crop
+kích thước không khớp) →
+<code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>.</p>
+<h3 id="fuse-dual-ocr-chuỗi-crop-của-1-biển-số">9. Fuse + dual-OCR chuỗi
+crop của 1 biển số</h3>
+<p><strong>POST <code>/predict/plates/multiframe</code></strong></p>
+<p>Fusion giống <code>/fuse</code>, cộng thêm dual-OCR ảnh đã phục hồi.
+Tự resize chuỗi crop kích thước không đều về cùng kích thước trước khi
+fuse (khác <code>/fuse</code>, crop không cần khớp sẵn kích thước).</p>
+<h4 id="request-form-data-query-2">Request (form-data + query)</h4>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/Default</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>files</td>
+<td>file[]</td>
+<td>Bắt buộc, N crop</td>
+<td>crop của 1 biển số, kích thước bất kỳ</td>
+</tr>
+<tr>
+<td>engine</td>
+<td>str</td>
+<td><code>mflpr2</code></td>
+<td><code>mflpr2</code> | <code>eott</code></td>
+</tr>
+<tr>
+<td>scale</td>
+<td>int</td>
+<td><code>1</code></td>
+<td>hệ số upscale, chỉ áp dụng cho <code>mflpr2</code></td>
+</tr>
+<tr>
+<td>max_frames</td>
+<td>int</td>
+<td><code>32</code></td>
+<td>giới hạn số crop được fuse</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ — curl</strong></p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-X</span> POST <span class="st">&#39;http://10.8.0.16:7862/predict/plates/multiframe?engine=mflpr2&amp;scale=2&#39;</span> <span class="dt">\</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-F</span> files=@01.png <span class="at">-F</span> files=@02.png <span class="at">-F</span> files=@03.png</span></code></pre></div>
+<p><strong>Postman:</strong> POST
+<code>{{base_url}}/predict/plates/multiframe</code> · Body → form-data:
+<code>files</code> (file, lặp lại) · Params: <code>engine</code>,
+<code>scale</code>, <code>max_frames</code></p>
+<h4 id="response-json-2">Response (JSON)</h4>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>engine</td>
+<td>str</td>
+<td>engine đã dùng</td>
+</tr>
+<tr>
+<td>frames_used</td>
+<td>int</td>
+<td>số crop thực tế đã fuse (sau khi áp <code>max_frames</code>)</td>
+</tr>
+<tr>
+<td>fast</td>
+<td>object <code>{text, confidence}</code></td>
+<td>kết quả fast-plate-ocr</td>
+</tr>
+<tr>
+<td>ppocr</td>
+<td>object <code>{text, confidence}</code></td>
+<td>kết quả PP-OCRv6 (mọi chữ trong ảnh, kể cả nhãn)</td>
+</tr>
+<tr>
+<td>plate</td>
+<td>str</td>
+<td>chuỗi biển số đã làm sạch: bỏ nhãn <code>NNNmm</code> và dấu phân
+cách, ưu tiên PP-OCR, nếu không có thì fast-plate-ocr; <code>&quot;&quot;</code>
+nếu không đọc được biển</td>
+</tr>
+</tbody>
+</table>
+<div class="sourceCode" id="cb9"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;engine&quot;</span><span class="fu">:</span> <span class="st">&quot;mflpr2&quot;</span><span class="fu">,</span> <span class="dt">&quot;frames_used&quot;</span><span class="fu">:</span> <span class="dv">5</span><span class="fu">,</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a> <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.91</span><span class="fu">},</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a> <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.97</span><span class="fu">},</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">}</span></span></code></pre></div>
+<p><strong>Lỗi riêng của endpoint này:</strong> <code>engine</code>
+không hợp lệ → <code>400</code>; không có crop hợp lệ →
+<code>400 {&quot;detail&quot;:&quot;no valid plate crops&quot;}</code>; fusion engine không
+sẵn sàng → <code>503</code>.</p>
+<h3 id="detect-track-fuse-ocr-biển-số-trong-video">10. Detect + track +
+fuse + OCR biển số trong video</h3>
+<p><strong>POST <code>/predict/plates/video</code></strong></p>
+<p>Chạy detect+track toàn bộ clip, gom crop biển số theo từng track, rồi
+fuse + dual-OCR chuỗi crop của mỗi track — đường tự động hoàn toàn cho
+video có 1 hoặc nhiều biển số.</p>
+<h4 id="request-form-data-query-3">Request (form-data + query)</h4>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/Default</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>file</td>
+<td>file</td>
+<td>Bắt buộc</td>
+<td>1 video</td>
+</tr>
+<tr>
+<td>engine</td>
+<td>str</td>
+<td><code>mflpr2</code></td>
+<td><code>mflpr2</code> | <code>eott</code></td>
+</tr>
+<tr>
+<td>scale</td>
+<td>int</td>
+<td><code>1</code></td>
+<td>hệ số upscale, chỉ áp dụng cho <code>mflpr2</code></td>
+</tr>
+<tr>
+<td>min_frames</td>
+<td>int</td>
+<td><code>8</code></td>
+<td>độ dài track tối thiểu để thử fuse</td>
+</tr>
+<tr>
+<td>max_frames</td>
+<td>int</td>
+<td><code>32</code></td>
+<td>giới hạn số crop fuse mỗi track</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ — curl</strong></p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-X</span> POST <span class="st">&#39;http://10.8.0.16:7862/predict/plates/video?engine=mflpr2&#39;</span> <span class="at">-F</span> file=@clip.mp4</span></code></pre></div>
+<p><strong>Postman:</strong> POST
+<code>{{base_url}}/predict/plates/video</code> · Body → form-data:
+<code>file</code> (file) · Params: <code>engine</code>,
+<code>scale</code>, <code>min_frames</code>, <code>max_frames</code></p>
+<h4 id="response-json-3">Response (JSON)</h4>
+<p>Mảng, mỗi entry là 1 track biển số:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;track_id&quot;</span><span class="fu">:</span> <span class="dv">3</span><span class="fu">,</span> <span class="dt">&quot;n_frames&quot;</span><span class="fu">:</span> <span class="dv">12</span><span class="fu">,</span> <span class="dt">&quot;engine&quot;</span><span class="fu">:</span> <span class="st">&quot;mflpr2&quot;</span><span class="fu">,</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.91</span><span class="fu">},</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.97</span><span class="fu">},</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A12345&quot;</span><span class="fu">}</span><span class="ot">]</span></span></code></pre></div>
+<p><strong>Lỗi riêng của endpoint này:</strong> <code>engine</code>
+không hợp lệ hoặc video không giải mã được → <code>400</code>; fusion
+engine không sẵn sàng → <code>503</code>.</p>
+<h3 id="đọc-biển-số-từ-ảnh-bất-kỳ-tự-nhận-loại-ảnh">11. Đọc biển số từ
+ảnh bất kỳ, tự nhận loại ảnh</h3>
+<p><strong>POST <code>/predict/plates/auto</code></strong></p>
+<p>Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn cảnh. Mỗi
+ảnh được xử lý như sau:</p>
+<ol type="1">
+<li>Bộ phát hiện xe đếm số xe (cùng model và ngưỡng với
+<code>/predict/batch</code>).</li>
+<li>Có xe → cách đọc <strong>scene</strong>: phát hiện biển trên cả ảnh,
+dual-OCR từng vùng cắt biển. Không có xe → cách đọc
+<strong>closeup</strong>: dual-OCR cả ảnh (giống
+<code>/predict/plates/multiframe</code> với 1 file).</li>
+<li>Nếu cách đọc đầu tiên không ra chuỗi có dạng biển số, chạy cách còn
+lại và <code>fallback</code> = <code>true</code>.</li>
+</ol>
+<p>Vì sao không phát hiện biển trước: trên 45 ảnh chụp cận biển số, cách
+này trả 44 kết quả rỗng và 1 biển sai, còn OCR cả ảnh đọc đúng
+45/45.</p>
+<h4 id="request-form-data-query-4">Request (form-data + query)</h4>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Kiểu</th>
+<th>Bắt buộc/Mặc định</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>files</td>
+<td>file[]</td>
+<td>Bắt buộc, 1..N</td>
+<td>ảnh (loại bất kỳ) và/hoặc zip chứa ảnh</td>
+</tr>
+<tr>
+<td>same_plate</td>
+<td>bool</td>
+<td><code>false</code></td>
+<td><code>true</code>: mọi ảnh là crop của cùng một biển, gộp
+(<code>mflpr2</code>, scale 1) thành một kết quả</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ — curl</strong></p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-X</span> POST <span class="st">&#39;http://10.8.0.16:7862/predict/plates/auto&#39;</span> <span class="at">-F</span> files=@anh_can.jpg <span class="at">-F</span> files=@duong_pho.jpg</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-X</span> POST <span class="st">&#39;http://10.8.0.16:7862/predict/plates/auto?same_plate=true&#39;</span> <span class="at">-F</span> files=@c1.jpg <span class="at">-F</span> files=@c2.jpg</span></code></pre></div>
+<p><strong>Postman:</strong> POST
+<code>{{base_url}}/predict/plates/auto</code> · Body → form-data:
+<code>files</code> (file, lặp lại được) · Params:
+<code>same_plate</code></p>
+<h4 id="response-json-4">Response (JSON)</h4>
+<p><code>{&quot;results&quot;: [mục, ...]}</code>, mỗi ảnh một mục, theo thứ tự
+upload.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Field</th>
+<th>Kiểu</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>source</td>
+<td>str</td>
+<td>tên file (đường dẫn trong zip với file trong zip; các tên nối bằng
+dấu phẩy với <code>fused</code>)</td>
+</tr>
+<tr>
+<td>type</td>
+<td>str</td>
+<td><code>closeup</code> | <code>scene</code> | <code>fused</code> |
+<code>error</code></td>
+</tr>
+<tr>
+<td>plate</td>
+<td>str</td>
+<td>biển số cần dùng: đã làm sạch, không dấu phân cách; ảnh toàn cảnh
+lấy biển đọc được có độ tin cậy cao nhất; <code>&quot;&quot;</code> nếu không
+có</td>
+</tr>
+<tr>
+<td>fallback</td>
+<td>bool</td>
+<td>cách đọc đầu không ra gì, đã dùng cách còn lại</td>
+</tr>
+<tr>
+<td>vehicles</td>
+<td>int | null</td>
+<td>số xe phát hiện được (<code>null</code> với <code>fused</code>)</td>
+</tr>
+<tr>
+<td>plates</td>
+<td>object[]</td>
+<td>mọi kết quả đọc:
+<code>{plate, bbox, detector_confidence, fast, ppocr}</code>;
+<code>bbox</code>/<code>detector_confidence</code> là <code>null</code>
+khi đọc cả ảnh</td>
+</tr>
+<tr>
+<td>seconds</td>
+<td>float</td>
+<td>thời gian server xử lý ảnh này (không có ở <code>fused</code>)</td>
+</tr>
+<tr>
+<td>frames_used</td>
+<td>int</td>
+<td>chỉ <code>fused</code>: số crop đã gộp</td>
+</tr>
+<tr>
+<td>error</td>
+<td>str</td>
+<td>chỉ <code>error</code>: lý do bỏ qua file này</td>
+</tr>
+</tbody>
+</table>
+<div class="sourceCode" id="cb13"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;results&quot;</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;1.1TL.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;closeup&quot;</span><span class="fu">,</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;fallback&quot;</span><span class="fu">:</span> <span class="kw">false</span><span class="fu">,</span> <span class="dt">&quot;vehicles&quot;</span><span class="fu">:</span> <span class="dv">0</span><span class="fu">,</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;plates&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span> <span class="dt">&quot;detector_confidence&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">},</span></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;330mm 51A 165mm 012.34&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">}}</span><span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;seconds&quot;</span><span class="fu">:</span> <span class="fl">10.3</span><span class="fu">}</span><span class="ot">,</span></span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;clip.mp4&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;error&quot;</span><span class="fu">,</span> <span class="dt">&quot;error&quot;</span><span class="fu">:</span> <span class="st">&quot;video not supported here, use /predict/plates/video&quot;</span><span class="fu">}</span><span class="ot">]</span><span class="fu">}</span></span></code></pre></div>
+<p><strong>Lỗi riêng của endpoint này:</strong> cả request không có ảnh
+nào giải mã được → <code>400</code>; <code>same_plate=true</code> khi
+fusion không sẵn sàng → <code>503</code>. Một file hỏng giữa các file
+tốt chỉ thành mục <code>error</code>, không phải lỗi HTTP.</p>
+<!-- === kết thúc block endpoint lặp lại === -->
+<hr />
+<h2 id="luồng-tích-hợp-cho-backend-implementer">Luồng tích hợp (cho
+backend implementer)</h2>
+<pre><code>0. Người dùng upload ảnh biển số, không rõ loại (ảnh cận, crop hay toàn cảnh):
+1) POST /predict/plates/auto (files=[img1..imgN]) -&gt; results[i].plate</code></pre>
+<pre><code>A. Ảnh đơn lẻ, loại xe + biển số:
+1) POST /predict/batch?format=json (files=[image]) -&gt; results[0].detections</code></pre>
+<pre><code>B. Stream trực tiếp, track_id ổn định mỗi xe qua các frame:
+1) POST /reset                                      (stream mới bắt đầu)
+2) POST /predict/frame?frame_number=N (file=frame_N) -&gt; detections   # lặp mỗi frame</code></pre>
+<pre><code>C. Biển số nhỏ/mờ cần phục hồi trước khi tin OCR:
+# đã có chuỗi crop của MỘT biển số (vd từ tracker riêng của bạn):
+   POST /predict/plates/multiframe?engine=mflpr2&amp;scale=2 (files=[crop1..cropN])
+   -&gt; {fast, ppocr}
+# có video thô, để service tự track+gom chuỗi+fuse+OCR:
+   POST /predict/plates/video?engine=mflpr2 (file=clip.mp4) -&gt; [{track_id, fast, ppocr}, ...]
+# chỉ cần ảnh đã phục hồi, không cần OCR:
+   POST /fuse?engine=mflpr2&amp;scale=2 (files=[crop1..cropN]) -&gt; image/png</code></pre>
+<h2 id="mã-lỗi-chung">Mã lỗi chung</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>HTTP</th>
+<th>Ý nghĩa</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200</td>
+<td>OK</td>
+<td>thành công — JSON, ảnh, video, hoặc zip tùy endpoint</td>
+</tr>
+<tr>
+<td>400</td>
+<td>Bad Request</td>
+<td>file không giải mã được, <code>format</code>/<code>engine</code>
+không hợp lệ, batch rỗng</td>
+</tr>
+<tr>
+<td>500</td>
+<td>Server Error</td>
+<td>lỗi inference, lỗi encode, lỗi nội bộ engine</td>
+</tr>
+<tr>
+<td>503</td>
+<td>Unavailable</td>
+<td>fusion engine (<code>mflpr2</code>/<code>eott</code>) không có trong
+venv này</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="cài-đặt-chạy">Cài đặt &amp; Chạy</h2>
+<div class="sourceCode" id="cb18"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> sync                              <span class="co"># dependency chính (torch / paddle / YOLO / OCR)</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="ex">scripts/install_fusion_inproc.sh</span>     <span class="co"># mf-lpr2 + eott vendor vào venv này (cần cho /fuse, /predict/plates/multiframe, /predict/plates/video)</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run main.py                       <span class="co"># bind 0.0.0.0:7862 (đổi qua env HOST/PORT)</span></span></code></pre></div>
+<p><code>install_fusion_inproc.sh</code> init submodule engine và cài
+<code>--no-deps</code> (tránh xung đột
+<code>opencv-contrib-python</code> với
+<code>opencv-python-headless</code>). <strong>Chạy lại sau mỗi lần
+<code>uv sync</code></strong> — <code>uv sync</code> prune các package
+không có trong <code>pyproject.toml</code>, bao gồm 2 engine này.</p>
+<p>Chạy nền / sống sót khi logout:</p>
+<div class="sourceCode" id="cb19"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">nohup</span> uv run main.py <span class="op">&gt;</span> main.log <span class="dv">2</span><span class="op">&gt;&amp;</span><span class="dv">1</span> <span class="kw">&amp;</span></span></code></pre></div>
+<p>Dừng:</p>
+<div class="sourceCode" id="cb20"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="bu">kill</span> <span class="va">$(</span><span class="ex">ss</span> <span class="at">-ltnp</span> <span class="kw">|</span> <span class="fu">grep</span> <span class="st">&#39;:7862&#39;</span> <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-oP</span> <span class="st">&#39;pid=\K[0-9]+&#39;</span><span class="va">)</span></span></code></pre></div>
+<h2 id="config-env-tất-cả-tùy-chọn">Config (env, tất cả tùy chọn)</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>var</th>
+<th>mặc định</th>
+<th>ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ALPR_DEVICE</code></td>
+<td><code>auto</code></td>
+<td><code>cuda:0</code> | <code>cpu</code></td>
+</tr>
+<tr>
+<td><code>VEHICLE_WEIGHT</code></td>
+<td><code>weights/vehicle/vehicle_yolov9s_640_30oct2025.pt</code></td>
+<td>YOLO xe</td>
+</tr>
+<tr>
+<td><code>PLATE_WEIGHT</code></td>
+<td><code>weights/plate/plate_yolo12n_640_2025.pt</code></td>
+<td>YOLO biển số</td>
+</tr>
+<tr>
+<td><code>PLATE_IMGSZ</code></td>
+<td><code>1280</code></td>
+<td>kích thước inference detect biển số (đường full-frame) — biển số
+nhỏ/xa trong frame rộng cần giá trị này cao hơn 640 gốc của weight</td>
+</tr>
+<tr>
+<td><code>DSORT_WEIGHT</code></td>
+<td><code>weights/tracking/deepsort/ckpt.t7</code></td>
+<td>re-id DeepSORT</td>
+</tr>
+<tr>
+<td><code>VEHICLE_CONF</code> / <code>PLATE_CONF</code></td>
+<td><code>0.6</code> / <code>0.25</code></td>
+<td>confidence detector</td>
+</tr>
+<tr>
+<td><code>OCR_THRESHOLD</code></td>
+<td><code>0.9</code></td>
+<td>ngưỡng chấp nhận OCR</td>
+</tr>
+<tr>
+<td><code>OCR_ENGINE</code></td>
+<td><code>paddle</code></td>
+<td>engine OCR biển số</td>
+</tr>
+<tr>
+<td><code>FPO_MODEL</code></td>
+<td><code>cct-s-v2-global-model</code></td>
+<td>model fast-plate-ocr</td>
+</tr>
+<tr>
+<td><code>SR_ENGINE</code> / <code>SR_SCALE</code></td>
+<td><code>none</code> / <code>2</code></td>
+<td>super-resolution tùy chọn trước OCR</td>
+</tr>
+<tr>
+<td><code>USE_DEEPSORT</code></td>
+<td><code>false</code></td>
+<td>dùng DeepSORT (không thì tracker nhẹ hơn)</td>
+</tr>
+<tr>
+<td><code>LANG</code></td>
+<td><code>en</code></td>
+<td>ngôn ngữ label</td>
+</tr>
+<tr>
+<td><code>HOST</code> / <code>PORT</code></td>
+<td><code>0.0.0.0</code> / <code>7862</code></td>
+<td>địa chỉ bind</td>
+</tr>
+</tbody>
+</table>
+<p>Fusion chạy in-process — không cần cấu hình/khởi động gì thêm.</p>
+<h2 id="smoke-test">Smoke Test</h2>
+<div class="sourceCode" id="cb21"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run main.py <span class="kw">&amp;</span>                  <span class="co"># start API (7862) — fusion in-process</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run scripts/smoke_api_all.py   <span class="co"># test cả 11 endpoint (kể cả /fuse + đường OCR)</span></span></code></pre></div>
+<p>Input tổng hợp; kiểm tra status code + shape response (không kiểm tra
+độ chính xác OCR). Đổi target qua <code>MAIN_URL</code>.</p>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 Hướng dẫn từng bước cho QA/tester. Không cần lập trình. API là service FastAPI
 trong [`main.py`](../main.py) (xem [`traffic-ai-API.md`](traffic-ai-API.md) để
-tham khảo cho dev). Có **10 endpoint** cho phát hiện xe/biển số, theo dõi
+tham khảo cho dev). Có **11 endpoint** cho phát hiện xe/biển số, theo dõi
 (tracking), OCR biển số và gộp biển.
 
 > Mọi endpoint chạy trên **một cổng** (mặc định `7862`). Gộp đa khung
@@ -11,8 +11,8 @@ tham khảo cho dev). Có **10 endpoint** cho phát hiện xe/biển số, theo 
 
 ## 0. Dùng server đã triển khai, hoặc tự chạy
 
-Có sẵn một instance chung tại **`http://10.8.0.16:7862`** (CPU). Kết nối **VPN c09** trước,
-rồi kiểm tra `GET http://10.8.0.16:7862/health` → `200`. Collection khi import đã trỏ sẵn tới
+Có sẵn một instance chung tại **`http://10.8.0.16:7862`** (CPU, qua VPN c09) hoặc **`http://192.168.103.222:7862`** (LAN văn phòng, cùng server). Nếu dùng VPN,
+kiểm tra `GET http://10.8.0.16:7862/health` → `200` (LAN: cùng đường dẫn trên 192.168.103.222). Collection khi import đã trỏ sẵn tới
 đó; chuyển tới **§1**. Nếu muốn tự chạy một bản riêng:
 
 ```bash
@@ -140,6 +140,17 @@ là `null` khi không đọc được biển.
 `/predict/frame` **giữ** trạng thái tracking, nên `track_id` duy trì qua các lần
 gọi khi bạn nạp chuỗi ảnh frame-by-frame — gọi `POST /reset` trước khi bắt đầu
 một clip không liên quan.
+
+### Phản hồi `/predict/plates/auto` (kịch bản 18-21) — cần kiểm tra gì
+
+- `results` có **mỗi ảnh upload một mục, theo đúng thứ tự upload**.
+- Dùng `results[i].plate`; `""` nghĩa là không đọc được biển. Đừng tự tách
+  `ppocr.text`: trường này chứa mọi chữ trong ảnh (vd `330mm 51A 165mm 012.34`).
+- `type` là `closeup`, `scene`, `fused` (khi `same_plate=true`) hoặc `error`. Mục
+  `error` chỉ ảnh hưởng file đó; request vẫn trả `200`.
+- `fallback: true` là bình thường: cách đọc đầu không ra gì nên đã dùng cách còn lại.
+- Mỗi ảnh mất khoảng 2-30 s trên server CPU; đặt timeout request trong Postman ≥ 300 s
+  khi gửi nhiều ảnh.
 
 ---
 

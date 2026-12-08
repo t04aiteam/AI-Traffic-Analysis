@@ -56,6 +56,8 @@ lighter) → optional super-resolution pre-OCR (`SR_ENGINE`) → dual OCR
 
 ## Typical End-to-End Flow (prose)
 
+Plate photos of unknown type (close-up, crop or street scene), plate text is all
+you need → `POST /predict/plates/auto` (the service picks the reader per image).
 One-off image → `POST /predict/batch?format=json` (vehicle type + plate per
 detection, no state to manage). Live stream → `POST /predict/frame` per frame,
 consistent `track_id`s across calls, `POST /reset` when the stream restarts.
@@ -69,7 +71,7 @@ entire clip automatically. Need the restored image only, no OCR → `POST /fuse`
 ## Connection Info
 
 - **Base URL:** `http://10.8.0.16:7862` (shared CPU server; connect to the c09 VPN
-  first). A local run listens on `http://127.0.0.1:7862` (binds `0.0.0.0:7862`;
+  first) or `http://192.168.103.222:7862` from the office LAN (same server). A local run listens on `http://127.0.0.1:7862` (binds `0.0.0.0:7862`;
   override via `HOST`/`PORT`). Examples below use the shared server.
 - **Content-Type:** `multipart/form-data` for every request that uploads
   files. Responses are JSON except: `/predict/batch` (`format=media`, default)
@@ -518,7 +520,7 @@ Fusion runs in-process — nothing else to configure or start.
 
 ```bash
 uv run main.py &                  # start API (7862) — fusion is in-process
-uv run scripts/smoke_api_all.py   # exercises all 10 endpoints (incl. /fuse + OCR paths)
+uv run scripts/smoke_api_all.py   # exercises all 11 endpoints (incl. /fuse, OCR and /predict/plates/auto)
 ```
 
 Synthetic inputs; checks status codes + response shape (not OCR accuracy).

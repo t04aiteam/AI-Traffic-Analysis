@@ -810,7 +810,7 @@ uv run scripts/test_alpr.py --input_source path/to/image_or_video
 # Full pytest suite
 uv run pytest tests/
 
-# Smoke test the live API (all 10 endpoints)
+# Smoke test the live API (all 11 endpoints)
 uv run main.py &
 uv run scripts/smoke_api_all.py
 ```
