@@ -97,7 +97,7 @@ cần OCR → `POST /fuse`.
 | `license_plate` | str \| null | — | text OCR tốt nhất cho biển số của xe (từ `/predict/frame`, `/predict/batch`) |
 | `confidence` | float \| null | — | độ tin cậy OCR cho `license_plate`, `null` nếu chưa đọc |
 | `engine` | str | mặc định `mflpr2` | engine fusion — `mflpr2` (phục hồi màu) \| `eott` (nhị phân hóa) |
-| `scale` | int | mặc định `1` | hệ số upscale khi fusion — áp dụng bởi `mflpr2`, **bỏ qua bởi `eott`** |
+| `scale` | int | mặc định `1`, khoảng 1–4 | hệ số upscale khi fusion — áp dụng bởi `mflpr2`, **bỏ qua bởi `eott`** |
 
 ---
 
@@ -267,7 +267,7 @@ in-process ở đây.
 |---|---|---|---|
 | files | file[] | Bắt buộc, N crop | crop cùng kích thước, có thứ tự, của 1 biển số |
 | engine | str | `mflpr2` | `mflpr2` \| `eott` |
-| scale | int | `1` | hệ số upscale, chỉ áp dụng cho `mflpr2` |
+| scale | int | `1` | hệ số upscale 1–4, chỉ áp dụng cho `mflpr2` |
 
 **Ví dụ — curl**
 
@@ -287,6 +287,8 @@ không file nào giải mã được → `400 {"detail":"no decodable frames"}`;
 lỗi (vd crop kích thước không khớp) → `500 {"detail":"<engine> failed:
 ..."}`.
 
+`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
+
 ### 9. Fuse + dual-OCR chuỗi crop của 1 biển số
 
 **POST `/predict/plates/multiframe`**
@@ -301,8 +303,8 @@ không cần khớp sẵn kích thước).
 |---|---|---|---|
 | files | file[] | Bắt buộc, N crop | crop của 1 biển số, kích thước bất kỳ |
 | engine | str | `mflpr2` | `mflpr2` \| `eott` |
-| scale | int | `1` | hệ số upscale, chỉ áp dụng cho `mflpr2` |
-| max_frames | int | `32` | giới hạn số crop được fuse |
+| scale | int | `1` | hệ số upscale 1–4, chỉ áp dụng cho `mflpr2` |
+| max_frames | int | `32` | giới hạn số crop được fuse, 1–64 |
 
 **Ví dụ — curl**
 
@@ -334,6 +336,8 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/multiframe?engine=mflpr2&scal
 hợp lệ → `400 {"detail":"no valid plate crops"}`; fusion engine không sẵn sàng
 → `503`.
 
+`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
+
 ### 10. Detect + track + fuse + OCR biển số trong video
 
 **POST `/predict/plates/video`**
@@ -348,9 +352,9 @@ hoặc nhiều biển số.
 |---|---|---|---|
 | file | file | Bắt buộc | 1 video |
 | engine | str | `mflpr2` | `mflpr2` \| `eott` |
-| scale | int | `1` | hệ số upscale, chỉ áp dụng cho `mflpr2` |
+| scale | int | `1` | hệ số upscale 1–4, chỉ áp dụng cho `mflpr2` |
 | min_frames | int | `8` | độ dài track tối thiểu để thử fuse |
-| max_frames | int | `32` | giới hạn số crop fuse mỗi track |
+| max_frames | int | `32` | giới hạn số crop fuse mỗi track, 1–64 |
 
 **Ví dụ — curl**
 
@@ -372,6 +376,8 @@ Mảng, mỗi entry là 1 track biển số:
 
 **Lỗi riêng của endpoint này:** `engine` không hợp lệ hoặc video không giải
 mã được → `400`; fusion engine không sẵn sàng → `503`.
+
+`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
 
 ### 11. Đọc biển số từ ảnh bất kỳ, tự nhận loại ảnh
 

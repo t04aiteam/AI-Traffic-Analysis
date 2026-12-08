@@ -52,8 +52,8 @@ Có thể trộn ảnh, video và zip trong một request `/predict/batch`. `/pr
 | Tham số | Dùng ở | Mặc định | Giá trị |
 |---|---|---|---|
 | `engine` | 3, 6, 9 | `mflpr2` | `mflpr2`, `eott` |
-| `scale` | 3, 6, 9 | `1` | hệ số phóng to, chỉ `mflpr2`. Dùng `1` |
-| `max_frames` | 3, 6 | `32` | số crop tối đa được gộp |
+| `scale` | 3, 6, 9 | `1` | hệ số phóng to 1–4, chỉ `mflpr2`. Dùng `1` |
+| `max_frames` | 3, 6 | `32` | số crop tối đa được gộp, 1–64 |
 | `min_frames` | 6 | `8` | độ dài track tối thiểu để đọc |
 | `format` | 5 | `media` | `media`, `json` |
 | `frame_stride` | 5 | `1` | xử lý mỗi frame thứ N của video |

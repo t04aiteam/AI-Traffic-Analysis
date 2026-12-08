@@ -302,7 +302,7 @@ chưa đọc</td>
 <tr>
 <td><code>scale</code></td>
 <td>int</td>
-<td>mặc định <code>1</code></td>
+<td>mặc định <code>1</code>, khoảng 1–4</td>
 <td>hệ số upscale khi fusion — áp dụng bởi <code>mflpr2</code>,
 <strong>bỏ qua bởi <code>eott</code></strong></td>
 </tr>
@@ -590,7 +590,7 @@ sidecar độc lập nhưng chạy in-process ở đây.</p>
 <td>scale</td>
 <td>int</td>
 <td><code>1</code></td>
-<td>hệ số upscale, chỉ áp dụng cho <code>mflpr2</code></td>
+<td>hệ số upscale 1–4, chỉ áp dụng cho <code>mflpr2</code></td>
 </tr>
 </tbody>
 </table>
@@ -610,6 +610,9 @@ không file nào giải mã được →
 <code>400 {&quot;detail&quot;:&quot;no decodable frames&quot;}</code>; engine lỗi (vd crop
 kích thước không khớp) →
 <code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>.</p>
+<p><code>scale</code> ngoài 1–4 hoặc <code>max_frames</code> ngoài 1–64
+→ <code>422</code>; output <code>mflpr2</code> quá 1.000.000 pixel (crop
+lớn nhất H×W×scale²) hoặc quá 64 crop → <code>400</code>.</p>
 <h3 id="fuse-dual-ocr-chuỗi-crop-của-1-biển-số">9. Fuse + dual-OCR chuỗi
 crop của 1 biển số</h3>
 <p><strong>POST <code>/predict/plates/multiframe</code></strong></p>
@@ -649,13 +652,13 @@ fuse (khác <code>/fuse</code>, crop không cần khớp sẵn kích thước).<
 <td>scale</td>
 <td>int</td>
 <td><code>1</code></td>
-<td>hệ số upscale, chỉ áp dụng cho <code>mflpr2</code></td>
+<td>hệ số upscale 1–4, chỉ áp dụng cho <code>mflpr2</code></td>
 </tr>
 <tr>
 <td>max_frames</td>
 <td>int</td>
 <td><code>32</code></td>
-<td>giới hạn số crop được fuse</td>
+<td>giới hạn số crop được fuse, 1–64</td>
 </tr>
 </tbody>
 </table>
@@ -718,6 +721,9 @@ nếu không đọc được biển</td>
 không hợp lệ → <code>400</code>; không có crop hợp lệ →
 <code>400 {&quot;detail&quot;:&quot;no valid plate crops&quot;}</code>; fusion engine không
 sẵn sàng → <code>503</code>.</p>
+<p><code>scale</code> ngoài 1–4 hoặc <code>max_frames</code> ngoài 1–64
+→ <code>422</code>; output <code>mflpr2</code> quá 1.000.000 pixel (crop
+lớn nhất H×W×scale²) hoặc quá 64 crop → <code>400</code>.</p>
 <h3 id="detect-track-fuse-ocr-biển-số-trong-video">10. Detect + track +
 fuse + OCR biển số trong video</h3>
 <p><strong>POST <code>/predict/plates/video</code></strong></p>
@@ -751,7 +757,7 @@ video có 1 hoặc nhiều biển số.</p>
 <td>scale</td>
 <td>int</td>
 <td><code>1</code></td>
-<td>hệ số upscale, chỉ áp dụng cho <code>mflpr2</code></td>
+<td>hệ số upscale 1–4, chỉ áp dụng cho <code>mflpr2</code></td>
 </tr>
 <tr>
 <td>min_frames</td>
@@ -763,7 +769,7 @@ video có 1 hoặc nhiều biển số.</p>
 <td>max_frames</td>
 <td>int</td>
 <td><code>32</code></td>
-<td>giới hạn số crop fuse mỗi track</td>
+<td>giới hạn số crop fuse mỗi track, 1–64</td>
 </tr>
 </tbody>
 </table>
@@ -781,6 +787,9 @@ video có 1 hoặc nhiều biển số.</p>
 <p><strong>Lỗi riêng của endpoint này:</strong> <code>engine</code>
 không hợp lệ hoặc video không giải mã được → <code>400</code>; fusion
 engine không sẵn sàng → <code>503</code>.</p>
+<p><code>scale</code> ngoài 1–4 hoặc <code>max_frames</code> ngoài 1–64
+→ <code>422</code>; output <code>mflpr2</code> quá 1.000.000 pixel (crop
+lớn nhất H×W×scale²) hoặc quá 64 crop → <code>400</code>.</p>
 <h3 id="đọc-biển-số-từ-ảnh-bất-kỳ-tự-nhận-loại-ảnh">11. Đọc biển số từ
 ảnh bất kỳ, tự nhận loại ảnh</h3>
 <p><strong>POST <code>/predict/plates/auto</code></strong></p>

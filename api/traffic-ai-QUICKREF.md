@@ -52,8 +52,8 @@ Mixed images, videos and zips can go in one `/predict/batch` request. `/predict/
 | Param | Used by | Default | Values |
 |---|---|---|---|
 | `engine` | 3, 6, 9 | `mflpr2` | `mflpr2`, `eott` |
-| `scale` | 3, 6, 9 | `1` | upscale factor, `mflpr2` only. Use `1` |
-| `max_frames` | 3, 6 | `32` | max crops fused |
+| `scale` | 3, 6, 9 | `1` | upscale factor 1–4, `mflpr2` only. Use `1` |
+| `max_frames` | 3, 6 | `32` | max crops fused, 1–64 |
 | `min_frames` | 6 | `8` | min track length to read |
 | `format` | 5 | `media` | `media`, `json` |
 | `frame_stride` | 5 | `1` | process every Nth video frame |

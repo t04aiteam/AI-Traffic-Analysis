@@ -5,13 +5,23 @@
 - [ ] `/predict/plates/auto` latency: close-ups run vehicle det + whole-image PP-OCR (~10 s alone, median 31 s at 3 concurrent on 8 CPUs); scene-routed images that fall back run both readers
 - [ ] `reason` on empty reads (`no_plate_box` / `plate_too_small` below ~40 px wide / `unreadable`) so the app can ask for a closer photo
 - [ ] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead
+- [ ] Auth on all three apps (security review H2): API key middleware on :7862, dashboard bound to localhost; CORS limited to the real frontend origin
+- [ ] Rest of the 2026-12-08 security review (`~/audits/my-project/SECURITY-REVIEW.md`): webapp SSRF `?url=` (H4), Roboflow key in `/training/jobs` (H6), upload/decode byte caps (M1), shared tracker state across requests (M2)
 
 ## Rejected
+- 2026-12-08: Rewrite git history to drop `webapp/rtsp_url.json` (security review H1) · owner decision, disregarded
 - 2026-12-08: Full-resolution overhead source frames · hard to obtain; plates at 7-30 px stay out of scope
 - 2026-11-26: Pad close-ups 2-3x before plate detection · 32/45 vs 45/45 for whole-image OCR + cleaning, and adds stray digits
 - 2026-11-26: Ask API users to shrink images before upload · users won't do it; the fix belongs server-side
 
 ## Log
+
+### 2026-12-08 · Security fixes C1 (training RCE) + H3 (fusion OOM) [done]
+- **Goal:** close the two remotely triggerable issues from the review: unauthenticated code execution through the training dashboard, and one request OOM-killing the 8 GB prod container
+- **C1** (`webapp/backend/dashboard_api.py`): `model_type` went straight to `YOLO(model)`; ultralytics 8.4.68 downloads any `http(s)://` name and unpickles it (`ULTRALYTICS_SAFE_LOAD` off → `weights_only=False`). Now only the 9 YAML architectures in `TRAINABLE_MODELS` (also feeds `/training/models`, so menu and validator cannot drift); `job_name` must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` (built `data/roboflow_<job>` and an argv value); downloaded `data.yaml` is re-read with `safe_load` and its `download` key dropped (ultralytics `exec()`s it when val is missing). UI mirrors the job-name rule and prints 422 messages instead of `[object Object]`
+- **H3** (`utils/fusion_client.py`, `main.py`): `scale` was unbounded after fusion moved in-process (sidecar had `le=8`). Measured mf-lpr2: ~0.85 GB peak per output MP (2 MP → 1.8 GB), CPU time grows with crop count (128 crops of 250x1000 → 145 s); eott ignores scale (2000x3000 in → 0.23 GB). Limits: `scale` 1..4, `max_frames` 1..64 (422 at the endpoint), mflpr2 output ≤ 1,000,000 px (largest crop H×W×scale²) and ≤ 64 crops in `fuse()` (`FusionInputError` → 400, was 500/OOM). Docs EN+VI updated, HTML/docx rebuilt
+- **Tests:** 76 → 121 passing (+21 training guard, +24 fusion limits incl. one through the real mf-lpr2). Live smoke on a local instance with prod weights (:7871): 25/25, incl. new `scale=9 → 422` probe and `1.44 MP → 400` (the oversize check only runs after the cheap probe, so the smoke never OOMs an unpatched server)
+- **Not deployed yet:** `deploy/box222/deploy.sh stage` then `promote` (webapp is not deployed by that script)
 
 ### 2026-12-07 · `/predict/plates/auto`: one endpoint, image type auto-detected [done]
 - **Goal:** integrator's app lets users upload any plate photo without choosing close-up / scene / burst; API picks the reader. Outcome measured: plate exact-match on the 45 front views, plate-found rate on scenes, 0 confident wrong reads

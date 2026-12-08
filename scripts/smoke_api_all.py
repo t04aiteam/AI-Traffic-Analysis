@@ -312,6 +312,27 @@ def main():
         check(
             "POST /fuse (bad engine -> 400)", r.status_code == 400, str(r.status_code)
         )
+        if FUSION == MAIN:
+            # Fusion limits (security review H3). scale=9 on a 32x96 crop is harmless on
+            # a server without the limits (288x864 out), so it is the probe: the costly
+            # oversize check runs only once the server is known to reject it cheaply.
+            r = c.post(
+                f"{MAIN}/fuse?engine=mflpr2&scale=9",
+                files=[("files", ("c.png", _png(), "image/png"))] * 2,
+            )
+            limited = r.status_code == 422
+            check("POST /fuse (scale=9 -> 422)", limited, str(r.status_code))
+            if limited:
+                big = _png(h=600, w=600)
+                r = c.post(
+                    f"{MAIN}/fuse?engine=mflpr2&scale=2",
+                    files=[("files", ("b.png", big, "image/png"))] * 2,
+                )
+                check(
+                    "POST /fuse (1.44 MP output -> 400)",
+                    r.status_code == 400 and "pixels" in r.text,
+                    str(r.status_code),
+                )
     except Exception as e:
         check("fusion sidecar reachable", False, repr(e))
 

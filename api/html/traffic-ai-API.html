@@ -301,7 +301,7 @@ not read</td>
 <tr>
 <td><code>scale</code></td>
 <td>int</td>
-<td>default <code>1</code></td>
+<td>default <code>1</code>, range 1–4</td>
 <td>fusion upscale factor — applied by <code>mflpr2</code>,
 <strong>ignored by <code>eott</code></strong></td>
 </tr>
@@ -592,7 +592,7 @@ route of the standalone fusion sidecar, served in-process here.</p>
 <td>scale</td>
 <td>int</td>
 <td><code>1</code></td>
-<td>upscale factor, <code>mflpr2</code> only</td>
+<td>upscale factor 1–4, <code>mflpr2</code> only</td>
 </tr>
 </tbody>
 </table>
@@ -612,6 +612,10 @@ route of the standalone fusion sidecar, served in-process here.</p>
 <code>400 {&quot;detail&quot;:&quot;no decodable frames&quot;}</code>; engine failure
 (e.g. mismatched crop sizes) →
 <code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>.</p>
+<p><code>scale</code> outside 1–4 or <code>max_frames</code> outside
+1–64 → <code>422</code>; an <code>mflpr2</code> output over 1,000,000
+pixels (largest crop H×W×scale²) or more than 64 crops →
+<code>400</code>.</p>
 <h3 id="fuse-dual-ocr-one-plates-crop-burst">9. Fuse + dual-OCR one
 plate’s crop burst</h3>
 <p><strong>POST <code>/predict/plates/multiframe</code></strong></p>
@@ -645,13 +649,13 @@ plate. Auto-resizes an unequal-size burst to a common size before fusing
 <td>scale</td>
 <td>int</td>
 <td><code>1</code></td>
-<td>upscale factor, <code>mflpr2</code> only</td>
+<td>upscale factor 1–4, <code>mflpr2</code> only</td>
 </tr>
 <tr>
 <td>max_frames</td>
 <td>int</td>
 <td><code>32</code></td>
-<td>cap on crops fused</td>
+<td>cap on crops fused, 1–64</td>
 </tr>
 </tbody>
 </table>
@@ -714,6 +718,10 @@ read a plate</td>
 <code>engine</code> invalid → <code>400</code>; no valid crops →
 <code>400 {&quot;detail&quot;:&quot;no valid plate crops&quot;}</code>; fusion engine
 unavailable → <code>503</code>.</p>
+<p><code>scale</code> outside 1–4 or <code>max_frames</code> outside
+1–64 → <code>422</code>; an <code>mflpr2</code> output over 1,000,000
+pixels (largest crop H×W×scale²) or more than 64 crops →
+<code>400</code>.</p>
 <h3 id="detect-track-fuse-ocr-plates-in-a-video">10. Detect + track +
 fuse + OCR plates in a video</h3>
 <p><strong>POST <code>/predict/plates/video</code></strong></p>
@@ -747,7 +755,7 @@ a video with one or more plates.</p>
 <td>scale</td>
 <td>int</td>
 <td><code>1</code></td>
-<td>upscale factor, <code>mflpr2</code> only</td>
+<td>upscale factor 1–4, <code>mflpr2</code> only</td>
 </tr>
 <tr>
 <td>min_frames</td>
@@ -759,7 +767,7 @@ a video with one or more plates.</p>
 <td>max_frames</td>
 <td>int</td>
 <td><code>32</code></td>
-<td>cap on crops fused per track</td>
+<td>cap on crops fused per track, 1–64</td>
 </tr>
 </tbody>
 </table>
@@ -777,6 +785,10 @@ a video with one or more plates.</p>
 <p><strong>Errors specific to this endpoint:</strong>
 <code>engine</code> invalid or video undecodable → <code>400</code>;
 fusion engine unavailable → <code>503</code>.</p>
+<p><code>scale</code> outside 1–4 or <code>max_frames</code> outside
+1–64 → <code>422</code>; an <code>mflpr2</code> output over 1,000,000
+pixels (largest crop H×W×scale²) or more than 64 crops →
+<code>400</code>.</p>
 <h3 id="read-plates-from-any-image-type-auto-detected">11. Read plates
 from any image, type auto-detected</h3>
 <p><strong>POST <code>/predict/plates/auto</code></strong></p>
