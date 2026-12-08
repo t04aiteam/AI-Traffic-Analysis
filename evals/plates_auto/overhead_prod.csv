@@ -1,0 +1,7 @@
+label,image,route,plate,fallback,vehicles,sec,status,bytes_sent,error,plate_found
+scene,SCR-20260529-izxl.png,scene,,False,3,2.69,200,1540153,,True
+scene,SCR-20260529-jtfi.png,scene,,False,9,16.56,200,2106682,,False
+scene,SCR-20260616-jvab.png,scene,,False,19,20.6,200,159873,,False
+scene,SCR-20260616-jvch.png,scene,,False,20,15.09,200,400110,,False
+scene,SCR-20260616-jvex.png,scene,,False,2,15.12,200,181785,,False
+scene,SCR-20260623-pbfj.png,scene,,False,14,15.47,200,497029,,False
