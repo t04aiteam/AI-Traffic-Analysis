@@ -92,7 +92,7 @@ Videos return `tracks` instead of `detections`.
 **10 · `/predict/plates/auto`**
 ```json
 {"results": [
-  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": true, "vehicles": 0,
    "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
                "fast": {"text": "51A01234", "confidence": 0.99},
                "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
@@ -106,7 +106,7 @@ Videos return `tracks` instead of `detections`.
 - One item per image, in upload order (zip members by their path inside the zip).
 - `plate` = the plate to use; `""` when nothing plate-shaped was read. In a scene with several plates it is the most confident one; all are in `plates`.
 - `type`: `closeup` (whole image read as one plate), `scene` (plates detected, each crop read, `bbox` set), `fused` (`same_plate=true`), `error` (that file only; others still processed).
-- How the type is picked: a vehicle in the image → `scene`, else `closeup`; if that reads nothing, the other reader is tried and `fallback` is `true`. Exception: with 3 or more vehicles (a street scene) there is no second try, so `plate` stays `""`.
+- How the type is picked: plate boxes are detected and each crop is read first (`scene`); if no crop reads a plate, the whole image is read (`closeup`, `fallback` = `true`, the normal path for close-ups). With 3 or more vehicles (a street scene) there is no whole-image read, so `plate` stays `""`.
 
 ## Examples
 

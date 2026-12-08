@@ -100,7 +100,13 @@ def best_plate(reads: list) -> str:
 def route(
     n_vehicles: int, read_closeup: Callable[[], list], read_scene: Callable[[], list]
 ) -> Routed:
-    """Read one image with the reader its content suggests, falling back on an empty read.
+    """Read one image: plate-box crops first, whole image only if no crop reads a plate.
+
+    The crop read is cheap (median 0.53 s vs 2.56 s for whole-image OCR on 20 andan
+    camera shots, same plate on 18 of 19) but never reads a full-frame close-up (0 of
+    45 front views), so the whole-image read stays as the fallback. The vehicle count
+    no longer picks the order (the detector missed vehicles in 18 of those 20 shots);
+    it only stops the fallback on busy streets.
 
     Args:
         n_vehicles: vehicles the vehicle detector found in the image.
@@ -108,19 +114,16 @@ def route(
         read_scene: runs plate detection + crop OCR, returns a PlateRead list.
 
     Returns:
-        Routed result. The second reader runs only when the first read no plate, and
-        never for busy scenes (SCENE_NO_RETRY_VEHICLES or more vehicles).
+        Routed result: 'scene' when a crop read a plate (or nothing read at all),
+        'closeup' with fallback=True when only the whole-image read did. No
+        whole-image read at SCENE_NO_RETRY_VEHICLES or more vehicles.
     """
-    order = [("scene", read_scene), ("closeup", read_closeup)]
-    if n_vehicles == 0:
-        order.reverse()
-    (first_type, first), (second_type, second) = order
-    first_reads = first()
-    plate = best_plate(first_reads)
+    scene_reads = read_scene()
+    plate = best_plate(scene_reads)
     if plate or n_vehicles >= SCENE_NO_RETRY_VEHICLES:
-        return Routed(first_type, plate, False, first_reads)
-    second_reads = second()
-    plate = best_plate(second_reads)
+        return Routed("scene", plate, False, scene_reads)
+    closeup_reads = read_closeup()
+    plate = best_plate(closeup_reads)
     if plate:
-        return Routed(second_type, plate, True, second_reads)
-    return Routed(first_type, "", False, first_reads)
+        return Routed("closeup", plate, True, closeup_reads)
+    return Routed("scene", "", False, scene_reads)

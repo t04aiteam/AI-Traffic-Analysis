@@ -374,12 +374,9 @@ Array, one entry per plate track:
 
 For callers that cannot tell close-ups from scenes. Each image is routed:
 
-1. The vehicle detector counts vehicles (same model and threshold as `/predict/batch`).
-2. Vehicle found → **scene** reader: plate detection on the full image, dual-OCR on each plate crop.
-   No vehicle → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file).
-3. If the first reader returns no plate-shaped text, the other reader runs and `fallback` is `true`. Not with 3 or more vehicles: that is a street scene, where reading all text in the image is slow (5-10 s) and can join text from different signs into a false plate, so `plate` stays `""`.
-
-Why not plate detection first: on 45 close-up plate photos it returned 44 empty reads and 1 wrong plate, while whole-image OCR read 45/45.
+1. **scene** reader first: plate detection on the full image, dual-OCR on each plate crop. Fast (median 0.5 s vs 2.6 s for whole-image OCR on camera shots, same plate on 18 of 19).
+2. If no crop reads a plate → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file), `type` = `closeup`, `fallback` = `true`. This is the normal path for full-frame close-ups: the plate detector does not read a plate that fills the frame (0 of 45 front views), whole-image OCR reads 45 of 45.
+3. No whole-image read when the vehicle detector counts 3 or more vehicles: that is a street scene, where reading all text in the image is slow (5-10 s) and can join text from different signs into a false plate, so `plate` stays `""`.
 
 #### Request (form-data + query)
 
@@ -406,7 +403,7 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/auto?same_plate=true' -F file
 | source | str | file name (path inside the zip for zip members; comma-joined names for `fused`) |
 | type | str | `closeup` \| `scene` \| `fused` \| `error` |
 | plate | str | plate to use: cleaned, no separators; most confident readable plate in a scene; `""` if none |
-| fallback | bool | first reader read nothing, the other one was used |
+| fallback | bool | no plate crop read a plate, the whole-image read was used (normal for close-ups) |
 | vehicles | int \| null | vehicles detected (`null` for `fused`) |
 | plates | object[] | every reading: `{plate, bbox, detector_confidence, fast, ppocr}`; `bbox`/`detector_confidence` are `null` for whole-image reads |
 | seconds | float | server time for this image (not on `fused`) |
@@ -415,7 +412,7 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/auto?same_plate=true' -F file
 
 ```json
 {"results": [
-  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": true, "vehicles": 0,
    "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
                "fast": {"text": "51A01234", "confidence": 0.99},
                "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],

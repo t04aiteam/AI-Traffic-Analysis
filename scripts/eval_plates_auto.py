@@ -177,6 +177,11 @@ def summarise(rows: list, gt: dict, redact: tuple = ()) -> dict:
             "plate_found": sum(bool(r["plate"]) for r in ok),
             "fallback": sum(r["fallback"] is True for r in ok),
             "median_sec": sorted(r["sec"] for r in ok)[len(ok) // 2] if ok else None,
+            # per reader that answered: shows what the crop-first order saves or costs
+            "route_median_sec": {
+                rt: sorted(r["sec"] for r in ok if r["route"] == rt)[n // 2]
+                for rt, n in routes.items()
+            },
         }
     graded = [r for r in rows if r["image"] in gt and r["label"] not in redact]
     m["gt"] = {
@@ -254,7 +259,8 @@ def main() -> int:
         print(
             f"{label}: n={s['n']} routes={s['routes']} plate_found={s['plate_found']} "
             f"fallback={s['fallback']} http_errors={s['http_errors']} "
-            f"server_errors={s['server_errors']} median_sec={s['median_sec']}"
+            f"server_errors={s['server_errors']} median_sec={s['median_sec']} "
+            f"by_route={s['route_median_sec']}"
         )
         if s["http_errors"] or s["server_errors"]:
             fails.append(

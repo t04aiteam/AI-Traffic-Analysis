@@ -120,7 +120,7 @@ def test_closeup_returns_clean_plate(app_main: ModuleType) -> None:
     assert item["source"] == "1.1TL.jpg"
     assert item["type"] == "closeup"
     assert item["plate"] == "51A01234"
-    assert item["fallback"] is False
+    assert item["fallback"] is True  # crop read first, whole image answered
     assert item["plates"][0]["bbox"] is None
     assert item["plates"][0]["ppocr"]["text"] == "330mm 51A 165mm 012.34"
 

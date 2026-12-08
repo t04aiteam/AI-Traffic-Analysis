@@ -78,4 +78,6 @@ def test_server_error_items_count_as_errors():
         {**row, "image": "a.jpg", "route": "error"},
         {**row, "image": "b.jpg", "route": "scene", "plate": "30A12345"},
     ]
-    assert mod.summarise(rows, {})["scene"]["server_errors"] == 1
+    s = mod.summarise(rows, {})["scene"]
+    assert s["server_errors"] == 1
+    assert s["route_median_sec"] == {"error": 1.0, "scene": 1.0}

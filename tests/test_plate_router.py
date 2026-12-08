@@ -68,12 +68,27 @@ class _Calls:
         return self.scene_reads
 
 
-def test_closeup_without_vehicle_skips_plate_detector() -> None:
-    """No vehicle: whole-image OCR answers and the plate detector never runs."""
-    calls = _Calls([_read("51A01234")], [_read("1A0123", 0.4)])
+def test_closeup_crop_unreadable_reads_whole_image() -> None:
+    """Close-up: the plate fills the frame, the detector's crop reads nothing, whole image answers.
+
+    Measured 2026-12-08: crop read found the plate on 0 of 45 front-view close-ups,
+    whole-image read on 45 of 45.
+    """
+    calls = _Calls([_read("51A01234")], [_read("", 0.4)])
     r = route(0, calls.closeup, calls.scene)
-    assert (r.type, r.plate, r.fallback) == ("closeup", "51A01234", False)
-    assert calls.ran == ["closeup"]
+    assert (r.type, r.plate, r.fallback) == ("closeup", "51A01234", True)
+    assert calls.ran == ["scene", "closeup"]
+
+
+def test_no_vehicle_readable_crop_skips_whole_image() -> None:
+    """Regression (speed): camera shots where the vehicle detector sees nothing went
+    straight to whole-image OCR (2.56 s vs 0.53 s for the crop read, 18 of 20 andan
+    shots). The crop read now goes first whatever the vehicle count."""
+    box = {"x1": 1, "y1": 2, "x2": 3, "y2": 4}
+    calls = _Calls([_read("99Z99999")], [_read("30A12345", 0.8, box)])
+    r = route(0, calls.closeup, calls.scene)
+    assert (r.type, r.plate, r.fallback) == ("scene", "30A12345", False)
+    assert calls.ran == ["scene"]
 
 
 def test_closeup_with_vehicle_falls_back_to_whole_image() -> None:
@@ -94,21 +109,14 @@ def test_scene_with_plate_skips_whole_image_ocr() -> None:
     assert calls.ran == ["scene"]
 
 
-def test_scene_without_vehicle_falls_back_to_plate_detector() -> None:
-    """No vehicle and an empty whole-image read: the plate detector answers."""
-    calls = _Calls([_read("")], [_read("30A12345", 0.8)])
-    r = route(0, calls.closeup, calls.scene)
-    assert (r.type, r.plate, r.fallback) == ("scene", "30A12345", True)
-    assert calls.ran == ["closeup", "scene"]
-
-
-def test_nothing_readable_keeps_primary_route() -> None:
-    """Both readers empty: empty plate, type of the first reader, no fallback."""
-    calls = _Calls([_read("")], [])
-    r = route(1, calls.closeup, calls.scene)
-    assert (r.type, r.plate, r.fallback) == ("scene", "", False)
-    assert r.plates == []
-    assert calls.ran == ["scene", "closeup"]
+def test_nothing_readable_reports_scene_reads() -> None:
+    """Both readers empty, any vehicle count below 3: empty plate, type scene, no fallback."""
+    for n in (0, 1, 2):
+        calls = _Calls([_read("")], [])
+        r = route(n, calls.closeup, calls.scene)
+        assert (r.type, r.plate, r.fallback) == ("scene", "", False)
+        assert r.plates == []
+        assert calls.ran == ["scene", "closeup"]
 
 
 def test_busy_scene_skips_whole_image_retry() -> None:
