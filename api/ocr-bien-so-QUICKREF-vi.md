@@ -128,6 +128,7 @@ curl -F file=@clip.mp4 "$B/predict/plates/video"
 | Mã | Khi nào |
 |---|---|
 | 400 | file không đọc được, thiếu file, `engine` / `format` sai |
+| 413 | request trên 1 GB, file vượt giới hạn (ảnh 50 MB, video/zip 500 MB), ảnh hoặc frame trên 100 MP |
 | 500 | lỗi xử lý |
 | 503 | engine gộp biển không khả dụng |
 

@@ -13,7 +13,7 @@ from typing import Dict, List, Optional
 import yaml
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 import psutil
 
 router = APIRouter(prefix="/api/dashboard")
@@ -51,7 +51,8 @@ JOB_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
 
 # Pydantic models
 class RoboflowDataset(BaseModel):
-    api_key: str
+    api_key: SecretStr
+    """Masked in dumps and reprs; only the download reads the real value."""
     workspace: str
     project: str
     version: int
@@ -217,7 +218,7 @@ def download_roboflow_dataset_sync(dataset: RoboflowDataset, output_dir: Path) -
         # Use roboflow Python SDK
         from roboflow import Roboflow
         
-        rf = Roboflow(api_key=dataset.api_key)
+        rf = Roboflow(api_key=dataset.api_key.get_secret_value())
         project = rf.workspace(dataset.workspace).project(dataset.project)
         version = project.version(dataset.version)
         
@@ -227,6 +228,19 @@ def download_roboflow_dataset_sync(dataset: RoboflowDataset, output_dir: Path) -
         raise Exception("Roboflow SDK not installed. Run: pip install roboflow")
     except Exception as e:
         raise Exception(f"Failed to download dataset: {str(e)}")
+
+
+def _redact(text: str, secret: str) -> str:
+    """Replace every occurrence of a secret in text.
+
+    Args:
+        text: text that may quote the secret.
+        secret: the secret; empty means nothing to hide.
+
+    Returns:
+        text with the secret replaced by '***'.
+    """
+    return text.replace(secret, "***") if secret else text
 
 
 async def run_training_job(job_id: str, config: TrainingConfig):
@@ -341,11 +355,14 @@ async def run_training_job(job_id: str, config: TrainingConfig):
         
     except Exception as e:
         import traceback
-        error_trace = traceback.format_exc()
+
+        # Roboflow puts the key in its request URLs, so its errors can quote it.
+        key = config.roboflow_dataset.api_key.get_secret_value()
+        error = _redact(str(e), key)
         training_jobs[job_id]["status"] = "failed"
-        training_jobs[job_id]["message"] = f"Error: {str(e)}"
-        training_jobs[job_id]["error"] = str(e)
-        training_jobs[job_id]["error_trace"] = error_trace
+        training_jobs[job_id]["message"] = f"Error: {error}"
+        training_jobs[job_id]["error"] = error
+        training_jobs[job_id]["error_trace"] = _redact(traceback.format_exc(), key)
 
 
 @router.post("/training/start")
@@ -361,7 +378,7 @@ async def start_training(config: TrainingConfig, background_tasks: BackgroundTas
         "status": "queued",
         "progress": 0,
         "message": "Job queued",
-        "config": config.model_dump(),
+        "config": config.model_dump(exclude={"roboflow_dataset": {"api_key"}}),
         "started_at": datetime.now().isoformat(),
         "epoch": 0,
         "total_epochs": config.epochs

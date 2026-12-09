@@ -627,7 +627,8 @@ class TrafficAnalysisService:
                     continue
                 if plate_crop is None or plate_crop.size == 0:
                     continue
-                buckets.setdefault(tids[idx], []).append(plate_crop)
+                # copy: a view would pin the whole decoded frame until the end
+                buckets.setdefault(tids[idx], []).append(plate_crop.copy())
 
         return {
             tid: select_burst_window(crops, max_frames)

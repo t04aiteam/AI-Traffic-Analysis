@@ -525,6 +525,10 @@ so <code>plate</code> stays <code>&quot;&quot;</code>.</li>
 <span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> file=@clip.mp4 <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/video&quot;</span></span></code></pre></div>
 <h2 id="errors">Errors</h2>
 <table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
 <thead>
 <tr>
 <th>Code</th>
@@ -536,6 +540,11 @@ so <code>plate</code> stays <code>&quot;&quot;</code>.</li>
 <td>400</td>
 <td>file not decodable, no files, bad <code>engine</code> /
 <code>format</code></td>
+</tr>
+<tr>
+<td>413</td>
+<td>request over 1 GB, file over its cap (50 MB image, 500 MB
+video/zip), image or frame over 100 MP</td>
 </tr>
 <tr>
 <td>500</td>

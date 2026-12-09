@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "OCR biển số",
-    "description": "Vehicle/plate detection, tracking, and license-plate OCR. 10 endpoints, all on one port (fusion runs in-process — no sidecar). Set the collection variable base_url to your server. Re-attach files on each request (Postman does not store file contents).",
+    "description": "Vehicle/plate detection, tracking, and license-plate OCR. 11 endpoints, all on one port (fusion runs in-process — no sidecar). Set the collection variable base_url to your server. Re-attach files on each request (Postman does not store file contents). Limits: request body up to 1 GB; per file up to 50 MB on image-only endpoints (frame, plates/batch, fuse, plates/multiframe) and 500 MB on batch, plates/auto and plates/video; images or video frames over 100 MP are refused. Over a limit -> 413 (plates/auto turns an oversized image into an error item).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_postman_id": "6b780780-a8ee-4628-974b-94914d0fa7da"
   },

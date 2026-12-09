@@ -193,7 +193,26 @@ nén đệ quy (độ sâu ≤ 2).</li>
 <li>Giới hạn chống DoS trên <code>/predict/batch</code>: ≤ 500 member
 sau khi giải nén mỗi request, ≤ 300 MB mỗi entry trong zip (chưa nén), ≤
 2 GB tổng (chưa nén) mỗi request.</li>
-<li>Giải mã video giới hạn 9000 frame (~5 phút ở 30fps) mỗi file.</li>
+<li>Giải mã video giới hạn 9000 frame (~5 phút ở 30fps) mỗi file. Frame
+được giải mã lần lượt từng cái, nên độ dài video không làm tăng bộ
+nhớ.</li>
+<li>Kích thước upload: thân request ≤ 1 GB (nếu vượt:
+<strong>413</strong>). Mỗi file: ≤ 50 MB với các endpoint chỉ nhận ảnh
+(<code>/predict/frame</code>, <code>/predict/plates/batch</code>,
+<code>/fuse</code>, <code>/predict/plates/multiframe</code>), ≤ 500 MB
+với <code>/predict/batch</code>, <code>/predict/plates/auto</code> và
+<code>/predict/plates/video</code> (nếu vượt:
+<strong>413</strong>).</li>
+<li>Kích thước sau giải mã: ảnh hoặc frame video trên 100 MP (ví dụ
+12000×10000) bị từ chối với <strong>413</strong> ở endpoint một ảnh,
+<code>/fuse</code>, <code>/predict/plates/multiframe</code> và
+<code>/predict/plates/video</code>; ở <code>/predict/plates/auto</code>
+thành một item lỗi; <code>/predict/batch</code> và
+<code>/predict/plates/batch</code> bỏ qua.
+<code>/predict/plates/auto</code> giữ tối đa 2 GB ảnh đã giải mã mỗi
+request (khoảng 330 ảnh full-HD); ảnh vượt quá thành item lỗi.</li>
+<li>Member zip hỏng (sai CRC, bị cắt) bị <code>/predict/batch</code> bỏ
+qua và là item lỗi ở <code>/predict/plates/auto</code>.</li>
 <li><code>/fuse</code> và <code>/predict/plates/multiframe</code> yêu
 cầu crop của <strong>một</strong> biển số;
 <code>/predict/plates/multiframe</code> tự resize chuỗi crop kích thước
@@ -993,6 +1012,12 @@ backend implementer)</h2>
 <td>Bad Request</td>
 <td>file không giải mã được, <code>format</code>/<code>engine</code>
 không hợp lệ, batch rỗng</td>
+</tr>
+<tr>
+<td>413</td>
+<td>Content Too Large</td>
+<td>thân request trên 1 GB, file vượt giới hạn, ảnh hoặc frame video
+trên 100 MP (xem Ràng buộc input)</td>
 </tr>
 <tr>
 <td>500</td>

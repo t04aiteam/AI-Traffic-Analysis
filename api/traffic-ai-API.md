@@ -49,7 +49,20 @@ lighter) → optional super-resolution pre-OCR (`SR_ENGINE`) → dual OCR
   .mov .mkv .webm .m4v`. `.zip` is expanded recursively (depth ≤ 2).
 - Anti-DoS caps on `/predict/batch`: ≤ 500 expanded members/request, ≤ 300 MB
   per zip entry (uncompressed), ≤ 2 GB total (uncompressed) per request.
-- Video decoding caps at 9000 frames (~5 min at 30 fps) per file.
+- Video decoding caps at 9000 frames (~5 min at 30 fps) per file. Frames are
+  decoded one at a time, so video length does not change memory use.
+- Upload size: request body ≤ 1 GB (else **413**). Per file: ≤ 50 MB on the
+  image-only endpoints (`/predict/frame`, `/predict/plates/batch`, `/fuse`,
+  `/predict/plates/multiframe`), ≤ 500 MB on `/predict/batch`,
+  `/predict/plates/auto` and `/predict/plates/video` (else **413**).
+- Decoded size: an image or video frame over 100 MP (e.g. 12000×10000) is
+  refused with **413** on single-image endpoints, `/fuse`, `/predict/plates/multiframe`
+  and `/predict/plates/video`; on `/predict/plates/auto` it becomes an error
+  item; `/predict/batch` and `/predict/plates/batch` skip it. `/predict/plates/auto`
+  holds at most 2 GB of decoded images per request (about 330 full-HD images);
+  images past that become error items.
+- A corrupt zip member (bad CRC, truncated) is skipped by `/predict/batch` and is
+  an error item on `/predict/plates/auto`.
 - `/fuse` and `/predict/plates/multiframe` expect crops of **one** plate;
   `/predict/plates/multiframe` auto-resizes an unequal-size burst to a common
   size before fusing — `/fuse` does not, so pre-size crops equally there.
@@ -471,6 +484,7 @@ C. Small/blurry plate needs restoration before trusting OCR:
 |---|---|---|
 | 200 | OK | success — JSON, image, video, or zip depending on endpoint |
 | 400 | Bad Request | undecodable file(s), invalid `format`/`engine`, empty batch |
+| 413 | Content Too Large | request body over 1 GB, file over its cap, image or video frame over 100 MP (see Input constraints) |
 | 500 | Server Error | inference exception, encode failure, engine-internal error |
 | 503 | Unavailable | fusion engine (`mflpr2`/`eott`) not available in this venv |
 
