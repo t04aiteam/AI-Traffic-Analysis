@@ -3,22 +3,33 @@ Copyright (C) 2023 TonAI
 Traffic AI Service - FastAPI Backend for License Plate Recognition
 """
 
-from fastapi import FastAPI, File, UploadFile, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from typing import Iterator, List, Optional
-import cv2
+import os
+
+# OpenCV reads its decode cap once, when cv2 is first imported, so this must
+# run before any cv2 import. Over the cap cv2.imdecode raises instead of
+# allocating (a few-KB PNG can declare 2^30 pixels, about 3 GB of BGR).
+os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", "100000000")
+
+import contextlib
 import io
 import logging
-import numpy as np
-import os
 import pathlib
+import shutil
 import tempfile
 import time
+import typing
 import zipfile
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from typing import Iterator, List, Optional
+
+import cv2
+import numpy as np
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +58,115 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# CORS middleware
+# Upload and decode limits (M1). Uploads are spooled to disk by the multipart
+# parser, so the body cap guards disk; the per-file caps bound what one read pulls
+# into RAM; MAX_IMAGE_PIXELS bounds one decoded image or video frame (100 MP is
+# 300 MB of BGR; a 50 MP phone photo or an 8K frame fits).
+MB = 1024 * 1024
+MAX_IMAGE_PIXELS = int(os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"])
+_MAX_REQUEST_BYTES = 1024 * MB  # whole request body
+_MAX_FILE_UPLOAD_BYTES = 500 * MB  # one video or zip
+_MAX_IMAGE_UPLOAD_BYTES = 50 * MB  # one image on an image-only endpoint
+_MAX_AUTO_DECODED_BYTES = 2048 * MB  # decoded images /predict/plates/auto holds at once
+
+
+class _BodyTooLarge(Exception):
+    """Raised from the wrapped ASGI receive once the body passes the cap."""
+
+
+def _too_large_response(limit: int) -> JSONResponse:
+    """Build the 413 sent when a request body passes the cap.
+
+    Args:
+        limit: the cap in bytes.
+
+    Returns:
+        JSONResponse with status 413.
+    """
+    return JSONResponse(
+        status_code=413,
+        content={"detail": f"request body larger than {limit // MB} MB"},
+    )
+
+
+class BodySizeLimit:
+    """ASGI middleware: refuse request bodies over _MAX_REQUEST_BYTES with a 413.
+
+    A declared Content-Length over the cap is refused before the app runs. A body
+    without one (chunked) is counted as it streams in; at the cap the receive raises,
+    whatever response the app then tries to send is dropped, and a 413 goes out.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap an ASGI app.
+
+        Args:
+            app: the inner ASGI app.
+        """
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Run the inner app with a counting receive.
+
+        Args:
+            scope: ASGI scope.
+            receive: ASGI receive.
+            send: ASGI send.
+        """
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = _MAX_REQUEST_BYTES
+        declared = dict(scope["headers"]).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > limit:
+            await _too_large_response(limit)(scope, receive, send)
+            return
+
+        seen = 0
+        over = False
+        started = False
+
+        async def counting_receive() -> Message:
+            """Receive one message and add its body to the running total.
+
+            Returns:
+                The ASGI message.
+
+            Raises:
+                _BodyTooLarge: once the running total passes the cap.
+            """
+            nonlocal seen, over
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    over = True
+                    raise _BodyTooLarge
+            return message
+
+        async def guarded_send(message: Message) -> None:
+            """Forward a message unless the body went over the cap.
+
+            Args:
+                message: ASGI message.
+            """
+            nonlocal started
+            if over:
+                return
+            started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counting_receive, guarded_send)
+        except _BodyTooLarge:
+            pass
+        if over and not started:
+            await _too_large_response(limit)(scope, receive, send)
+
+
+app.add_middleware(BodySizeLimit)
+
+# CORS middleware (added last, so it wraps the 413 too and browsers can read it)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -185,13 +304,12 @@ async def predict_frame(
         JSON with list of detections containing track_id, bbox, vehicle_type, license_plate
 
     Raises:
-        HTTPException: 400 on an undecodable frame, 500 on a processing error.
+        HTTPException: 400 on an undecodable frame, 413 on a file over the cap, 500 on a processing error.
+        ImageTooLarge: when the frame is over the pixel cap (answered as 413).
     """
     try:
         # Read frame
-        contents = await file.read()
-        nparr = np.frombuffer(contents, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        frame = _imdecode(_read_upload(file, _MAX_IMAGE_UPLOAD_BYTES))
 
         if frame is None:
             raise HTTPException(status_code=400, detail="Invalid frame")
@@ -231,7 +349,7 @@ async def predict_frame(
 
         return PredictionResponse(detections=detections, frame_count=frame_number)
 
-    except HTTPException:
+    except (HTTPException, ImageTooLarge):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
@@ -290,6 +408,150 @@ _MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024  # summed uncompressed across request
 _VIDEO_NOT_HERE = "video not supported here, use /predict/plates/video"
 
 
+class ImageTooLarge(ValueError):
+    """An image or video frame over MAX_IMAGE_PIXELS; mapped to HTTP 413."""
+
+
+@app.exception_handler(ImageTooLarge)
+async def _image_too_large(request: Request, exc: ImageTooLarge) -> JSONResponse:
+    """Answer an oversized image or video frame with a 413.
+
+    Args:
+        request: the request.
+        exc: the error.
+
+    Returns:
+        JSONResponse with status 413.
+    """
+    return JSONResponse(status_code=413, content={"detail": str(exc)})
+
+
+def _pixels_message() -> str:
+    """Name the pixel cap for an error message.
+
+    Returns:
+        e.g. 'image larger than 100 MP'.
+    """
+    return f"image larger than {MAX_IMAGE_PIXELS / 1e6:g} MP"
+
+
+def _check_upload(up: UploadFile, limit: int) -> None:
+    """Refuse an uploaded file over `limit` bytes without reading it.
+
+    The multipart parser already spooled it, so seek/tell gives the size.
+
+    Args:
+        up: the upload.
+        limit: cap in bytes.
+
+    Raises:
+        HTTPException: 413 when the file is over the cap.
+    """
+    f = up.file
+    f.seek(0, os.SEEK_END)
+    size = f.tell()
+    f.seek(0)
+    if size > limit:
+        raise HTTPException(
+            status_code=413,
+            detail=f"{up.filename or 'file'}: larger than {limit // MB} MB",
+        )
+
+
+def _read_upload(up: UploadFile, limit: int) -> bytes:
+    """Read an uploaded file after checking it against `limit`.
+
+    Args:
+        up: the upload.
+        limit: cap in bytes.
+
+    Returns:
+        file bytes.
+    """
+    _check_upload(up, limit)
+    return up.file.read()
+
+
+def _imdecode(raw: bytes) -> Optional[np.ndarray]:
+    """Decode image bytes to BGR under OpenCV's pixel cap.
+
+    Args:
+        raw: encoded image bytes.
+
+    Returns:
+        BGR image, or None when the bytes are not an image.
+
+    Raises:
+        ImageTooLarge: when the image declares more pixels than the cap.
+    """
+    try:
+        return cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    except cv2.error as e:
+        if "CV_IO_MAX_IMAGE_PIXELS" in str(e):
+            raise ImageTooLarge(_pixels_message()) from e
+        return None
+
+
+def _frames(cap: cv2.VideoCapture, first: np.ndarray) -> Iterator[np.ndarray]:
+    """Yield decoded frames one at a time, at most _MAX_VIDEO_FRAMES.
+
+    Args:
+        cap: an opened capture, already past `first`.
+        first: the first decoded frame.
+
+    Yields:
+        np.ndarray: BGR frames.
+
+    Raises:
+        ImageTooLarge: when a frame is over the pixel cap.
+    """
+    frame = first
+    for _ in range(_MAX_VIDEO_FRAMES):
+        if frame.shape[0] * frame.shape[1] > MAX_IMAGE_PIXELS:
+            raise ImageTooLarge(_pixels_message())
+        yield frame
+        ok, frame = cap.read()
+        if not ok:
+            return
+
+
+@contextlib.contextmanager
+def _video_reader(
+    src: bytes | typing.BinaryIO,
+) -> Iterator[Optional[Iterator[np.ndarray]]]:
+    """Open video bytes or a file object and stream its frames.
+
+    Frames are decoded lazily, one at a time, so memory stays at one frame
+    whatever the length (a list of 9000 1080p frames is 56 GB). The temp file and
+    the capture are released when the block exits.
+
+    Args:
+        src: video bytes, or a binary file object (an upload's spooled file).
+
+    Yields:
+        Optional[Iterator[np.ndarray]]: the frame stream, or None when nothing decodes.
+
+    Raises:
+        ImageTooLarge: when the declared frame size is over the pixel cap.
+    """
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
+        if isinstance(src, (bytes, bytearray)):
+            tmp.write(src)
+        else:
+            shutil.copyfileobj(src, tmp)
+        tmp.flush()
+        cap = cv2.VideoCapture(tmp.name)
+        try:
+            w = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
+            h = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+            if w * h > MAX_IMAGE_PIXELS:
+                raise ImageTooLarge(_pixels_message())
+            ok, first = cap.read()
+            yield _frames(cap, first) if ok and first is not None else None
+        finally:
+            cap.release()
+
+
 def _expand_one(
     name: str,
     raw: bytes,
@@ -297,25 +559,29 @@ def _expand_one(
     budget: Optional[dict] = None,
     images_only: bool = False,
 ) -> Iterator[tuple]:
-    """Expand one uploaded file into decoded images and videos.
+    """Expand one uploaded file into decoded images and videos, one at a time.
 
     Zips are extracted recursively under hard depth/count/size caps (zip-bomb
     guard); unknown extensions are sniffed by trying image- then video-decode.
+    A video item's frames stream from a temp file that lives only until the
+    consumer asks for the next item, so consume each item before advancing.
 
     Args:
         name: file name, used for the extension and as the source name.
         raw: file bytes.
         depth: current zip nesting depth.
         budget: running {bytes, members} totals shared across one request.
-        images_only: never decode video (a full decode holds up to 9000 frames);
-            anything that is not an image yields an 'error' item instead.
+        images_only: never decode video; anything that is not an image yields
+            an 'error' item instead.
 
     Yields:
-        tuple: (source_name, kind, payload), kind 'image' (ndarray), 'video' (list of
-        frames), or with images_only 'error' (message).
+        tuple: (source_name, kind, payload), kind 'image' (ndarray), 'video' (frame
+        iterator), or 'error' (message). Errors are yielded only with images_only;
+        otherwise unreadable inputs are logged and skipped.
     """
     if budget is None:
         budget = {"bytes": 0, "members": 0}
+
     ext = os.path.splitext(name)[1].lower()
     if ext == ".zip":
         if depth >= _MAX_ZIP_DEPTH:
@@ -343,45 +609,64 @@ def _expand_one(
             if budget["bytes"] > _MAX_TOTAL_BYTES:
                 logger.warning("zip total size cap hit, stopping")
                 return
+            try:
+                member = zf.read(info)
+            except Exception as e:  # bad CRC, truncated, encrypted, unknown method
+                logger.warning("corrupt zip member %s: %s", info.filename, e)
+                if images_only:
+                    yield (info.filename, "error", "corrupt zip member")
+                continue
             yield from _expand_one(
-                info.filename, zf.read(info), depth + 1, budget, images_only
+                info.filename, member, depth + 1, budget, images_only
             )
         return
-    if images_only:
-        arr = None
-        if ext not in _VID_EXT:
-            arr = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-        if arr is not None:
-            yield (name, "image", arr)
-        elif ext in _IMG_EXT:
-            logger.warning("could not decode %s (%d bytes)", name, len(raw))
-            yield (name, "error", "could not decode image")
-        else:
-            yield (
-                name,
-                "error",
-                _VIDEO_NOT_HERE
-                if ext in _VID_EXT
-                else "not an image; videos go to /predict/plates/video",
-            )
-        return
-    if ext in _IMG_EXT or ext not in _VID_EXT:  # image, or sniff unknown
-        arr = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-        if arr is not None:
-            yield (name, "image", arr)
+    try:
+        if images_only:
+            arr = None if ext in _VID_EXT else _imdecode(raw)
+            if arr is not None:
+                yield (name, "image", arr)
+            elif ext in _IMG_EXT:
+                logger.warning("could not decode %s (%d bytes)", name, len(raw))
+                yield (name, "error", "could not decode image")
+            else:
+                yield (
+                    name,
+                    "error",
+                    _VIDEO_NOT_HERE
+                    if ext in _VID_EXT
+                    else "not an image; videos go to /predict/plates/video",
+                )
             return
-        if ext in _IMG_EXT:  # named image but undecodable
-            return
-    if ext in _VID_EXT or ext not in _IMG_EXT:  # video, or sniff unknown
-        frames = _read_video_frames(raw)
-        if frames:
-            yield (name, "video", frames)
+        if ext in _IMG_EXT or ext not in _VID_EXT:  # image, or sniff unknown
+            arr = _imdecode(raw)
+            if arr is not None:
+                yield (name, "image", arr)
+                return
+            if ext in _IMG_EXT:  # named image but undecodable
+                return
+        if ext in _VID_EXT or ext not in _IMG_EXT:  # video, or sniff unknown
+            with _video_reader(raw) as frames:
+                if frames is not None:
+                    yield (name, "video", frames)
+    except ImageTooLarge as e:
+        logger.warning("skipping %s: %s", name, e)
+        if images_only:
+            yield (name, "error", str(e))
 
 
-def _expand_inputs(uploads):
+def _expand_inputs(uploads: list) -> Iterator[tuple]:
+    """Expand every upload of a request, lazily, under one shared zip budget.
+
+    Args:
+        uploads: UploadFile list.
+
+    Yields:
+        tuple: _expand_one items.
+    """
     budget = {"bytes": 0, "members": 0}
     for up in uploads:
-        yield from _expand_one(up.filename or "file", up.file.read(), 0, budget)
+        raw = _read_upload(up, _MAX_FILE_UPLOAD_BYTES)
+        yield from _expand_one(up.filename or "file", raw, 0, budget)
 
 
 def _vehicle_entry(track_id, vehicle):
@@ -416,11 +701,25 @@ def _detections_image(img):
     return [_vehicle_entry(tid, v) for tid, v in traffic_service.vehicles.items()]
 
 
-def _tracks_video(name, frames, stride):
+def _tracks_video(name: str, frames: Iterator[np.ndarray], stride: int) -> dict:
+    """Track vehicles through a frame stream, processing every Nth frame.
+
+    Args:
+        name: source name.
+        frames: BGR frame stream.
+        stride: process every Nth frame.
+
+    Returns:
+        {source, kind, n_frames, stride, tracks}.
+    """
     traffic_service.reset()
     tracks: dict[int, dict] = {}
-    for idx in range(0, len(frames), stride):
-        traffic_service.process_frame(frames[idx])
+    n_frames = 0
+    for idx, frame in enumerate(frames):
+        n_frames += 1
+        if idx % stride:
+            continue
+        traffic_service.process_frame(frame)
         for tid, v in traffic_service.vehicles.items():
             e = tracks.setdefault(int(tid), {"frames_seen": 0})
             e.update(_vehicle_entry(tid, v))
@@ -428,35 +727,44 @@ def _tracks_video(name, frames, stride):
     return {
         "source": name,
         "kind": "video",
-        "n_frames": len(frames),
+        "n_frames": n_frames,
         "stride": stride,
         "tracks": list(tracks.values()),
     }
 
 
-def _annotate_video(frames: list, stride: int) -> bytes:
-    """Annotate (detect) every Nth frame and encode the result as mp4.
+def _annotate_video(frames: Iterator[np.ndarray], stride: int) -> bytes:
+    """Annotate (detect) every Nth frame of a stream and encode the result as mp4.
 
-    The temp file is unlinked unconditionally, even if annotation raises.
+    The writer opens on the first frame, so the stream is read once. The temp file
+    is unlinked unconditionally, even if annotation raises.
 
     Args:
-        frames: BGR frames.
+        frames: BGR frame stream, non-empty.
         stride: annotate every Nth frame.
 
     Returns:
         mp4 bytes.
     """
-    h, w = frames[0].shape[:2]
     out_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
-    vw = cv2.VideoWriter(out_path, cv2.VideoWriter_fourcc(*"mp4v"), 20, (w, h))
+    vw = None
     try:
-        for idx in range(0, len(frames), stride):
-            vw.write(traffic_service.detect_vehicles_only(frames[idx]))
-        vw.release()
+        for idx, frame in enumerate(frames):
+            if idx % stride:
+                continue
+            if vw is None:
+                h, w = frame.shape[:2]
+                vw = cv2.VideoWriter(
+                    out_path, cv2.VideoWriter_fourcc(*"mp4v"), 20, (w, h)
+                )
+            vw.write(traffic_service.detect_vehicles_only(frame))
+        if vw is not None:
+            vw.release()
         with open(out_path, "rb") as fh:
             return fh.read()
     finally:
-        vw.release()  # idempotent; ensures release even on exception
+        if vw is not None:
+            vw.release()  # idempotent; ensures release even on exception
         try:
             os.unlink(out_path)
         except FileNotFoundError:
@@ -495,30 +803,36 @@ def predict_batch(
         raise HTTPException(status_code=400, detail="format must be 'media' or 'json'")
     stride = max(1, frame_stride)
 
-    inputs = list(_expand_inputs(files))
-    if not inputs:
-        raise HTTPException(
-            status_code=400, detail="no decodable images/videos in upload"
-        )
-
+    # Inputs are processed as they are expanded: one decoded image or one video
+    # frame in memory at a time, never the whole request.
+    n_inputs = 0
     if format == "json":
         results = []
-        for name, kind, payload in inputs:
-            if kind == "image":
-                results.append(
-                    {
-                        "source": name,
-                        "kind": "image",
-                        "detections": _detections_image(payload),
-                    }
-                )
-            else:
-                results.append(_tracks_video(name, payload, stride))
+        for name, kind, payload in _expand_inputs(files):
+            n_inputs += 1
+            try:
+                if kind == "image":
+                    results.append(
+                        {
+                            "source": name,
+                            "kind": "image",
+                            "detections": _detections_image(payload),
+                        }
+                    )
+                else:
+                    results.append(_tracks_video(name, payload, stride))
+            except ImageTooLarge as e:
+                logger.warning("Skipping %s: %s", name, e)
+        if not results:
+            raise HTTPException(
+                status_code=400, detail="no decodable images/videos in upload"
+            )
         return {"results": results}
 
     # media: annotate each input
     outputs: list[tuple[str, bytes, str]] = []
-    for name, kind, payload in inputs:
+    for name, kind, payload in _expand_inputs(files):
+        n_inputs += 1
         stem = pathlib.PurePosixPath(name.replace("\\", "/")).stem or "out"
         try:
             if kind == "image":
@@ -534,6 +848,10 @@ def predict_batch(
         except Exception as e:
             logger.warning("Skipping %s: %s", name, e)
 
+    if not n_inputs:
+        raise HTTPException(
+            status_code=400, detail="no decodable images/videos in upload"
+        )
     if not outputs:
         raise HTTPException(status_code=500, detail="annotation produced no output")
 
@@ -589,9 +907,11 @@ def predict_plates_batch(files: List[UploadFile] = File(...)):
     results: list[tuple[str, bytes]] = []
 
     for upload in files:
-        contents = upload.file.read()
-        nparr = np.frombuffer(contents, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        try:
+            frame = _imdecode(_read_upload(upload, _MAX_IMAGE_UPLOAD_BYTES))
+        except ImageTooLarge as e:
+            logger.warning("Skipping %s: %s", upload.filename, e)
+            frame = None
         raw_name = (
             pathlib.PurePosixPath((upload.filename or "").replace("\\", "/")).name
             or f"image_{len(results)}.jpg"
@@ -675,8 +995,7 @@ def _decode_uploads(files: list) -> list:
     """
     crops = []
     for up in files:
-        data = up.file.read()
-        arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        arr = _imdecode(_read_upload(up, _MAX_IMAGE_UPLOAD_BYTES))
         if arr is not None:
             crops.append(arr)
     return crops
@@ -835,6 +1154,12 @@ def _auto_one(name: str, img: np.ndarray) -> dict:
     }
 
 
+_AUTO_BUDGET_ERROR = (
+    f"over {_MAX_AUTO_DECODED_BYTES // MB} MB of decoded images in one request; "
+    "send fewer images per request"
+)
+
+
 def _auto_inputs(files: list) -> list:
     """Decode uploads for /predict/plates/auto, keeping upload order.
 
@@ -849,17 +1174,24 @@ def _auto_inputs(files: list) -> list:
     """
     out = []
     budget = {"bytes": 0, "members": 0}
+    held = 0  # decoded bytes kept for the whole request
     for up in files:
         name = up.filename or "file"
-        raw = up.file.read()
-        expanded = list(_expand_one(name, raw, 0, budget, images_only=True))
-        if not expanded:  # unreadable or empty zip
+        raw = _read_upload(up, _MAX_FILE_UPLOAD_BYTES)
+        n_items = 0
+        for src, kind, payload in _expand_one(name, raw, 0, budget, images_only=True):
+            n_items += 1
+            if kind != "image":
+                out.append((src, None, payload))
+                continue
+            held += payload.nbytes
+            if held > _MAX_AUTO_DECODED_BYTES:
+                out.append((src, None, _AUTO_BUDGET_ERROR))
+                continue
+            out.append((src, payload, None))
+        if not n_items:  # unreadable or empty zip
             logger.warning("plates/auto could not decode %s (%d bytes)", name, len(raw))
             out.append((name, None, "could not decode image"))
-        for src, kind, payload in expanded:
-            out.append(
-                (src, payload, None) if kind == "image" else (src, None, payload)
-            )
     return out
 
 
@@ -988,32 +1320,6 @@ def fuse_plates(
 _MAX_VIDEO_FRAMES = 9000  # ~5 min at 30fps; bounds memory/CPU per request
 
 
-def _read_video_frames(data: bytes) -> list:
-    """Decode video bytes into BGR frames via a temp file.
-
-    Caps at _MAX_VIDEO_FRAMES to bound memory/CPU on huge or crafted inputs.
-    The temp file is auto-removed by the NamedTemporaryFile context manager.
-
-    Args:
-        data: video file bytes.
-
-    Returns:
-        BGR frames, empty when the video does not decode.
-    """
-    frames = []
-    with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
-        tmp.write(data)
-        tmp.flush()
-        cap = cv2.VideoCapture(tmp.name)
-        while len(frames) < _MAX_VIDEO_FRAMES:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            frames.append(frame)
-        cap.release()
-    return frames
-
-
 @app.post("/predict/plates/video")
 def predict_plates_video(
     file: UploadFile = File(...),
@@ -1039,14 +1345,13 @@ def predict_plates_video(
     """
     if engine not in ("mflpr2", "eott"):
         raise HTTPException(status_code=400, detail=f"unknown engine: {engine!r}")
-    data = file.file.read()
-    frames = _read_video_frames(data)
-    if not frames:
-        raise HTTPException(status_code=400, detail="could not decode video")
-
-    bursts = traffic_service.collect_plate_bursts(
-        frames, min_frames=min_frames, max_frames=max_frames
-    )
+    _check_upload(file, _MAX_FILE_UPLOAD_BYTES)
+    with _video_reader(file.file) as frames:
+        if frames is None:
+            raise HTTPException(status_code=400, detail="could not decode video")
+        bursts = traffic_service.collect_plate_bursts(
+            frames, min_frames=min_frames, max_frames=max_frames
+        )
 
     results = []
     for track_id, crops in bursts.items():

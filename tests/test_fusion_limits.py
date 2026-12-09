@@ -12,6 +12,7 @@ megapixel, CPU time with the frame count. Before these limits one request with
 - endpoints call fusion at all for an out-of-range scale
 """
 
+import contextlib
 import sys
 from collections.abc import Iterator
 from unittest import mock
@@ -371,7 +372,7 @@ def test_video_track_over_limit_is_error_item_not_400(api: tuple) -> None:
     import main
 
     client, ff = api
-    main._read_video_frames = lambda data: [np.zeros((50, 50, 3), np.uint8)] * 8
+    main._video_reader = lambda src: contextlib.nullcontext(iter([np.zeros((50, 50, 3), np.uint8)] * 8))
     main.traffic_service.collect_plate_bursts = lambda frames, **kw: {
         1: [np.zeros((500, 250, 3), np.uint8)] * 8,
         2: [np.zeros((40, 120, 3), np.uint8)] * 8,

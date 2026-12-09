@@ -1,3 +1,4 @@
+import contextlib
 import sys
 from unittest import mock
 
@@ -39,9 +40,9 @@ def client():
         main.traffic_service._ocr_plates_fpo = lambda crop: ("51A12345", 0.9)
         main.traffic_service._ocr_plates_ppocr = lambda crop: ("51A12345", 0.87)
         # decode the uploaded video into 12 dummy frames
-        main._read_video_frames = lambda data: [
-            np.zeros((200, 200, 3), np.uint8) for _ in range(12)
-        ]
+        main._video_reader = lambda src: contextlib.nullcontext(
+            [np.zeros((200, 200, 3), np.uint8) for _ in range(12)]
+        )
         restored = np.full((64, 192, 3), 90, dtype=np.uint8)
         with mock.patch("main.fusion_fuse", return_value=restored):
             yield TestClient(main.app)
@@ -68,7 +69,7 @@ def test_video_returns_per_track_results(client):
 def test_video_empty_decode_400(client):
     import main
 
-    main._read_video_frames = lambda data: []
+    main._video_reader = lambda src: contextlib.nullcontext(None)
     r = client.post(
         "/predict/plates/video", files=[("file", ("clip.mp4", b"X", "video/mp4"))]
     )

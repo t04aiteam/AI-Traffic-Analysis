@@ -51,7 +51,20 @@ sidecar.
 - Giới hạn chống DoS trên `/predict/batch`: ≤ 500 member sau khi giải nén mỗi
   request, ≤ 300 MB mỗi entry trong zip (chưa nén), ≤ 2 GB tổng (chưa nén) mỗi
   request.
-- Giải mã video giới hạn 9000 frame (~5 phút ở 30fps) mỗi file.
+- Giải mã video giới hạn 9000 frame (~5 phút ở 30fps) mỗi file. Frame được
+  giải mã lần lượt từng cái, nên độ dài video không làm tăng bộ nhớ.
+- Kích thước upload: thân request ≤ 1 GB (nếu vượt: **413**). Mỗi file: ≤ 50 MB
+  với các endpoint chỉ nhận ảnh (`/predict/frame`, `/predict/plates/batch`,
+  `/fuse`, `/predict/plates/multiframe`), ≤ 500 MB với `/predict/batch`,
+  `/predict/plates/auto` và `/predict/plates/video` (nếu vượt: **413**).
+- Kích thước sau giải mã: ảnh hoặc frame video trên 100 MP (ví dụ 12000×10000)
+  bị từ chối với **413** ở endpoint một ảnh, `/fuse`, `/predict/plates/multiframe`
+  và `/predict/plates/video`; ở `/predict/plates/auto` thành một item lỗi;
+  `/predict/batch` và `/predict/plates/batch` bỏ qua. `/predict/plates/auto`
+  giữ tối đa 2 GB ảnh đã giải mã mỗi request (khoảng 330 ảnh full-HD); ảnh
+  vượt quá thành item lỗi.
+- Member zip hỏng (sai CRC, bị cắt) bị `/predict/batch` bỏ qua và là item lỗi ở
+  `/predict/plates/auto`.
 - `/fuse` và `/predict/plates/multiframe` yêu cầu crop của **một** biển số;
   `/predict/plates/multiframe` tự resize chuỗi crop kích thước không đều về
   cùng kích thước trước khi fuse — `/fuse` thì không, nên phải resize crop
@@ -476,6 +489,7 @@ C. Biển số nhỏ/mờ cần phục hồi trước khi tin OCR:
 |---|---|---|
 | 200 | OK | thành công — JSON, ảnh, video, hoặc zip tùy endpoint |
 | 400 | Bad Request | file không giải mã được, `format`/`engine` không hợp lệ, batch rỗng |
+| 413 | Content Too Large | thân request trên 1 GB, file vượt giới hạn, ảnh hoặc frame video trên 100 MP (xem Ràng buộc input) |
 | 500 | Server Error | lỗi inference, lỗi encode, lỗi nội bộ engine |
 | 503 | Unavailable | fusion engine (`mflpr2`/`eott`) không có trong venv này |
 

@@ -7,11 +7,15 @@ Run:  uv run scripts/smoke_api_all.py
 Env:  MAIN_URL (default http://127.0.0.1:7862), FUSION_URL (default :8100)
 """
 
+import http.client
 import io
 import os
+import struct
 import sys
 import tempfile
+import urllib.parse
 import zipfile
+import zlib
 
 import cv2
 import httpx
@@ -33,6 +37,65 @@ def check(name, cond, extra=""):
     else:
         _failed += 1
     print(f"[{mark}] {name}{(' — ' + extra) if extra else ''}")
+
+
+def _png_header_bomb(w: int, h: int) -> bytes:
+    """Build a ~100-byte PNG whose header declares w x h pixels and holds no data.
+
+    A server without a pixel cap allocates w*h*3 bytes before failing on the data.
+
+    Args:
+        w: declared width.
+        h: declared height.
+
+    Returns:
+        PNG bytes.
+    """
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        """Frame one PNG chunk with its length and CRC.
+
+        Args:
+            kind: 4-byte chunk type.
+            data: chunk payload.
+
+        Returns:
+            chunk bytes.
+        """
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(b""))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _declared_body_status(url: str, length: int) -> int | str:
+    """POST headers that declare a huge body, send none, return the status.
+
+    Args:
+        url: endpoint URL.
+        length: declared Content-Length.
+
+    Returns:
+        HTTP status, or the error text when no answer came back in 15 s.
+    """
+    parts = urllib.parse.urlsplit(url)
+    conn = http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=15)
+    try:
+        conn.putrequest("POST", parts.path)
+        conn.putheader("Content-Type", "multipart/form-data; boundary=x")
+        conn.putheader("Content-Length", str(length))
+        conn.endheaders()
+        return conn.getresponse().status
+    except Exception as e:
+        return repr(e)
+    finally:
+        conn.close()
 
 
 def _png(h=32, w=96, val=200):
@@ -335,6 +398,19 @@ def main():
                 )
     except Exception as e:
         check("fusion sidecar reachable", False, repr(e))
+
+    # Upload limits (security review M1).
+    r = c.post(
+        f"{MAIN}/predict/frame",
+        files={"file": ("bomb.png", _png_header_bomb(12000, 10000), "image/png")},
+    )
+    check(
+        "POST /predict/frame (120 MP header, 100 B file -> 413)",
+        r.status_code == 413 and "MP" in r.text,
+        f"{r.status_code} {r.text[:80]}",
+    )
+    status = _declared_body_status(f"{MAIN}/predict/frame", 2 * 1024**3)
+    check("POST with Content-Length 2 GB, no body -> 413", status == 413, str(status))
 
     c.close()
     print(f"\n=== {_passed} passed, {_failed} failed ===")
