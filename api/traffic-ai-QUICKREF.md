@@ -128,6 +128,7 @@ curl -F file=@clip.mp4 "$B/predict/plates/video"
 | Code | When |
 |---|---|
 | 400 | file not decodable, no files, bad `engine` / `format` |
+| 413 | request over 1 GB, file over its cap (50 MB image, 500 MB video/zip), image or frame over 100 MP |
 | 500 | processing error |
 | 503 | fusion engine unavailable |
 

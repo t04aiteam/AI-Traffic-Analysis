@@ -192,7 +192,27 @@ is expanded recursively (depth ≤ 2).</li>
 <li>Anti-DoS caps on <code>/predict/batch</code>: ≤ 500 expanded
 members/request, ≤ 300 MB per zip entry (uncompressed), ≤ 2 GB total
 (uncompressed) per request.</li>
-<li>Video decoding caps at 9000 frames (~5 min at 30 fps) per file.</li>
+<li>Video decoding caps at 9000 frames (~5 min at 30 fps) per file.
+Frames are decoded one at a time, so video length does not change memory
+use.</li>
+<li>Upload size: request body ≤ 1 GB (else <strong>413</strong>). Per
+file: ≤ 50 MB on the image-only endpoints (<code>/predict/frame</code>,
+<code>/predict/plates/batch</code>, <code>/fuse</code>,
+<code>/predict/plates/multiframe</code>), ≤ 500 MB on
+<code>/predict/batch</code>, <code>/predict/plates/auto</code> and
+<code>/predict/plates/video</code> (else <strong>413</strong>).</li>
+<li>Decoded size: an image or video frame over 100 MP (e.g. 12000×10000)
+is refused with <strong>413</strong> on single-image endpoints,
+<code>/fuse</code>, <code>/predict/plates/multiframe</code> and
+<code>/predict/plates/video</code>; on <code>/predict/plates/auto</code>
+it becomes an error item; <code>/predict/batch</code> and
+<code>/predict/plates/batch</code> skip it.
+<code>/predict/plates/auto</code> holds at most 2 GB of decoded images
+per request (about 330 full-HD images); images past that become error
+items.</li>
+<li>A corrupt zip member (bad CRC, truncated) is skipped by
+<code>/predict/batch</code> and is an error item on
+<code>/predict/plates/auto</code>.</li>
 <li><code>/fuse</code> and <code>/predict/plates/multiframe</code>
 expect crops of <strong>one</strong> plate;
 <code>/predict/plates/multiframe</code> auto-resizes an unequal-size
@@ -986,6 +1006,12 @@ is an <code>error</code> item, not an HTTP error.</p>
 <td>Bad Request</td>
 <td>undecodable file(s), invalid
 <code>format</code>/<code>engine</code>, empty batch</td>
+</tr>
+<tr>
+<td>413</td>
+<td>Content Too Large</td>
+<td>request body over 1 GB, file over its cap, image or video frame over
+100 MP (see Input constraints)</td>
 </tr>
 <tr>
 <td>500</td>

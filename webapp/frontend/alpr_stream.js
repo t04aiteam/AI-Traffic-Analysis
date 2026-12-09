@@ -753,11 +753,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const fragment = document.createDocumentFragment();
       presets.forEach((preset) => {
-        if (!preset || typeof preset.url !== 'string' || typeof preset.label !== 'string') {
+        if (!preset || typeof preset.label !== 'string') {
           return;
         }
+        // The server maps the label to its RTSP URL; the URL never reaches the browser.
         const option = document.createElement('option');
-        option.value = preset.url;
+        option.value = preset.label;
         option.textContent = preset.label;
         fragment.appendChild(option);
       });

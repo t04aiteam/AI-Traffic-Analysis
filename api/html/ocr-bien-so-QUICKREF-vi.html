@@ -518,6 +518,10 @@ cũng được đối chiếu với kết quả đọc cả ảnh. Ảnh có t�
 <span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-F</span> file=@clip.mp4 <span class="st">&quot;</span><span class="va">$B</span><span class="st">/predict/plates/video&quot;</span></span></code></pre></div>
 <h2 id="lỗi">Lỗi</h2>
 <table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
 <thead>
 <tr>
 <th>Mã</th>
@@ -529,6 +533,11 @@ cũng được đối chiếu với kết quả đọc cả ảnh. Ảnh có t�
 <td>400</td>
 <td>file không đọc được, thiếu file, <code>engine</code> /
 <code>format</code> sai</td>
+</tr>
+<tr>
+<td>413</td>
+<td>request trên 1 GB, file vượt giới hạn (ảnh 50 MB, video/zip 500 MB),
+ảnh hoặc frame trên 100 MP</td>
 </tr>
 <tr>
 <td>500</td>

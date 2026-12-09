@@ -246,7 +246,7 @@ def test_videos_in_zip_are_never_decoded(app_main: ModuleType) -> None:
         zf.writestr("p/one.jpg", _jpg())
         zf.writestr("p/clip.mp4", b"\x00" * 64)
         zf.writestr("p/clip.3gp", b"\x00" * 64)
-    with mock.patch("main._read_video_frames", side_effect=AssertionError("decoded")) as rv:
+    with mock.patch("main._video_reader", side_effect=AssertionError("decoded")) as rv:
         r = _post(app_main, [("batch.zip", buf.getvalue(), "application/zip"), ("x.ts", b"\x00" * 64, "video/mp2t")])
     assert rv.call_count == 0
     assert [(x["source"], x["type"]) for x in r.json()["results"]] == [
