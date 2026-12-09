@@ -264,7 +264,9 @@ def resolve_stream_url(source: str) -> str:
     if any(ord(c) < 32 or c.isspace() for c in source):
         raise HTTPException(status_code=400, detail="Stream URL must not contain spaces or control characters")
     parts = urlsplit(source)
-    if parts.scheme.lower() not in STREAM_SCHEMES or not parts.hostname:
+    # Exact lowercase: FFmpeg matches protocol names case-sensitively, so
+    # "RTSP://x" would not be rtsp to it.
+    if not source.startswith(tuple(f"{s}://" for s in STREAM_SCHEMES)) or not parts.hostname:
         raise HTTPException(
             status_code=400,
             detail="Stream source must be a camera preset or an rtsp:// / rtsps:// URL",

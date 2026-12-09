@@ -29,6 +29,7 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
@@ -157,6 +158,9 @@ class BodySizeLimit:
             started = True
             await send(message)
 
+        # FastAPI turns a body-parse failure (our _BodyTooLarge included) into its
+        # own 400, so the exception rarely reaches here; the `over` flag is what
+        # counts: guarded_send drops that 400 and the 413 below goes out instead.
         try:
             await self.app(scope, counting_receive, guarded_send)
         except _BodyTooLarge:
@@ -310,7 +314,9 @@ async def predict_frame(
     """
     try:
         # Read frame
-        frame = _imdecode(_read_upload(file, _MAX_IMAGE_UPLOAD_BYTES))
+        # Blocking seek/read of up to 50 MB: off the event loop.
+        raw = await run_in_threadpool(_read_upload, file, _MAX_IMAGE_UPLOAD_BYTES)
+        frame = _imdecode(raw)
 
         if frame is None:
             raise HTTPException(status_code=400, detail="Invalid frame")

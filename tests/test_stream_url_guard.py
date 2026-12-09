@@ -62,6 +62,7 @@ BAD_URLS = [
     "http://169.254.169.254/latest/meta-data/",
     "https://internal.example/playlist.m3u8",
     "rtsp://",
+    "RTSP://cam/x",
     "rtsp:///no-host",
     "rtsp://cam/x\nfile:/etc/passwd",
     "",
@@ -86,7 +87,7 @@ def test_mjpeg_endpoints_refuse_non_camera_urls(
     vc.assert_not_called()
 
 
-@pytest.mark.parametrize("url", ["rtsp://10.0.0.9:554/live", "RTSPS://cam.local/s1"])
+@pytest.mark.parametrize("url", ["rtsp://10.0.0.9:554/live", "rtsps://cam.local/s1"])
 def test_rtsp_urls_are_opened(webapp: tuple, url: str) -> None:
     """A custom rtsp(s) URL still streams.
 
