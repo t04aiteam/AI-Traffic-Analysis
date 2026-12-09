@@ -6,9 +6,9 @@
 - [ ] `reason` on empty reads (`no_plate_box` / `plate_too_small` below ~40 px wide / `unreadable`) so the app can ask for a closer photo
 - [ ] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead
 - [ ] Rest of the 2026-12-08 security review (`~/audits/AI-Traffic-Analysis/SECURITY-REVIEW.md`): shared tracker state across requests (M2, under discussion), M3-M7 and Lows
-- [ ] Webapp (training dashboard + camera viewer) is not deployed anywhere known; C1/H4/H6 fixes take effect wherever it runs only after a restart
 
 ## Rejected
+- 2026-12-09: Restarting or deploying the webapp (training dashboard + camera viewer) after C1/H4/H6 · owner decision, disregarded; the fixes are in the code for whenever it runs
 - 2026-12-09: Auth on the three apps, CORS tightening (security review H2) · owner decision, no action
 - 2026-12-08: Rewrite git history to drop `webapp/rtsp_url.json` (security review H1) · owner decision, disregarded
 - 2026-12-08: Full-resolution overhead source frames · hard to obtain; plates at 7-30 px stay out of scope
