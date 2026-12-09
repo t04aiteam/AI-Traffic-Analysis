@@ -9,9 +9,11 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
+
+import yaml
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 import psutil
 
 router = APIRouter(prefix="/api/dashboard")
@@ -25,6 +27,27 @@ RUNS_DIR = REPO_ROOT / "runs"
 # Training state management
 training_jobs: Dict[str, Dict] = {}
 
+# The only architectures /training/start accepts, with their menu labels. model_type
+# goes straight to `YOLO(model)`, and ultralytics downloads any http(s) name and
+# unpickles it with weights_only=False, so a free string was unauthenticated remote
+# code execution (security review C1). Built-in YAML configs only: no file paths,
+# no URLs, no .pt checkpoints.
+TRAINABLE_MODELS: Dict[str, str] = {
+    "yolov8n.yaml": "YOLOv8 Nano",
+    "yolov8s.yaml": "YOLOv8 Small",
+    "yolov8m.yaml": "YOLOv8 Medium",
+    "yolov8l.yaml": "YOLOv8 Large",
+    "yolov9t.yaml": "YOLOv9 Tiny",
+    "yolov9s.yaml": "YOLOv9 Small",
+    "yolo11n.yaml": "YOLO11 Nano",
+    "yolo11s.yaml": "YOLO11 Small",
+    "yolo12n.yaml": "YOLO12 Nano",
+}
+
+# job_name names a directory under data/ and is an argv value, so no path
+# separators, no dots and no leading '-'.
+JOB_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+
 
 # Pydantic models
 class RoboflowDataset(BaseModel):
@@ -35,14 +58,55 @@ class RoboflowDataset(BaseModel):
 
 
 class TrainingConfig(BaseModel):
-    job_name: str
-    model_type: str  # e.g., "yolov8n.yaml", "yolov9t.yaml", "yolo11n.pt"
+    job_name: str = Field(pattern=JOB_NAME_PATTERN)
+    model_type: str
     roboflow_dataset: RoboflowDataset
     epochs: int = 100
     batch_size: int = 16
     image_size: int = 640
     device: str = "0"
     workers: int = 8
+
+    @field_validator("model_type")
+    @classmethod
+    def _allowlisted_model(cls, v: str) -> str:
+        """Accept only a built-in architecture from TRAINABLE_MODELS.
+
+        Args:
+            v: requested model_type.
+
+        Returns:
+            The value, unchanged.
+
+        Raises:
+            ValueError: when v is not in TRAINABLE_MODELS.
+        """
+        if v not in TRAINABLE_MODELS:
+            raise ValueError(f"model_type must be one of {sorted(TRAINABLE_MODELS)}")
+        return v
+
+
+def sanitize_dataset_yaml(path: Path) -> None:
+    """Rewrite a downloaded data.yaml as plain data without a `download` key.
+
+    ultralytics `exec()`s a dataset's `download` string (or runs it with bash) when
+    the val split is missing, so a dataset from someone else's Roboflow project
+    must not keep it.
+
+    Args:
+        path: data.yaml to rewrite in place.
+
+    Raises:
+        ValueError: when the file is not a plain YAML mapping.
+    """
+    try:
+        data = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as e:
+        raise ValueError(f"data.yaml is not plain YAML: {e}") from e
+    if not isinstance(data, dict):
+        raise ValueError("data.yaml is not a mapping")
+    data.pop("download", None)
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
 # ====================== MODEL LIBRARY ======================
@@ -141,15 +205,8 @@ async def download_model(category: str, filename: str):
 async def list_available_models():
     """List available model architectures for training."""
     models = [
-        {"name": "YOLOv8 Nano", "value": "yolov8n.yaml", "type": "detection"},
-        {"name": "YOLOv8 Small", "value": "yolov8s.yaml", "type": "detection"},
-        {"name": "YOLOv8 Medium", "value": "yolov8m.yaml", "type": "detection"},
-        {"name": "YOLOv8 Large", "value": "yolov8l.yaml", "type": "detection"},
-        {"name": "YOLOv9 Tiny", "value": "yolov9t.yaml", "type": "detection"},
-        {"name": "YOLOv9 Small", "value": "yolov9s.yaml", "type": "detection"},
-        {"name": "YOLO11 Nano", "value": "yolo11n.yaml", "type": "detection"},
-        {"name": "YOLO11 Small", "value": "yolo11s.yaml", "type": "detection"},
-        {"name": "YOLO12 Nano", "value": "yolo12n.yaml", "type": "detection"},
+        {"name": name, "value": value, "type": "detection"}
+        for value, name in TRAINABLE_MODELS.items()
     ]
     return {"models": models}
 
@@ -194,6 +251,7 @@ async def run_training_job(job_id: str, config: TrainingConfig):
             dataset_dir
         )
         data_yaml_path = dataset_path / "data.yaml"
+        sanitize_dataset_yaml(data_yaml_path)
         
         # Prepare training command
         training_jobs[job_id]["status"] = "training"
@@ -303,7 +361,7 @@ async def start_training(config: TrainingConfig, background_tasks: BackgroundTas
         "status": "queued",
         "progress": 0,
         "message": "Job queued",
-        "config": config.dict(),
+        "config": config.model_dump(),
         "started_at": datetime.now().isoformat(),
         "epoch": 0,
         "total_epochs": config.epochs

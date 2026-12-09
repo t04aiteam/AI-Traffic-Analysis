@@ -23,7 +23,9 @@ def _png_bytes(h=32, w=96, val=200):
 
 
 def _files(n=6):
-    return [("files", (f"c{i}.png", _png_bytes(val=180 + i), "image/png")) for i in range(n)]
+    return [
+        ("files", (f"c{i}.png", _png_bytes(val=180 + i), "image/png")) for i in range(n)
+    ]
 
 
 def test_health():
@@ -54,3 +56,26 @@ def test_fuse_unknown_engine_400():
 def test_fuse_no_files_400():
     r = client.post("/fuse?engine=mflpr2", files=[])
     assert r.status_code in (400, 422)
+
+
+def test_fuse_scale_above_4_is_422():
+    """Same scale cap as the in-process API (security review H3)."""
+    r = client.post("/fuse?engine=mflpr2&scale=5", files=_files(2))
+    assert r.status_code == 422
+
+
+def test_fuse_mflpr2_output_over_budget_is_400():
+    """600x600 crops at scale 2 = 1.44 MP out: refused before the engine runs."""
+    big = [
+        ("files", (f"b{i}.png", _png_bytes(600, 600), "image/png")) for i in range(2)
+    ]
+    r = client.post("/fuse?engine=mflpr2&scale=2", files=big)
+    assert r.status_code == 400
+    assert "pixels" in r.json()["detail"]
+
+
+def test_fuse_too_many_frames_is_400():
+    """More than 64 crops is refused (mf-lpr2 CPU time grows with crop count)."""
+    r = client.post("/fuse?engine=eott", files=_files(65))
+    assert r.status_code == 400
+    assert "frames" in r.json()["detail"]

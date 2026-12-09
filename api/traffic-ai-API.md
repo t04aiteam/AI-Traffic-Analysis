@@ -94,7 +94,7 @@ entire clip automatically. Need the restored image only, no OCR → `POST /fuse`
 | `license_plate` | str \| null | — | best OCR text for the vehicle's plate (from `/predict/frame`, `/predict/batch`) |
 | `confidence` | float \| null | — | OCR confidence for `license_plate`, `null` if not read |
 | `engine` | str | default `mflpr2` | fusion engine — `mflpr2` (color restore) \| `eott` (binarized) |
-| `scale` | int | default `1` | fusion upscale factor — applied by `mflpr2`, **ignored by `eott`** |
+| `scale` | int | default `1`, range 1–4 | fusion upscale factor — applied by `mflpr2`, **ignored by `eott`** |
 
 ---
 
@@ -264,7 +264,7 @@ in-process here.
 |---|---|---|---|
 | files | file[] | Required, N crops | same-size, ordered crops of one plate |
 | engine | str | `mflpr2` | `mflpr2` \| `eott` |
-| scale | int | `1` | upscale factor, `mflpr2` only |
+| scale | int | `1` | upscale factor 1–4, `mflpr2` only |
 
 **Example — curl**
 
@@ -283,6 +283,8 @@ curl -X POST 'http://10.8.0.16:7862/fuse?engine=mflpr2&scale=2' \
 decodable file → `400 {"detail":"no decodable frames"}`; engine failure
 (e.g. mismatched crop sizes) → `500 {"detail":"<engine> failed: ..."}`.
 
+`scale` outside 1–4 or `max_frames` outside 1–64 → `422`; an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) or more than 64 crops → `400`.
+
 ### 9. Fuse + dual-OCR one plate's crop burst
 
 **POST `/predict/plates/multiframe`**
@@ -297,8 +299,8 @@ don't need to already match).
 |---|---|---|---|
 | files | file[] | Required, N crops | crops of one plate, any size |
 | engine | str | `mflpr2` | `mflpr2` \| `eott` |
-| scale | int | `1` | upscale factor, `mflpr2` only |
-| max_frames | int | `32` | cap on crops fused |
+| scale | int | `1` | upscale factor 1–4, `mflpr2` only |
+| max_frames | int | `32` | cap on crops fused, 1–64 |
 
 **Example — curl**
 
@@ -329,6 +331,8 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/multiframe?engine=mflpr2&scal
 **Errors specific to this endpoint:** `engine` invalid → `400`; no valid crops
 → `400 {"detail":"no valid plate crops"}`; fusion engine unavailable → `503`.
 
+`scale` outside 1–4 or `max_frames` outside 1–64 → `422`; an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) or more than 64 crops → `400`.
+
 ### 10. Detect + track + fuse + OCR plates in a video
 
 **POST `/predict/plates/video`**
@@ -343,9 +347,9 @@ with one or more plates.
 |---|---|---|---|
 | file | file | Required | one video |
 | engine | str | `mflpr2` | `mflpr2` \| `eott` |
-| scale | int | `1` | upscale factor, `mflpr2` only |
+| scale | int | `1` | upscale factor 1–4, `mflpr2` only |
 | min_frames | int | `8` | min track length to attempt fusion |
-| max_frames | int | `32` | cap on crops fused per track |
+| max_frames | int | `32` | cap on crops fused per track, 1–64 |
 
 **Example — curl**
 
@@ -368,6 +372,8 @@ Array, one entry per plate track:
 **Errors specific to this endpoint:** `engine` invalid or video undecodable →
 `400`; fusion engine unavailable → `503`.
 
+`scale` outside 1–4 or `max_frames` outside 1–64 → `422`. A track whose `mflpr2` output would exceed 1,000,000 pixels (largest crop H×W×scale²) is returned as `{track_id, n_frames, engine, fast: null, ppocr: null, plate: "", error}`; the other tracks are still read.
+
 ### 11. Read plates from any image, type auto-detected
 
 **POST `/predict/plates/auto`**
@@ -385,7 +391,7 @@ For callers that cannot tell close-ups from scenes. Each image is routed:
 | Field | Type | Required/Default | Description |
 |---|---|---|---|
 | files | file[] | Required, 1..N | images (any type) and/or zips of images |
-| same_plate | bool | `false` | `true`: all images are crops of one plate, fused (`mflpr2`, scale 1) into one reading |
+| same_plate | bool | `false` | `true`: all images are crops of one plate, fused (`mflpr2`, scale 1) into one reading; images over 1 MP are shrunk first |
 
 **Example — curl**
 

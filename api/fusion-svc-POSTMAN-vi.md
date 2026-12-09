@@ -125,7 +125,7 @@ Truyền ở tab **Params**. Cả hai đều tuỳ chọn.
 | Tham số  | Kiểu   | Giá trị             | Ý nghĩa                                                          |
 | -------- | ------ | ------------------- | --------------------------------------------------------------- |
 | `engine` | string | `mflpr2` \| `eott`  | engine gộp (mặc định `mflpr2`). `eott` xuất ảnh nhị phân.        |
-| `scale`  | int    | `1`–`8` (mặc định `1`) | hệ số phóng to — **`mflpr2` áp dụng, `eott` bỏ qua**          |
+| `scale`  | int    | `1`–`4` (mặc định `1`) | hệ số phóng to — **`mflpr2` áp dụng, `eott` bỏ qua**          |
 
 Không có lựa chọn model/weights và không có cấu hình env phải lo — hai engine cố
 định và luôn sẵn sàng khi server đã chạy.

@@ -176,8 +176,8 @@ một clip không liên quan.
 | `/predict/batch` | `format` | `media`\|`json` | ảnh/mp4 đã chú thích (mặc định) hoặc JSON detections/tracks |
 | `/predict/batch` | `frame_stride` | int | với input video: xử lý mỗi N frame (mặc định 1) |
 | `multiframe` / `video` / `fuse` | `engine` | `mflpr2`\|`eott` | engine gộp (mặc định `mflpr2`); `eott` xuất nhị phân |
-| `multiframe` / `video` / `fuse` | `scale` | int | hệ số phóng to — `mflpr2` áp dụng, **`eott` bỏ qua** |
-| `multiframe` / `video` | `max_frames` | int | giới hạn số crop/frame gộp (mặc định 32) |
+| `multiframe` / `video` / `fuse` | `scale` | int | hệ số phóng to 1–4 — `mflpr2` áp dụng, **`eott` bỏ qua** |
+| `multiframe` / `video` | `max_frames` | int | giới hạn số crop/frame gộp, 1–64 (mặc định 32) |
 | `video` | `min_frames` | int | độ dài track tối thiểu để gộp (mặc định 8) |
 | `plates/auto` | `same_plate` | bool | `true`: mọi file là crop của cùng một biển, gộp thành một kết quả (mặc định `false`) |
 

@@ -165,6 +165,11 @@ async function startTraining() {
         alert('Please enter a job name');
         return;
     }
+    // Same rule as JOB_NAME_PATTERN in webapp/backend/dashboard_api.py.
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(jobName)) {
+        alert('Job name: letters, digits, _ and - only, up to 64 characters, starting with a letter or digit');
+        return;
+    }
     if (!modelType) {
         alert('Please select a model architecture');
         return;
@@ -208,7 +213,11 @@ async function startTraining() {
         const result = await response.json();
 
         if (!response.ok) {
-            throw new Error(result.detail || 'Failed to start training');
+            // FastAPI validation errors (422) carry a list of {loc, msg}.
+            const detail = Array.isArray(result.detail)
+                ? result.detail.map(d => `${d.loc.slice(-1)[0]}: ${d.msg}`).join('; ')
+                : result.detail;
+            throw new Error(detail || 'Failed to start training');
         }
 
         alert(`Training started successfully! Job ID: ${result.job_id}`);

@@ -3,7 +3,7 @@ Copyright (C) 2023 TonAI
 Traffic AI Service - FastAPI Backend for License Plate Recognition
 """
 
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import FastAPI, File, UploadFile, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -23,8 +23,19 @@ from types import SimpleNamespace
 logger = logging.getLogger(__name__)
 
 from utils.traffic_analysis import TrafficAnalysisService
-from utils.fusion_client import fuse as fusion_fuse, FusionUnavailable
-from utils.plate_burst import resize_burst_to_common, select_burst_window
+from utils.fusion_client import (
+    MAX_FUSED_PIXELS,
+    MAX_FUSION_FRAMES,
+    MAX_SCALE,
+    FusionInputError,
+    FusionUnavailable,
+    fuse as fusion_fuse,
+)
+from utils.plate_burst import (
+    fit_burst_to_pixels,
+    resize_burst_to_common,
+    select_burst_window,
+)
 from utils.plate_router import PlateRead, read_plate
 from utils.plate_router import route as route_plate
 from utils.plate_text import pick_plate
@@ -693,8 +704,8 @@ def _dual_ocr(crop: np.ndarray) -> tuple:
 def predict_plates_multiframe(
     files: List[UploadFile] = File(...),
     engine: str = "mflpr2",
-    scale: int = 1,
-    max_frames: int = 32,
+    scale: int = Query(1, ge=1, le=MAX_SCALE),
+    max_frames: int = Query(32, ge=1, le=MAX_FUSION_FRAMES),
 ):
     """Fuse a burst of one plate's crops, then dual-OCR the restored plate.
 
@@ -708,7 +719,7 @@ def predict_plates_multiframe(
         {engine, frames_used, fast, ppocr, plate}.
 
     Raises:
-        HTTPException: 400 on a bad engine or no decodable crop, 503 when fusion is unavailable.
+        HTTPException: 400 on a bad engine, no decodable crop or a fusion limit, 503 when fusion is unavailable.
     """
     if engine not in ("mflpr2", "eott"):
         raise HTTPException(status_code=400, detail=f"unknown engine: {engine!r}")
@@ -719,6 +730,8 @@ def predict_plates_multiframe(
     crops = resize_burst_to_common(crops)
     try:
         restored = fusion_fuse(crops, engine=engine, scale=scale)
+    except FusionInputError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except FusionUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
     fast, ppocr = _dual_ocr(restored)
@@ -874,7 +887,7 @@ def predict_plates_auto(
         {results: [item per image]}, or one 'fused' item when same_plate.
 
     Raises:
-        HTTPException: 400 when no image decodes, 503 when same_plate fusion is unavailable.
+        HTTPException: 400 when no image decodes or same_plate breaks a fusion limit, 503 when same_plate fusion is unavailable.
     """
     inputs = _auto_inputs(files)
     images = [(n, img) for n, img, err in inputs if err is None]
@@ -882,11 +895,16 @@ def predict_plates_auto(
         raise HTTPException(status_code=400, detail="no decodable images in upload")
 
     if same_plate and len(images) > 1:
-        crops = resize_burst_to_common(
-            select_burst_window([img for _, img in images], 32)
+        # Whole images, not plate crops: shrink to the fusion pixel budget so a
+        # full-HD burst is read instead of refused.
+        crops = fit_burst_to_pixels(
+            resize_burst_to_common(select_burst_window([img for _, img in images], 32)),
+            MAX_FUSED_PIXELS,
         )
         try:
             restored = fusion_fuse(crops, engine="mflpr2", scale=1)
+        except FusionInputError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except FusionUnavailable as e:
             raise HTTPException(status_code=503, detail=str(e))
         (read,) = _closeup_reads(restored)
@@ -932,7 +950,7 @@ def predict_plates_auto(
 def fuse_plates(
     files: List[UploadFile] = File(...),
     engine: str = "mflpr2",
-    scale: int = 1,
+    scale: int = Query(1, ge=1, le=MAX_SCALE),
 ):
     """Multi-frame plate fusion (image-only, no OCR). Returns a restored plate PNG.
 
@@ -948,7 +966,7 @@ def fuse_plates(
         StreamingResponse with the restored plate PNG.
 
     Raises:
-        HTTPException: 400 on a bad engine or no decodable frame, 500 when fusion or encoding fails.
+        HTTPException: 400 on a bad engine, no decodable frame or a fusion limit, 500 when fusion or encoding fails.
     """
     if engine not in ("mflpr2", "eott"):
         raise HTTPException(status_code=400, detail=f"unknown engine: {engine!r}")
@@ -957,6 +975,8 @@ def fuse_plates(
         raise HTTPException(status_code=400, detail="no decodable frames")
     try:
         out = fusion_fuse(crops, engine=engine, scale=scale)
+    except FusionInputError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"{engine} failed: {e}")
     ok, buf = cv2.imencode(".png", out)
@@ -998,9 +1018,9 @@ def _read_video_frames(data: bytes) -> list:
 def predict_plates_video(
     file: UploadFile = File(...),
     engine: str = "mflpr2",
-    scale: int = 1,
-    min_frames: int = 8,
-    max_frames: int = 32,
+    scale: int = Query(1, ge=1, le=MAX_SCALE),
+    min_frames: int = Query(8, ge=1),
+    max_frames: int = Query(32, ge=1, le=MAX_FUSION_FRAMES),
 ):
     """Detect and track plates across a video, fuse each track's burst, dual-OCR it.
 
@@ -1015,7 +1035,7 @@ def predict_plates_video(
         [{track_id, n_frames, engine, fast, ppocr, plate}].
 
     Raises:
-        HTTPException: 400 on a bad engine or undecodable video, 503 when fusion is unavailable.
+        HTTPException: 400 on a bad engine, undecodable video or a fusion limit, 503 when fusion is unavailable.
     """
     if engine not in ("mflpr2", "eott"):
         raise HTTPException(status_code=400, detail=f"unknown engine: {engine!r}")
@@ -1033,6 +1053,20 @@ def predict_plates_video(
         crops = resize_burst_to_common(crops)
         try:
             restored = fusion_fuse(crops, engine=engine, scale=scale)
+        except FusionInputError as e:
+            # One oversized track must not discard the plates already read.
+            results.append(
+                {
+                    "track_id": int(track_id),
+                    "n_frames": len(crops),
+                    "engine": engine,
+                    "fast": None,
+                    "ppocr": None,
+                    "plate": "",
+                    "error": str(e),
+                }
+            )
+            continue
         except FusionUnavailable as e:
             raise HTTPException(status_code=503, detail=str(e))
         fast, ppocr = _dual_ocr(restored)
