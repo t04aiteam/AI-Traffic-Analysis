@@ -632,10 +632,9 @@ route of the standalone fusion sidecar, served in-process here.</p>
 <code>400 {&quot;detail&quot;:&quot;no decodable frames&quot;}</code>; engine failure
 (e.g. mismatched crop sizes) →
 <code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>.</p>
-<p><code>scale</code> outside 1–4 or <code>max_frames</code> outside
-1–64 → <code>422</code>; an <code>mflpr2</code> output over 1,000,000
-pixels (largest crop H×W×scale²) or more than 64 crops →
-<code>400</code>.</p>
+<p><code>scale</code> outside 1–4 → <code>422</code>; an
+<code>mflpr2</code> output over 1,000,000 pixels (largest crop
+H×W×scale²) or more than 64 crops → <code>400</code>.</p>
 <h3 id="fuse-dual-ocr-one-plates-crop-burst">9. Fuse + dual-OCR one
 plate’s crop burst</h3>
 <p><strong>POST <code>/predict/plates/multiframe</code></strong></p>
@@ -739,9 +738,10 @@ read a plate</td>
 <code>400 {&quot;detail&quot;:&quot;no valid plate crops&quot;}</code>; fusion engine
 unavailable → <code>503</code>.</p>
 <p><code>scale</code> outside 1–4 or <code>max_frames</code> outside
-1–64 → <code>422</code>; an <code>mflpr2</code> output over 1,000,000
-pixels (largest crop H×W×scale²) or more than 64 crops →
-<code>400</code>.</p>
+1–64 → <code>422</code>; more crops than <code>max_frames</code> are
+subsampled evenly (<code>frames_used</code> shows the count); an
+<code>mflpr2</code> output over 1,000,000 pixels (largest crop
+H×W×scale²) → <code>400</code>.</p>
 <h3 id="detect-track-fuse-ocr-plates-in-a-video">10. Detect + track +
 fuse + OCR plates in a video</h3>
 <p><strong>POST <code>/predict/plates/video</code></strong></p>
@@ -827,9 +827,10 @@ with one file), <code>type</code> = <code>closeup</code>,
 full-frame close-ups: the plate detector does not read a plate that
 fills the frame (0 of 45 front views), whole-image OCR reads 45 of 45. A
 large close-up takes about 9 s.</li>
-<li>With no vehicle detected and a plate box covering 5% or more of the
-image (the detector boxed part of a close-up plate), the whole image is
-read too, and its plate wins when it reads one.</li>
+<li>With no vehicle detected and a readable plate box covering 5% or
+more of the image (the detector boxed part of a close-up plate), the
+whole image is read too; a non-empty whole-image plate replaces the crop
+read.</li>
 <li>No whole-image read when the vehicle detector counts 3 or more
 vehicles and no crop reads a plate: that is a street scene, where
 reading all text in the image is slow and can join text from different
@@ -867,9 +868,10 @@ with its raw OCR text (<code>type</code> = <code>closeup</code>).</li>
 <td>same_plate</td>
 <td>bool</td>
 <td><code>false</code></td>
-<td><code>true</code>: all images are crops of one plate, fused
-(<code>mflpr2</code>, scale 1) into one reading; images over 1 MP are
-shrunk first</td>
+<td><code>true</code>: all images are crops of one plate; up to 32
+evenly spaced images are fused (<code>mflpr2</code>, scale 1) into one
+reading (<code>frames_used</code> shows the count); images over 1 MP are
+shrunk first; ignored with a single image</td>
 </tr>
 </tbody>
 </table>
