@@ -1,6 +1,6 @@
 # Traffic AI API · Quick reference
 
-Base URL: `http://10.8.0.16:7862` (c09 VPN) or `http://192.168.103.222:7862` (office LAN), same server · Uploads: `multipart/form-data` · Query params in the URL · CPU server: 2-25 s per image
+Base URL: `http://10.8.0.16:7862` (c09 VPN) or `http://192.168.103.222:7862` (office LAN), same server · Uploads: `multipart/form-data` · Query params in the URL · CPU server; `/predict/plates/auto`, one request at a time: ~2.5 s per street photo or plate crop, ~9 s per large close-up; slower when requests arrive together
 
 ## What to send where
 

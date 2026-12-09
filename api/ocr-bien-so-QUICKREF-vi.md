@@ -1,6 +1,6 @@
 # Traffic AI API · Tra cứu nhanh
 
-Base URL: `http://10.8.0.16:7862` (qua VPN c09) hoặc `http://192.168.103.222:7862` (mạng LAN văn phòng), cùng một server · Upload: `multipart/form-data` · Tham số query trên URL · Server CPU: 2-25 s mỗi ảnh
+Base URL: `http://10.8.0.16:7862` (qua VPN c09) hoặc `http://192.168.103.222:7862` (mạng LAN văn phòng), cùng một server · Upload: `multipart/form-data` · Tham số query trên URL · Server CPU; `/predict/plates/auto`, gửi từng ảnh một: ~2,5 s mỗi ảnh đường phố hoặc ảnh crop biển số, ~9 s mỗi ảnh chụp cận cỡ lớn; chậm hơn khi nhiều request đến cùng lúc
 
 ## Gửi gì vào đâu
 

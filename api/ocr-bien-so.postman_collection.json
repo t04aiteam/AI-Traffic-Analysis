@@ -171,13 +171,15 @@
             {
               "key": "files",
               "type": "file",
-              "src": []
+              "src": [],
+              "description": "plate image or zip of images (repeat the key for more files)"
             },
             {
               "key": "files",
               "type": "file",
               "src": [],
-              "disabled": true
+              "disabled": true,
+              "description": "plate image or zip of images (repeat the key for more files)"
             }
           ]
         },
@@ -196,11 +198,11 @@
               "key": "same_plate",
               "value": "true",
               "disabled": true,
-              "description": "all files are crops of ONE plate: fuse into one reading"
+              "description": "all files are crops of ONE plate: fuse (mflpr2, scale 1) into one reading; images over 1 MP are shrunk first"
             }
           ]
         },
-        "description": "Any plate image(s): close-up, crop or street scene. One result per image in results[]; use results[i].plate."
+        "description": "Any plate image(s): close-up, plate crop or street scene, or zips of them. One result per image in results[] in upload order; use results[i].plate (\"\" when nothing was read).\n\nRouting: plate boxes are detected and each crop is read first (type scene). If no crop reads a plate, the whole image is read (type closeup, fallback true, the normal path for close-ups). With no vehicle and a plate box covering 5% or more of the image, the whole image is read too and its plate wins. With 3 or more vehicles and no crop read, there is no whole-image read. Nothing read and no plate box: the whole-image read is returned with its raw OCR text (type closeup).\n\nTime on the server, one request at a time: street photo ~2.5 s, plate crop 2.0-2.5 s, large close-up ~9 s. Videos and undecodable files get {type: error} items; all files undecodable -> 400."
       },
       "id": "a16bcf0b-9611-492f-85a4-28183f871f24"
     },
@@ -244,17 +246,20 @@
             {
               "key": "files",
               "type": "file",
-              "src": []
+              "src": [],
+              "description": "plate crop (repeat the key for each crop of the same plate)"
             },
             {
               "key": "files",
               "type": "file",
-              "src": []
+              "src": [],
+              "description": "plate crop (repeat the key for each crop of the same plate)"
             },
             {
               "key": "files",
               "type": "file",
-              "src": []
+              "src": [],
+              "description": "plate crop (repeat the key for each crop of the same plate)"
             }
           ]
         },
@@ -271,19 +276,23 @@
           "query": [
             {
               "key": "engine",
-              "value": "mflpr2"
+              "value": "mflpr2",
+              "description": "mflpr2 (color-restored, uses scale) or eott (binarized, ignores scale)"
             },
             {
               "key": "scale",
-              "value": "2"
+              "value": "2",
+              "description": "upscale factor 1-4, mflpr2 only (default 1)"
             },
             {
               "key": "max_frames",
               "value": "32",
-              "disabled": true
+              "disabled": true,
+              "description": "cap on crops fused, 1-64 (default 32)"
             }
           ]
-        }
+        },
+        "description": "Crops of ONE plate (a burst) -> fused, then read by both OCR engines. Returns {engine, frames_used, fast, ppocr, plate}. scale outside 1-4 or max_frames outside 1-64 -> 422; mflpr2 output over 1,000,000 px (largest crop HxWxscale^2) or more than 64 crops -> 400."
       },
       "id": "5dc5b822-fe09-4066-9b49-ed34b1d4afd0"
     },
@@ -298,7 +307,8 @@
             {
               "key": "file",
               "type": "file",
-              "src": []
+              "src": [],
+              "description": "video file"
             }
           ]
         },
@@ -315,25 +325,30 @@
           "query": [
             {
               "key": "engine",
-              "value": "mflpr2"
+              "value": "mflpr2",
+              "description": "mflpr2 or eott"
             },
             {
               "key": "scale",
               "value": "1",
-              "disabled": true
+              "disabled": true,
+              "description": "upscale factor 1-4, mflpr2 only (default 1)"
             },
             {
               "key": "min_frames",
               "value": "8",
-              "disabled": true
+              "disabled": true,
+              "description": "skip tracks with fewer plate crops (default 8)"
             },
             {
               "key": "max_frames",
               "value": "32",
-              "disabled": true
+              "disabled": true,
+              "description": "cap on crops fused per track, 1-64 (default 32)"
             }
           ]
-        }
+        },
+        "description": "Video -> vehicles tracked, each track's plate crops fused and read. scale outside 1-4 or max_frames outside 1-64 -> 422. A track whose mflpr2 output would exceed 1,000,000 px comes back with plate \"\" and an error field; other tracks are still read."
       },
       "id": "7b487d25-bfe3-4b1f-84c8-4ae233a38c55"
     },
@@ -348,12 +363,14 @@
             {
               "key": "files",
               "type": "file",
-              "src": []
+              "src": [],
+              "description": "plate crop (repeat the key for each crop)"
             },
             {
               "key": "files",
               "type": "file",
-              "src": []
+              "src": [],
+              "description": "plate crop (repeat the key for each crop)"
             }
           ]
         },
@@ -368,14 +385,17 @@
           "query": [
             {
               "key": "engine",
-              "value": "mflpr2"
+              "value": "mflpr2",
+              "description": "mflpr2 or eott"
             },
             {
               "key": "scale",
-              "value": "2"
+              "value": "2",
+              "description": "upscale factor 1-4, mflpr2 only (default 1)"
             }
           ]
-        }
+        },
+        "description": "Crops of ONE plate -> restored plate image (image/png), no OCR. mflpr2 keeps the input size (x scale); eott returns a 264x88 black-and-white plate. scale outside 1-4 -> 422; mflpr2 output over 1,000,000 px or more than 64 crops -> 400."
       },
       "id": "5f0ed043-1618-43c7-a769-817d668e2d2a"
     }
