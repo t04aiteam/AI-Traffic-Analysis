@@ -5,10 +5,10 @@
 - [ ] `/predict/plates/auto` latency: close-ups run vehicle det + whole-image PP-OCR (~10 s alone, median 31 s at 3 concurrent on 8 CPUs); scene-routed images that fall back run both readers
 - [ ] `reason` on empty reads (`no_plate_box` / `plate_too_small` below ~40 px wide / `unreadable`) so the app can ask for a closer photo
 - [ ] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead
-- [ ] Auth on all three apps (security review H2): API key middleware on :7862, dashboard bound to localhost; CORS limited to the real frontend origin
 - [ ] Rest of the 2026-12-08 security review (`~/audits/my-project/SECURITY-REVIEW.md`): webapp SSRF `?url=` (H4), Roboflow key in `/training/jobs` (H6), upload/decode byte caps (M1), shared tracker state across requests (M2)
 
 ## Rejected
+- 2026-12-09: Auth on the three apps, CORS tightening (security review H2) · owner decision, no action
 - 2026-12-08: Rewrite git history to drop `webapp/rtsp_url.json` (security review H1) · owner decision, disregarded
 - 2026-12-08: Full-resolution overhead source frames · hard to obtain; plates at 7-30 px stay out of scope
 - 2026-11-26: Pad close-ups 2-3x before plate detection · 32/45 vs 45/45 for whole-image OCR + cleaning, and adds stray digits
