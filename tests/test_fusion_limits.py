@@ -339,3 +339,52 @@ def test_e2e_fuse_real_mflpr2_limits(api_real_fusion: TestClient) -> None:
     r = client.post("/fuse?engine=eott", files=many)
     assert r.status_code == 400
     assert time.perf_counter() - t < 5, "rejections must not run the engine"
+
+
+# ------------------------------------------------- review follow-ups (PR #5)
+
+
+def test_same_plate_downscales_large_frames_to_budget(api: tuple) -> None:
+    """same_plate takes any images: full-HD frames are shrunk to fit, not refused.
+
+    Args:
+        api: (client, fusion mock).
+    """
+    client, ff = api
+    files = [("files", (f"f{i}.png", _png(1080, 1920), "image/png")) for i in range(2)]
+    r = client.post("/predict/plates/auto?same_plate=true", files=files)
+    assert r.status_code == 200, r.text
+    assert r.json()["results"][0]["type"] == "fused"
+    crops = ff.call_args.args[0]
+    assert all(c.shape[0] * c.shape[1] <= MAX_FUSED_PIXELS for c in crops)
+    assert {c.shape for c in crops} == {crops[0].shape}
+    h, w = crops[0].shape[:2]
+    assert abs(w / h - 1920 / 1080) < 0.01, "aspect ratio kept"
+
+
+def test_video_track_over_limit_is_error_item_not_400(api: tuple) -> None:
+    """One track breaking a fusion limit must not discard the other tracks' plates.
+
+    Args:
+        api: (client, fusion mock).
+    """
+    import main
+
+    client, ff = api
+    main._read_video_frames = lambda data: [np.zeros((50, 50, 3), np.uint8)] * 8
+    main.traffic_service.collect_plate_bursts = lambda frames, **kw: {
+        1: [np.zeros((500, 250, 3), np.uint8)] * 8,
+        2: [np.zeros((40, 120, 3), np.uint8)] * 8,
+    }
+    ok = np.zeros((40, 120, 3), np.uint8)
+    ff.side_effect = [FusionInputError("fused output would be 2000000 pixels"), ok]
+    r = client.post(
+        "/predict/plates/video?scale=4",
+        files={"file": ("v.mp4", b"x", "video/mp4")},
+    )
+    assert r.status_code == 200, r.text
+    by_id = {t["track_id"]: t for t in r.json()}
+    assert "pixels" in by_id[1]["error"]
+    assert by_id[1]["plate"] == ""
+    assert by_id[2]["plate"] == "51A12345"
+    assert "error" not in by_id[2]

@@ -16,11 +16,12 @@
 
 ## Log
 
-### 2026-12-08 · Security fixes C1 (training RCE) + H3 (fusion OOM) [done]
+### 2026-12-08..2026-12-09 · Security fixes C1 (training RCE) + H3 (fusion OOM) [done]
 - **Goal:** close the two remotely triggerable issues from the review: unauthenticated code execution through the training dashboard, and one request OOM-killing the 8 GB prod container
 - **C1** (`webapp/backend/dashboard_api.py`): `model_type` went straight to `YOLO(model)`; ultralytics 8.4.68 downloads any `http(s)://` name and unpickles it (`ULTRALYTICS_SAFE_LOAD` off → `weights_only=False`). Now only the 9 YAML architectures in `TRAINABLE_MODELS` (also feeds `/training/models`, so menu and validator cannot drift); `job_name` must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` (built `data/roboflow_<job>` and an argv value); downloaded `data.yaml` is re-read with `safe_load` and its `download` key dropped (ultralytics `exec()`s it when val is missing). UI mirrors the job-name rule and prints 422 messages instead of `[object Object]`
 - **H3** (`utils/fusion_client.py`, `main.py`): `scale` was unbounded after fusion moved in-process (sidecar had `le=8`). Measured mf-lpr2: ~0.85 GB peak per output MP (2 MP → 1.8 GB), CPU time grows with crop count (128 crops of 250x1000 → 145 s); eott ignores scale (2000x3000 in → 0.23 GB). Limits: `scale` 1..4, `max_frames` 1..64 (422 at the endpoint), mflpr2 output ≤ 1,000,000 px (largest crop H×W×scale²) and ≤ 64 crops in `fuse()` (`FusionInputError` → 400, was 500/OOM). Docs EN+VI updated, HTML/docx rebuilt
 - **Tests:** 76 → 121 passing (+21 training guard, +24 fusion limits incl. one through the real mf-lpr2). Live smoke on a local instance with prod weights (:7871): 25/25, incl. new `scale=9 → 422` probe and `1.44 MP → 400` (the oversize check only runs after the cheap probe, so the smoke never OOMs an unpatched server)
+- **2026-12-09 PR #5 review fixes:** `same_plate` fused whole images, so a 1920x1080 burst (2.07 MP) became a 400; now shrunk to the 1 MP budget first (`fit_burst_to_pixels`, aspect kept). `/predict/plates/video` raised 400 mid-loop and threw away tracks already read; an over-limit track is now an error item (`plate: ""`, `error`). The standalone sidecar `fusion_svc/app.py` still allowed `scale` 8 with no pixel/frame cap; same limits copied there (it deploys on its own). Measured the 64-crop cap: 1 MP out → 1.6 GB peak, 47 s. Tests 132 (123 main + 9 sidecar)
 - **Not deployed yet:** `deploy/box222/deploy.sh stage` then `promote` (webapp is not deployed by that script)
 
 ### 2026-12-07 · `/predict/plates/auto`: one endpoint, image type auto-detected [done]

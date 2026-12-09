@@ -24,10 +24,10 @@ MAX_SCALE = 4
 """Largest upscale factor; 300x100 plate x4 = 0.48 MP out, ~0.6 GB peak."""
 
 MAX_FUSED_PIXELS = 1_000_000
-"""mf-lpr2 output budget (H*W*scale^2 of the largest crop), ~1.3 GB peak at 32 crops."""
+"""mf-lpr2 output budget (H*W*scale^2 of the largest crop): 1.3 GB peak / 22 s at 32 crops."""
 
 MAX_FUSION_FRAMES = 64
-"""Most crops fused in one call; /predict/plates/* default to 32."""
+"""Most crops fused in one call (1 MP at 64 crops: 1.6 GB peak, 47 s); default 32."""
 
 
 class FusionUnavailable(Exception):

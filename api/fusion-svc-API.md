@@ -62,7 +62,7 @@ kill $(ss -ltnp | grep ':8100' | grep -oP 'pid=\K[0-9]+')
 ### `POST /fuse`
 
 - **Body:** multipart `files` — N ordered, **same-size** crops of one plate.
-- **Query:** `engine` (`mflpr2`\|`eott`, default `mflpr2`), `scale` (int 1–8, default 1).
+- **Query:** `engine` (`mflpr2`\|`eott`, default `mflpr2`), `scale` (int 1–4, default 1). Limits: at most 64 crops; `mflpr2` output at most 1,000,000 pixels (largest crop H×W×scale²), else `400`.
 - **Returns:** `image/png` — the restored plate, **BGR-encoded**.
 
 ## Engines

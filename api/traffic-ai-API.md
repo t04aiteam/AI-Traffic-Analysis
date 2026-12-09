@@ -372,7 +372,7 @@ Array, one entry per plate track:
 **Errors specific to this endpoint:** `engine` invalid or video undecodable →
 `400`; fusion engine unavailable → `503`.
 
-`scale` outside 1–4 or `max_frames` outside 1–64 → `422`; an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) or more than 64 crops → `400`.
+`scale` outside 1–4 or `max_frames` outside 1–64 → `422`. A track whose `mflpr2` output would exceed 1,000,000 pixels (largest crop H×W×scale²) is returned as `{track_id, n_frames, engine, fast: null, ppocr: null, plate: "", error}`; the other tracks are still read.
 
 ### 11. Read plates from any image, type auto-detected
 
@@ -392,7 +392,7 @@ Why not plate detection first: on 45 close-up plate photos it returned 44 empty 
 | Field | Type | Required/Default | Description |
 |---|---|---|---|
 | files | file[] | Required, 1..N | images (any type) and/or zips of images |
-| same_plate | bool | `false` | `true`: all images are crops of one plate, fused (`mflpr2`, scale 1) into one reading |
+| same_plate | bool | `false` | `true`: all images are crops of one plate, fused (`mflpr2`, scale 1) into one reading; images over 1 MP are shrunk first |
 
 **Example — curl**
 

@@ -361,7 +361,7 @@ async def start_training(config: TrainingConfig, background_tasks: BackgroundTas
         "status": "queued",
         "progress": 0,
         "message": "Job queued",
-        "config": config.dict(),
+        "config": config.model_dump(),
         "started_at": datetime.now().isoformat(),
         "epoch": 0,
         "total_epochs": config.epochs

@@ -786,9 +786,10 @@ a video with one or more plates.</p>
 <code>engine</code> invalid or video undecodable → <code>400</code>;
 fusion engine unavailable → <code>503</code>.</p>
 <p><code>scale</code> outside 1–4 or <code>max_frames</code> outside
-1–64 → <code>422</code>; an <code>mflpr2</code> output over 1,000,000
-pixels (largest crop H×W×scale²) or more than 64 crops →
-<code>400</code>.</p>
+1–64 → <code>422</code>. A track whose <code>mflpr2</code> output would
+exceed 1,000,000 pixels (largest crop H×W×scale²) is returned as
+<code>{track_id, n_frames, engine, fast: null, ppocr: null, plate: &quot;&quot;, error}</code>;
+the other tracks are still read.</p>
 <h3 id="read-plates-from-any-image-type-auto-detected">11. Read plates
 from any image, type auto-detected</h3>
 <p><strong>POST <code>/predict/plates/auto</code></strong></p>
@@ -838,7 +839,8 @@ returned 44 empty reads and 1 wrong plate, while whole-image OCR read
 <td>bool</td>
 <td><code>false</code></td>
 <td><code>true</code>: all images are crops of one plate, fused
-(<code>mflpr2</code>, scale 1) into one reading</td>
+(<code>mflpr2</code>, scale 1) into one reading; images over 1 MP are
+shrunk first</td>
 </tr>
 </tbody>
 </table>

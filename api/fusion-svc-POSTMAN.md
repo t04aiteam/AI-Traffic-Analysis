@@ -126,7 +126,7 @@ Pass these in the **Params** tab. Both optional.
 | Param    | Type | Values            | Meaning                                                       |
 | -------- | ---- | ----------------- | ------------------------------------------------------------- |
 | `engine` | string | `mflpr2` \| `eott` | fusion engine (default `mflpr2`). `eott` outputs binarized.  |
-| `scale`  | int  | `1`–`8` (default `1`) | upscale factor — **applied by `mflpr2`, ignored by `eott`** |
+| `scale`  | int  | `1`–`4` (default `1`) | upscale factor — **applied by `mflpr2`, ignored by `eott`** |
 
 There is no model/weights selection and no env config to worry about — the two
 engines are fixed and always available once the server is up.

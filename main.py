@@ -24,13 +24,18 @@ logger = logging.getLogger(__name__)
 
 from utils.traffic_analysis import TrafficAnalysisService
 from utils.fusion_client import (
+    MAX_FUSED_PIXELS,
     MAX_FUSION_FRAMES,
     MAX_SCALE,
     FusionInputError,
     FusionUnavailable,
     fuse as fusion_fuse,
 )
-from utils.plate_burst import resize_burst_to_common, select_burst_window
+from utils.plate_burst import (
+    fit_burst_to_pixels,
+    resize_burst_to_common,
+    select_burst_window,
+)
 from utils.plate_router import PlateRead, read_plate
 from utils.plate_router import route as route_plate
 from utils.plate_text import pick_plate
@@ -886,8 +891,11 @@ def predict_plates_auto(
         raise HTTPException(status_code=400, detail="no decodable images in upload")
 
     if same_plate and len(images) > 1:
-        crops = resize_burst_to_common(
-            select_burst_window([img for _, img in images], 32)
+        # Whole images, not plate crops: shrink to the fusion pixel budget so a
+        # full-HD burst is read instead of refused.
+        crops = fit_burst_to_pixels(
+            resize_burst_to_common(select_burst_window([img for _, img in images], 32)),
+            MAX_FUSED_PIXELS,
         )
         try:
             restored = fusion_fuse(crops, engine="mflpr2", scale=1)
@@ -1042,7 +1050,19 @@ def predict_plates_video(
         try:
             restored = fusion_fuse(crops, engine=engine, scale=scale)
         except FusionInputError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            # One oversized track must not discard the plates already read.
+            results.append(
+                {
+                    "track_id": int(track_id),
+                    "n_frames": len(crops),
+                    "engine": engine,
+                    "fast": None,
+                    "ppocr": None,
+                    "plate": "",
+                    "error": str(e),
+                }
+            )
+            continue
         except FusionUnavailable as e:
             raise HTTPException(status_code=503, detail=str(e))
         fast, ppocr = _dual_ocr(restored)

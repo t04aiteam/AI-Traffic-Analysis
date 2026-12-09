@@ -788,8 +788,10 @@ video có 1 hoặc nhiều biển số.</p>
 không hợp lệ hoặc video không giải mã được → <code>400</code>; fusion
 engine không sẵn sàng → <code>503</code>.</p>
 <p><code>scale</code> ngoài 1–4 hoặc <code>max_frames</code> ngoài 1–64
-→ <code>422</code>; output <code>mflpr2</code> quá 1.000.000 pixel (crop
-lớn nhất H×W×scale²) hoặc quá 64 crop → <code>400</code>.</p>
+→ <code>422</code>. Track có output <code>mflpr2</code> quá 1.000.000
+pixel (crop lớn nhất H×W×scale²) trả về
+<code>{track_id, n_frames, engine, fast: null, ppocr: null, plate: &quot;&quot;, error}</code>;
+các track khác vẫn được đọc.</p>
 <h3 id="đọc-biển-số-từ-ảnh-bất-kỳ-tự-nhận-loại-ảnh">11. Đọc biển số từ
 ảnh bất kỳ, tự nhận loại ảnh</h3>
 <p><strong>POST <code>/predict/plates/auto</code></strong></p>
@@ -839,7 +841,8 @@ này trả 44 kết quả rỗng và 1 biển sai, còn OCR cả ảnh đọc đ
 <td>bool</td>
 <td><code>false</code></td>
 <td><code>true</code>: mọi ảnh là crop của cùng một biển, gộp
-(<code>mflpr2</code>, scale 1) thành một kết quả</td>
+(<code>mflpr2</code>, scale 1) thành một kết quả; ảnh trên 1 MP được thu
+nhỏ trước</td>
 </tr>
 </tbody>
 </table>

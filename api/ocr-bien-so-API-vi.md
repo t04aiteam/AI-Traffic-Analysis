@@ -377,7 +377,7 @@ Mảng, mỗi entry là 1 track biển số:
 **Lỗi riêng của endpoint này:** `engine` không hợp lệ hoặc video không giải
 mã được → `400`; fusion engine không sẵn sàng → `503`.
 
-`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
+`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`. Track có output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) trả về `{track_id, n_frames, engine, fast: null, ppocr: null, plate: "", error}`; các track khác vẫn được đọc.
 
 ### 11. Đọc biển số từ ảnh bất kỳ, tự nhận loại ảnh
 
@@ -397,7 +397,7 @@ Vì sao không phát hiện biển trước: trên 45 ảnh chụp cận biển 
 | Field | Kiểu | Bắt buộc/Mặc định | Mô tả |
 |---|---|---|---|
 | files | file[] | Bắt buộc, 1..N | ảnh (loại bất kỳ) và/hoặc zip chứa ảnh |
-| same_plate | bool | `false` | `true`: mọi ảnh là crop của cùng một biển, gộp (`mflpr2`, scale 1) thành một kết quả |
+| same_plate | bool | `false` | `true`: mọi ảnh là crop của cùng một biển, gộp (`mflpr2`, scale 1) thành một kết quả; ảnh trên 1 MP được thu nhỏ trước |
 
 **Ví dụ — curl**
 
