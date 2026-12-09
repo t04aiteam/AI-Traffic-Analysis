@@ -809,7 +809,10 @@ def _auto_one(name: str, img: np.ndarray) -> dict:
     t0 = time.perf_counter()
     n_vehicles = traffic_service.count_vehicles(img)
     routed = route_plate(
-        n_vehicles, lambda: _closeup_reads(img), lambda: _scene_reads(img)
+        n_vehicles,
+        img.shape[0] * img.shape[1],
+        lambda: _closeup_reads(img),
+        lambda: _scene_reads(img),
     )
     secs = round(time.perf_counter() - t0, 2)
     logger.info(
@@ -867,10 +870,11 @@ def predict_plates_auto(
 ):
     """Read plates from any images, without saying whether they are close-ups or scenes.
 
-    Per image: the vehicle detector picks the first reader (vehicle found ->
-    plate detection + crop OCR, else whole-image OCR); an empty read from it falls
-    back to the other reader. `same_plate=true` treats all images as crops of
-    one plate and fuses them into a single reading.
+    Per image: plate detection + crop OCR first; whole-image OCR only when no crop
+    reads a plate (skipped at 3+ vehicles), or to check a large plate box on an
+    image with no vehicle (a close-up). `fallback: true` means the whole-image read
+    was used, which is normal for close-ups. `same_plate=true` treats all images as
+    crops of one plate and fuses them into a single reading.
 
     Returns `{results: [...]}` in upload order. Undecodable files and videos get
     `{source, type: "error", error}` items; all files undecodable -> 400.

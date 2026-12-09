@@ -1,0 +1,136 @@
+image,cap,det_sec,full_sec,plate,exact
+1.1TL.jpg,960,1.661,2.225,51A01234,True
+1.1TL.jpg,640,0.671,1.268,51A01234,True
+1.1TL.jpg,480,0.384,0.96,51A01234,True
+11.1TL.jpg,960,1.635,2.204,50H01234,True
+11.1TL.jpg,640,0.675,1.273,50H01234,True
+11.1TL.jpg,480,0.381,0.956,50H01234,True
+12.1TL.jpg,960,1.597,2.2,50F56789,True
+12.1TL.jpg,640,0.695,1.252,50F56789,True
+12.1TL.jpg,480,0.391,0.952,50F56789,True
+14.1.jpg,960,1.605,2.184,50G56789,True
+14.1.jpg,640,0.675,1.269,50G56789,True
+14.1.jpg,480,0.389,0.953,50G56789,True
+2.1TL.jpg,960,1.637,2.231,51N56789,True
+2.1TL.jpg,640,0.679,1.257,51N56789,True
+2.1TL.jpg,480,0.377,0.976,51N56789,True
+3.1TL.jpg,960,1.628,2.224,51L01234,True
+3.1TL.jpg,640,0.674,1.259,51L01234,True
+3.1TL.jpg,480,0.376,0.962,51L01234,True
+4.1TL.jpg,960,1.657,2.219,51M56789,True
+4.1TL.jpg,640,0.681,1.271,51M56789,True
+4.1TL.jpg,480,0.38,0.978,51M56789,True
+Biển số Phú Thọ/1.1.jpg,960,0.784,1.194,19CD45678,True
+Biển số Phú Thọ/1.1.jpg,640,0.304,0.745,19CD45678,True
+Biển số Phú Thọ/1.1.jpg,480,0.185,0.62,19CD45678,True
+Biển số Phú Thọ/10.1.jpg,960,0.874,1.285,19A01234,True
+Biển số Phú Thọ/10.1.jpg,640,0.326,0.729,19A01234,True
+Biển số Phú Thọ/10.1.jpg,480,0.185,0.61,19A01234,True
+Biển số Phú Thọ/11.1.jpg,960,0.78,1.195,19A12345,True
+Biển số Phú Thọ/11.1.jpg,640,0.31,0.732,19A12345,True
+Biển số Phú Thọ/11.1.jpg,480,0.186,0.612,19A12345,True
+Biển số Phú Thọ/12.1.jpg,960,0.765,1.206,19A56789,True
+Biển số Phú Thọ/12.1.jpg,640,0.374,0.809,19A56789,True
+Biển số Phú Thọ/12.1.jpg,480,0.188,0.615,19A56789,True
+Biển số Phú Thọ/13.1.jpg,960,0.764,1.186,19A45678,True
+Biển số Phú Thọ/13.1.jpg,640,0.373,0.799,19A45678,True
+Biển số Phú Thọ/13.1.jpg,480,0.185,0.607,19A45678,True
+Biển số Phú Thọ/14.1.jpg,960,1.592,2.17,19A12345,True
+Biển số Phú Thọ/14.1.jpg,640,0.689,1.246,19A12345,True
+Biển số Phú Thọ/14.1.jpg,480,0.378,0.945,19A12345,True
+Biển số Phú Thọ/15.1.jpg,960,1.583,2.25,19A45678,True
+Biển số Phú Thọ/15.1.jpg,640,0.698,1.238,19A45678,True
+Biển số Phú Thọ/15.1.jpg,480,0.379,0.943,19A45678,True
+Biển số Phú Thọ/16.1.jpg,960,1.574,2.155,19A01234,True
+Biển số Phú Thọ/16.1.jpg,640,0.686,1.311,19A01234,True
+Biển số Phú Thọ/16.1.jpg,480,0.388,0.942,19A01234,True
+Biển số Phú Thọ/17.1.jpg,960,1.576,2.178,19A56789,True
+Biển số Phú Thọ/17.1.jpg,640,0.68,1.253,19A56789,True
+Biển số Phú Thọ/17.1.jpg,480,0.379,0.95,19A56789,True
+Biển số Phú Thọ/18.1.jpg,960,1.618,2.166,19A23456,True
+Biển số Phú Thọ/18.1.jpg,640,0.673,1.24,19A23456,True
+Biển số Phú Thọ/18.1.jpg,480,0.38,0.951,19A23456,True
+Biển số Phú Thọ/19.1.jpg,960,2.202,2.728,19A134567,True
+Biển số Phú Thọ/19.1.jpg,640,1.117,1.673,19A143456,False
+Biển số Phú Thọ/19.1.jpg,480,0.557,1.121,19A134567,True
+Biển số Phú Thọ/2.1.jpg,960,0.759,1.204,19CD01234,True
+Biển số Phú Thọ/2.1.jpg,640,0.305,0.725,19CD01234,True
+Biển số Phú Thọ/2.1.jpg,480,0.186,0.61,19CD01234,True
+Biển số Phú Thọ/20.1.jpg,960,2.353,2.901,19A145678,True
+Biển số Phú Thọ/20.1.jpg,640,1.101,1.716,19A145678,True
+Biển số Phú Thọ/20.1.jpg,480,0.567,1.13,19A145678,True
+Biển số Phú Thọ/21.1.jpg,960,2.128,2.732,19A101234,True
+Biển số Phú Thọ/21.1.jpg,640,0.926,1.511,19A101234,True
+Biển số Phú Thọ/21.1.jpg,480,0.528,1.192,19A101234,True
+Biển số Phú Thọ/22.1.jpg,960,2.136,2.881,19A123456,True
+Biển số Phú Thọ/22.1.jpg,640,1.101,1.691,19A123456,True
+Biển số Phú Thọ/22.1.jpg,480,0.56,1.121,19A123456,True
+Biển số Phú Thọ/23.1.jpg,960,2.354,2.955,19A112345,True
+Biển số Phú Thọ/23.1.jpg,640,1.447,1.863,19A112345,True
+Biển số Phú Thọ/23.1.jpg,480,0.659,1.176,19A112345,True
+Biển số Phú Thọ/24.1.jpg,960,1.618,2.241,19RM01234,True
+Biển số Phú Thọ/24.1.jpg,640,0.682,1.302,19RM01234,True
+Biển số Phú Thọ/24.1.jpg,480,0.384,1.017,19RM01234,True
+Biển số Phú Thọ/25.1.jpg,960,1.647,2.156,19RM12345,True
+Biển số Phú Thọ/25.1.jpg,640,0.676,1.252,19RM12345,True
+Biển số Phú Thọ/25.1.jpg,480,0.383,0.965,19RM12345,True
+Biển số Phú Thọ/26.1.jpg,960,1.619,2.18,19636NN01,True
+Biển số Phú Thọ/26.1.jpg,640,0.675,1.243,19636NN01,True
+Biển số Phú Thọ/26.1.jpg,480,0.382,0.952,19636NN01,True
+Biển số Phú Thọ/27.1.jpg,960,1.68,3.081,19636NN12,True
+Biển số Phú Thọ/27.1.jpg,640,0.688,1.266,19636NN12,True
+Biển số Phú Thọ/27.1.jpg,480,0.386,0.949,19636NN12,True
+Biển số Phú Thọ/28.1.jpg,960,1.618,2.251,19636NN34,True
+Biển số Phú Thọ/28.1.jpg,640,0.704,1.252,19636NN34,True
+Biển số Phú Thọ/28.1.jpg,480,0.414,1.092,19636NN34,True
+Biển số Phú Thọ/29.1.jpg,960,1.748,2.195,19636NN23,True
+Biển số Phú Thọ/29.1.jpg,640,0.722,1.271,19636NN23,True
+Biển số Phú Thọ/29.1.jpg,480,0.388,0.966,19636NN23,True
+Biển số Phú Thọ/3.1.jpg,960,0.77,1.195,19CD23456,True
+Biển số Phú Thọ/3.1.jpg,640,0.308,0.73,19CD23456,True
+Biển số Phú Thọ/3.1.jpg,480,0.189,0.616,19CD23456,True
+Biển số Phú Thọ/30.1.jpg,960,1.596,2.174,19636NN45,True
+Biển số Phú Thọ/30.1.jpg,640,0.683,1.264,19636NN45,True
+Biển số Phú Thọ/30.1.jpg,480,0.388,0.959,19636NN45,True
+Biển số Phú Thọ/31.1.jpg,960,1.652,2.227,19CD45678,True
+Biển số Phú Thọ/31.1.jpg,640,0.724,1.538,19CD45678,True
+Biển số Phú Thọ/31.1.jpg,480,0.39,1.102,19CD45678,True
+Biển số Phú Thọ/32.1.jpg,960,1.922,2.269,19CD23456,True
+Biển số Phú Thọ/32.1.jpg,640,0.692,1.296,19CD23456,True
+Biển số Phú Thọ/32.1.jpg,480,0.389,1.004,19CD23456,True
+Biển số Phú Thọ/33.1.jpg,960,2.94,2.358,19CD01234,True
+Biển số Phú Thọ/33.1.jpg,640,0.695,1.265,19CD01234,True
+Biển số Phú Thọ/33.1.jpg,480,0.391,0.997,19CD01234,True
+Biển số Phú Thọ/34.1.jpg,960,2.96,3.008,19123NN123,True
+Biển số Phú Thọ/34.1.jpg,640,1.147,1.694,19123NN123,True
+Biển số Phú Thọ/34.1.jpg,480,0.563,1.135,19123NN123,True
+Biển số Phú Thọ/35.1.jpg,960,2.216,2.85,19123NN345,True
+Biển số Phú Thọ/35.1.jpg,640,0.946,1.643,19123NN345,True
+Biển số Phú Thọ/35.1.jpg,480,0.516,1.102,19123NN345,True
+Biển số Phú Thọ/36.1.jpg,960,2.205,2.833,19123NN012,True
+Biển số Phú Thọ/36.1.jpg,640,0.928,1.506,19123NN012,True
+Biển số Phú Thọ/36.1.jpg,480,0.524,1.086,19123NN012,True
+Biển số Phú Thọ/37.1.jpg,960,2.106,2.795,19AA01234,True
+Biển số Phú Thọ/37.1.jpg,640,0.997,1.528,19AA01234,True
+Biển số Phú Thọ/37.1.jpg,480,0.513,1.085,19AA01234,True
+Biển số Phú Thọ/38.1.jpg,960,2.198,3.112,19AM45678,True
+Biển số Phú Thọ/38.1.jpg,640,1.132,1.804,19AM45678,True
+Biển số Phú Thọ/38.1.jpg,480,0.582,1.172,19AM45678,True
+Biển số Phú Thọ/4.1.jpg,960,0.816,1.231,19CD12345,True
+Biển số Phú Thọ/4.1.jpg,640,0.315,0.754,19CD12345,True
+Biển số Phú Thọ/4.1.jpg,480,0.193,0.623,19CD12345,True
+Biển số Phú Thọ/5.1.jpg,960,0.807,1.449,19CD34567,True
+Biển số Phú Thọ/5.1.jpg,640,0.311,0.746,19CD34567,True
+Biển số Phú Thọ/5.1.jpg,480,0.198,0.621,19CD34567,True
+Biển số Phú Thọ/6.1.jpg,960,0.781,1.357,19636NN12,True
+Biển số Phú Thọ/6.1.jpg,640,0.323,0.742,19636NN12,True
+Biển số Phú Thọ/6.1.jpg,480,0.19,0.654,19636NN12,True
+Biển số Phú Thọ/7.1.jpg,960,0.869,1.283,19636NN01,True
+Biển số Phú Thọ/7.1.jpg,640,0.311,0.746,19636NN01,True
+Biển số Phú Thọ/7.1.jpg,480,0.191,0.63,19636NN01,True
+Biển số Phú Thọ/8.1.jpg,960,0.784,1.277,19636NN45,True
+Biển số Phú Thọ/8.1.jpg,640,0.308,0.748,19636NN45,True
+Biển số Phú Thọ/8.1.jpg,480,0.215,0.621,19636NN45,True
+Biển số Phú Thọ/9.1.jpg,960,0.772,1.21,19A23456,True
+Biển số Phú Thọ/9.1.jpg,640,0.309,0.769,19A23456,True
+Biển số Phú Thọ/9.1.jpg,480,0.198,0.701,19A23456,True

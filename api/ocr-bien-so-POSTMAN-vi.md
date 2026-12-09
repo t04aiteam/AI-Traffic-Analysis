@@ -148,7 +148,7 @@ một clip không liên quan.
   `ppocr.text`: trường này chứa mọi chữ trong ảnh (vd `330mm 51A 165mm 012.34`).
 - `type` là `closeup`, `scene`, `fused` (khi `same_plate=true`) hoặc `error`. Mục
   `error` chỉ ảnh hưởng file đó; request vẫn trả `200`.
-- `fallback: true` là bình thường: cách đọc đầu không ra gì nên đã dùng cách còn lại.
+- `fallback: true` là bình thường với ảnh chụp cận: không vùng cắt biển nào ra biển số nên đã đọc cả ảnh.
 - Mỗi ảnh mất khoảng 2-30 s trên server CPU; đặt timeout request trong Postman ≥ 300 s
   khi gửi nhiều ảnh.
 

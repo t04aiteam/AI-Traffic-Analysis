@@ -478,8 +478,8 @@ text in the image (e.g. <code>330mm 51A 165mm 012.34</code>).</li>
 <code>fused</code> (with <code>same_plate=true</code>) or
 <code>error</code>. An <code>error</code> item affects only that file;
 the request is still <code>200</code>.</li>
-<li><code>fallback: true</code> is normal: the first reader found
-nothing and the other one was used.</li>
+<li><code>fallback: true</code> is normal for close-ups: no plate crop
+read a plate, so the whole image was read.</li>
 <li>Expect 2-30 s per image on the CPU server; set Postman’s request
 timeout to ≥ 300 s for batches.</li>
 </ul>

@@ -1,0 +1,46 @@
+image,size,boxes,max_box_share,detect_sec,crop_step_sec,crop_plates,match,ppocr_raw
+1.1TL.jpg,2929x1592,1,0.013,0.37,0.5,,False,
+11.1TL.jpg,2929x1592,0,0.0,0.48,0.24,,False,
+12.1TL.jpg,2929x1592,0,0.0,0.25,0.18,,False,
+14.1.jpg,2929x1592,0,0.0,0.17,0.19,,False,
+2.1TL.jpg,2929x1592,1,0.005,0.21,0.42,,False,O
+3.1TL.jpg,2929x1592,1,0.014,0.22,0.71,,False,
+4.1TL.jpg,2929x1592,2,0.005,0.2,0.51,|,False,O|
+Biển số Phú Thọ/1.1.jpg,2040x512,1,0.347,0.16,1.74,,False,56.78
+Biển số Phú Thọ/10.1.jpg,1936x528,0,0.0,0.23,0.14,,False,
+Biển số Phú Thọ/11.1.jpg,1970x528,0,0.0,0.12,0.09,,False,
+Biển số Phú Thọ/12.1.jpg,1936x544,4,0.122,0.1,1.4,|||,False,567|520mm|89|A
+Biển số Phú Thọ/13.1.jpg,1964x544,1,0.191,0.12,1.04,,False,56.78
+Biển số Phú Thọ/14.1.jpg,1385x752,0,0.0,0.27,0.56,,False,
+Biển số Phú Thọ/15.1.jpg,1394x768,0,0.0,0.22,0.27,,False,
+Biển số Phú Thọ/16.1.jpg,1400x752,1,0.006,0.33,0.51,,False,330mm
+Biển số Phú Thọ/17.1.jpg,1407x768,1,0.008,0.27,0.52,,False,330mm
+Biển số Phú Thọ/18.1.jpg,1398x752,0,0.0,0.29,0.21,,False,
+Biển số Phú Thọ/19.1.jpg,1172x912,0,0.0,1.29,0.48,,False,
+Biển số Phú Thọ/2.1.jpg,2024x512,2,0.167,0.12,1.07,|,False,.34|CD
+Biển số Phú Thọ/20.1.jpg,1150x912,1,0.033,0.31,0.55,,False,8
+Biển số Phú Thọ/21.1.jpg,1177x896,1,0.005,0.29,0.37,,False,
+Biển số Phú Thọ/22.1.jpg,1166x912,0,0.0,0.41,0.37,,False,
+Biển số Phú Thọ/23.1.jpg,1159x912,1,0.018,0.41,0.52,,False,A
+Biển số Phú Thọ/24.1.jpg,1400x752,1,0.013,0.2,0.35,,False,1
+Biển số Phú Thọ/25.1.jpg,1407x768,0,0.0,0.26,0.22,,False,
+Biển số Phú Thọ/26.1.jpg,1398x752,0,0.0,0.27,0.28,,False,
+Biển số Phú Thọ/27.1.jpg,1403x768,2,0.007,0.17,0.31,|,False,330mm|
+Biển số Phú Thọ/28.1.jpg,1387x752,0,0.0,0.22,0.18,,False,
+Biển số Phú Thọ/29.1.jpg,1396x768,3,0.008,0.22,0.41,||,False,||330mm
+Biển số Phú Thọ/3.1.jpg,2008x512,1,0.033,0.1,0.31,,False,C
+Biển số Phú Thọ/30.1.jpg,1024x570,0,0.0,0.19,0.24,,False,
+Biển số Phú Thọ/31.1.jpg,1390x752,2,0.006,0.18,0.44,|,False,O|
+Biển số Phú Thọ/32.1.jpg,1024x559,1,0.008,0.29,0.31,,False,330mm
+Biển số Phú Thọ/33.1.jpg,1385x752,0,0.0,0.2,0.19,,False,
+Biển số Phú Thọ/34.1.jpg,1152x912,0,0.0,0.38,0.36,,False,
+Biển số Phú Thọ/35.1.jpg,1185x896,0,0.0,0.26,0.27,,False,
+Biển số Phú Thọ/36.1.jpg,1177x896,0,0.0,0.31,0.29,,False,
+Biển số Phú Thọ/37.1.jpg,1200x892,0,0.0,0.26,0.27,,False,
+Biển số Phú Thọ/38.1.jpg,1165x896,1,0.008,0.25,0.36,,False,190 mm
+Biển số Phú Thọ/4.1.jpg,2015x528,0,0.0,0.11,0.1,,False,
+Biển số Phú Thọ/5.1.jpg,2000x512,0,0.0,0.11,0.1,,False,
+Biển số Phú Thọ/6.1.jpg,2023x528,2,0.299,0.1,1.78,|,False,636-1|36-NN-1
+Biển số Phú Thọ/7.1.jpg,2047x528,1,0.221,0.09,0.92,,False,636-NN
+Biển số Phú Thọ/8.1.jpg,1985x528,0,0.0,0.09,0.09,,False,
+Biển số Phú Thọ/9.1.jpg,1980x528,1,0.087,0.1,0.44,,False,56

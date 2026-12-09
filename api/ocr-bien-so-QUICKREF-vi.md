@@ -92,7 +92,7 @@ Với video, trả `tracks` thay cho `detections`.
 **10 · `/predict/plates/auto`**
 ```json
 {"results": [
-  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": false, "vehicles": 0,
+  {"source": "1.1TL.jpg", "type": "closeup", "plate": "51A01234", "fallback": true, "vehicles": 0,
    "plates": [{"plate": "51A01234", "bbox": null, "detector_confidence": null,
                "fast": {"text": "51A01234", "confidence": 0.99},
                "ppocr": {"text": "330mm 51A 165mm 012.34", "confidence": 0.99}}],
@@ -106,7 +106,7 @@ Với video, trả `tracks` thay cho `detections`.
 - Mỗi ảnh một mục, theo thứ tự upload (file trong zip lấy theo đường dẫn trong zip).
 - `plate` = biển số cần dùng; `""` khi không đọc được chuỗi có dạng biển số. Ảnh toàn cảnh có nhiều biển thì lấy biển có độ tin cậy cao nhất; tất cả nằm trong `plates`.
 - `type`: `closeup` (đọc cả ảnh như một biển), `scene` (phát hiện biển, đọc từng vùng cắt, có `bbox`), `fused` (`same_plate=true`), `error` (chỉ file đó lỗi; các file khác vẫn xử lý).
-- Cách chọn loại: ảnh có xe → `scene`, không có xe → `closeup`; nếu cách đó không đọc được gì thì thử cách còn lại và `fallback` = `true`. Ngoại lệ: ảnh có từ 3 xe trở lên (ảnh đường phố) không thử lại, `plate` giữ là `""`.
+- Cách chọn loại: phát hiện biển và đọc từng vùng cắt trước (`scene`); nếu không vùng nào ra biển số thì đọc cả ảnh (`closeup`, `fallback` = `true`, là đường bình thường với ảnh chụp cận). Khung biển lớn trên ảnh không có xe cũng được đối chiếu với kết quả đọc cả ảnh. Ảnh có từ 3 xe trở lên (ảnh đường phố) không đọc cả ảnh, `plate` giữ là `""`.
 
 ## Ví dụ
 

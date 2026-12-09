@@ -148,7 +148,7 @@ sequence frame-by-frame — call `POST /reset` before starting an unrelated clip
   yourself: it holds every text in the image (e.g. `330mm 51A 165mm 012.34`).
 - `type` is `closeup`, `scene`, `fused` (with `same_plate=true`) or `error`. An
   `error` item affects only that file; the request is still `200`.
-- `fallback: true` is normal: the first reader found nothing and the other one was used.
+- `fallback: true` is normal for close-ups: no plate crop read a plate, so the whole image was read.
 - Expect 2-30 s per image on the CPU server; set Postman's request timeout to ≥ 300 s
   for batches.
 

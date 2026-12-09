@@ -485,8 +485,8 @@ chữ trong ảnh (vd <code>330mm 51A 165mm 012.34</code>).</li>
 <code>fused</code> (khi <code>same_plate=true</code>) hoặc
 <code>error</code>. Mục <code>error</code> chỉ ảnh hưởng file đó;
 request vẫn trả <code>200</code>.</li>
-<li><code>fallback: true</code> là bình thường: cách đọc đầu không ra gì
-nên đã dùng cách còn lại.</li>
+<li><code>fallback: true</code> là bình thường với ảnh chụp cận: không
+vùng cắt biển nào ra biển số nên đã đọc cả ảnh.</li>
 <li>Mỗi ảnh mất khoảng 2-30 s trên server CPU; đặt timeout request trong
 Postman ≥ 300 s khi gửi nhiều ảnh.</li>
 </ul>

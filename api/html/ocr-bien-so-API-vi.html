@@ -798,21 +798,30 @@ các track khác vẫn được đọc.</p>
 <p>Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn cảnh. Mỗi
 ảnh được xử lý như sau:</p>
 <ol type="1">
-<li>Bộ phát hiện xe đếm số xe (cùng model và ngưỡng với
-<code>/predict/batch</code>).</li>
-<li>Có xe → cách đọc <strong>scene</strong>: phát hiện biển trên cả ảnh,
-dual-OCR từng vùng cắt biển. Không có xe → cách đọc
+<li>Chạy cách đọc <strong>scene</strong> trước: phát hiện biển trên cả
+ảnh, dual-OCR từng vùng cắt biển. Nhanh: trên máy chủ, gửi từng ảnh một,
+ảnh đường phố mất 2,4 giây (trung vị), ảnh chỉ có biển số mất 2,0-2,5
+giây.</li>
+<li>Nếu không vùng cắt nào ra biển số → cách đọc
 <strong>closeup</strong>: dual-OCR cả ảnh (giống
-<code>/predict/plates/multiframe</code> với 1 file).</li>
-<li>Nếu cách đọc đầu tiên không ra chuỗi có dạng biển số, chạy cách còn
-lại và <code>fallback</code> = <code>true</code>. Trừ ảnh có từ 3 xe trở
-lên: đó là ảnh đường phố, đọc toàn bộ chữ trong ảnh vừa chậm (5-10 giây)
-vừa có thể ghép chữ từ nhiều biển hiệu thành biển số sai, nên
-<code>plate</code> giữ là <code>&quot;&quot;</code>.</li>
+<code>/predict/plates/multiframe</code> với 1 file), <code>type</code> =
+<code>closeup</code>, <code>fallback</code> = <code>true</code>. Đây là
+đường bình thường với ảnh chụp cận: bộ phát hiện biển không đọc được
+biển chiếm gần hết khung hình (0/45 ảnh chụp thẳng), OCR cả ảnh đọc được
+45/45. Ảnh chụp cận cỡ lớn mất khoảng 9 giây.</li>
+<li>Khi không phát hiện xe nào và một khung biển chiếm từ 5% ảnh trở lên
+(bộ phát hiện chỉ khoanh được một phần biển trên ảnh cận), cả ảnh cũng
+được OCR, và biển số đọc từ cả ảnh được ưu tiên nếu có.</li>
+<li>Không OCR cả ảnh khi bộ phát hiện xe đếm được từ 3 xe trở lên và
+không vùng cắt nào ra biển số: đó là ảnh đường phố, đọc toàn bộ chữ
+trong ảnh vừa chậm vừa có thể ghép chữ từ nhiều biển hiệu thành biển số
+sai, nên <code>plate</code> giữ là <code>&quot;&quot;</code>.</li>
+<li>Không đọc được gì: <code>plate</code> = <code>&quot;&quot;</code>.
+<code>plates</code> chứa các khung biển không đọc được
+(<code>type</code> = <code>scene</code>), hoặc, khi không tìm thấy khung
+biển nào, kết quả OCR cả ảnh kèm chữ thô (<code>type</code> =
+<code>closeup</code>).</li>
 </ol>
-<p>Vì sao không phát hiện biển trước: trên 45 ảnh chụp cận biển số, cách
-này trả 44 kết quả rỗng và 1 biển sai, còn OCR cả ảnh đọc đúng
-45/45.</p>
 <h4 id="request-form-data-query-4">Request (form-data + query)</h4>
 <table>
 <colgroup>
@@ -892,7 +901,8 @@ có</td>
 <tr>
 <td>fallback</td>
 <td>bool</td>
-<td>cách đọc đầu không ra gì, đã dùng cách còn lại</td>
+<td>không vùng cắt biển nào ra biển số, đã dùng kết quả OCR cả ảnh (bình
+thường với ảnh chụp cận)</td>
 </tr>
 <tr>
 <td>vehicles</td>
@@ -925,7 +935,7 @@ khi đọc cả ảnh</td>
 </tbody>
 </table>
 <div class="sourceCode" id="cb13"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">&quot;results&quot;</span><span class="fu">:</span> <span class="ot">[</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;1.1TL.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;closeup&quot;</span><span class="fu">,</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;fallback&quot;</span><span class="fu">:</span> <span class="kw">false</span><span class="fu">,</span> <span class="dt">&quot;vehicles&quot;</span><span class="fu">:</span> <span class="dv">0</span><span class="fu">,</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span><span class="dt">&quot;source&quot;</span><span class="fu">:</span> <span class="st">&quot;1.1TL.jpg&quot;</span><span class="fu">,</span> <span class="dt">&quot;type&quot;</span><span class="fu">:</span> <span class="st">&quot;closeup&quot;</span><span class="fu">,</span> <span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;fallback&quot;</span><span class="fu">:</span> <span class="kw">true</span><span class="fu">,</span> <span class="dt">&quot;vehicles&quot;</span><span class="fu">:</span> <span class="dv">0</span><span class="fu">,</span></span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>   <span class="dt">&quot;plates&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span><span class="dt">&quot;plate&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;bbox&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span> <span class="dt">&quot;detector_confidence&quot;</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span></span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;fast&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;51A01234&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">},</span></span>
 <span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>               <span class="dt">&quot;ppocr&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;text&quot;</span><span class="fu">:</span> <span class="st">&quot;330mm 51A 165mm 012.34&quot;</span><span class="fu">,</span> <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.99</span><span class="fu">}}</span><span class="ot">]</span><span class="fu">,</span></span>
