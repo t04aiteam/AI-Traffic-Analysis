@@ -610,9 +610,9 @@ không file nào giải mã được →
 <code>400 {&quot;detail&quot;:&quot;no decodable frames&quot;}</code>; engine lỗi (vd crop
 kích thước không khớp) →
 <code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>.</p>
-<p><code>scale</code> ngoài 1–4 hoặc <code>max_frames</code> ngoài 1–64
-→ <code>422</code>; output <code>mflpr2</code> quá 1.000.000 pixel (crop
-lớn nhất H×W×scale²) hoặc quá 64 crop → <code>400</code>.</p>
+<p><code>scale</code> ngoài 1–4 → <code>422</code>; output
+<code>mflpr2</code> quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc
+quá 64 crop → <code>400</code>.</p>
 <h3 id="fuse-dual-ocr-chuỗi-crop-của-1-biển-số">9. Fuse + dual-OCR chuỗi
 crop của 1 biển số</h3>
 <p><strong>POST <code>/predict/plates/multiframe</code></strong></p>
@@ -722,8 +722,10 @@ không hợp lệ → <code>400</code>; không có crop hợp lệ →
 <code>400 {&quot;detail&quot;:&quot;no valid plate crops&quot;}</code>; fusion engine không
 sẵn sàng → <code>503</code>.</p>
 <p><code>scale</code> ngoài 1–4 hoặc <code>max_frames</code> ngoài 1–64
-→ <code>422</code>; output <code>mflpr2</code> quá 1.000.000 pixel (crop
-lớn nhất H×W×scale²) hoặc quá 64 crop → <code>400</code>.</p>
+→ <code>422</code>; nếu gửi nhiều crop hơn <code>max_frames</code> thì
+lấy mẫu cách đều (<code>frames_used</code> cho biết số crop); output
+<code>mflpr2</code> quá 1.000.000 pixel (crop lớn nhất H×W×scale²) →
+<code>400</code>.</p>
 <h3 id="detect-track-fuse-ocr-biển-số-trong-video">10. Detect + track +
 fuse + OCR biển số trong video</h3>
 <p><strong>POST <code>/predict/plates/video</code></strong></p>
@@ -809,9 +811,10 @@ giây.</li>
 đường bình thường với ảnh chụp cận: bộ phát hiện biển không đọc được
 biển chiếm gần hết khung hình (0/45 ảnh chụp thẳng), OCR cả ảnh đọc được
 45/45. Ảnh chụp cận cỡ lớn mất khoảng 9 giây.</li>
-<li>Khi không phát hiện xe nào và một khung biển chiếm từ 5% ảnh trở lên
-(bộ phát hiện chỉ khoanh được một phần biển trên ảnh cận), cả ảnh cũng
-được OCR, và biển số đọc từ cả ảnh được ưu tiên nếu có.</li>
+<li>Khi không phát hiện xe nào và một khung biển đọc được chiếm từ 5%
+ảnh trở lên (bộ phát hiện chỉ khoanh được một phần biển trên ảnh cận),
+cả ảnh cũng được OCR; nếu OCR cả ảnh ra biển số thì kết quả đó thay cho
+kết quả vùng cắt.</li>
 <li>Không OCR cả ảnh khi bộ phát hiện xe đếm được từ 3 xe trở lên và
 không vùng cắt nào ra biển số: đó là ảnh đường phố, đọc toàn bộ chữ
 trong ảnh vừa chậm vừa có thể ghép chữ từ nhiều biển hiệu thành biển số
@@ -849,9 +852,10 @@ biển nào, kết quả OCR cả ảnh kèm chữ thô (<code>type</code> =
 <td>same_plate</td>
 <td>bool</td>
 <td><code>false</code></td>
-<td><code>true</code>: mọi ảnh là crop của cùng một biển, gộp
-(<code>mflpr2</code>, scale 1) thành một kết quả; ảnh trên 1 MP được thu
-nhỏ trước</td>
+<td><code>true</code>: mọi ảnh là crop của cùng một biển; tối đa 32 ảnh
+cách đều được gộp (<code>mflpr2</code>, scale 1) thành một kết quả
+(<code>frames_used</code> cho biết số ảnh); ảnh trên 1 MP được thu nhỏ
+trước; không có tác dụng khi chỉ gửi 1 ảnh</td>
 </tr>
 </tbody>
 </table>

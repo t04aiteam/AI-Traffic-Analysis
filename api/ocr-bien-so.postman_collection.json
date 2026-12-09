@@ -198,11 +198,11 @@
               "key": "same_plate",
               "value": "true",
               "disabled": true,
-              "description": "all files are crops of ONE plate: fuse (mflpr2, scale 1) into one reading; images over 1 MP are shrunk first"
+              "description": "all files are crops of ONE plate: up to 32 evenly spaced images are fused (mflpr2, scale 1) into one reading (frames_used shows the count); images over 1 MP are shrunk first; ignored with a single image"
             }
           ]
         },
-        "description": "Any plate image(s): close-up, plate crop or street scene, or zips of them. One result per image in results[] in upload order; use results[i].plate (\"\" when nothing was read).\n\nRouting: plate boxes are detected and each crop is read first (type scene). If no crop reads a plate, the whole image is read (type closeup, fallback true, the normal path for close-ups). With no vehicle and a plate box covering 5% or more of the image, the whole image is read too and its plate wins. With 3 or more vehicles and no crop read, there is no whole-image read. Nothing read and no plate box: the whole-image read is returned with its raw OCR text (type closeup).\n\nTime on the server, one request at a time: street photo ~2.5 s, plate crop 2.0-2.5 s, large close-up ~9 s. Videos and undecodable files get {type: error} items; all files undecodable -> 400."
+        "description": "Any plate image(s): close-up, plate crop or street scene, or zips of them. One result per image in results[] in upload order; use results[i].plate (\"\" when nothing was read).\n\nRouting: plate boxes are detected and each crop is read first (type scene). If no crop reads a plate, the whole image is read (type closeup, fallback true, the normal path for close-ups). With no vehicle and a readable plate box covering 5% or more of the image, the whole image is read too; a non-empty whole-image plate replaces the crop read. With 3 or more vehicles and no crop read, there is no whole-image read. Nothing read and no plate box: the whole-image read is returned with its raw OCR text (type closeup).\n\nTime on the server, one request at a time: street photo or plate crop ~2.5 s, large close-up or street photo where no crop reads a plate ~9 s; slower when requests arrive together. Videos and undecodable files get {type: error} items; all files undecodable -> 400."
       },
       "id": "a16bcf0b-9611-492f-85a4-28183f871f24"
     },
@@ -292,7 +292,7 @@
             }
           ]
         },
-        "description": "Crops of ONE plate (a burst) -> fused, then read by both OCR engines. Returns {engine, frames_used, fast, ppocr, plate}. scale outside 1-4 or max_frames outside 1-64 -> 422; mflpr2 output over 1,000,000 px (largest crop HxWxscale^2) or more than 64 crops -> 400."
+        "description": "Crops of ONE plate (a burst) -> fused, then read by both OCR engines. Returns {engine, frames_used, fast, ppocr, plate}. scale outside 1-4 or max_frames outside 1-64 -> 422; more crops than max_frames are subsampled evenly; mflpr2 output over 1,000,000 px (largest crop HxWxscale^2) -> 400. Up to ~47 s at the limits (64 crops near 1 MP)."
       },
       "id": "5dc5b822-fe09-4066-9b49-ed34b1d4afd0"
     },

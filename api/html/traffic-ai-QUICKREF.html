@@ -141,9 +141,12 @@ reference</h1>
 <p>Base URL: <code>http://10.8.0.16:7862</code> (c09 VPN) or
 <code>http://192.168.103.222:7862</code> (office LAN), same server ·
 Uploads: <code>multipart/form-data</code> · Query params in the URL ·
-CPU server; <code>/predict/plates/auto</code>, one request at a time:
-~2.5 s per street photo or plate crop, ~9 s per large close-up; slower
-when requests arrive together</p>
+CPU server; one request at a time: <code>/predict/plates/auto</code>
+~2.5 s per street photo or plate crop, ~9 s per large close-up or street
+photo where no crop reads a plate; fusion endpoints
+(<code>multiframe</code>, <code>video</code>, <code>/fuse</code>) up to
+~47 s at their limits (64 crops near 1 MP); slower when requests arrive
+together</p>
 <h2 id="what-to-send-where">What to send where</h2>
 <p><strong>Don’t know the image type? Use
 <code>/predict/plates/auto</code>.</strong> It takes any plate image

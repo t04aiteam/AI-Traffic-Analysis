@@ -141,9 +141,12 @@ nhanh</h1>
 <p>Base URL: <code>http://10.8.0.16:7862</code> (qua VPN c09) hoặc
 <code>http://192.168.103.222:7862</code> (mạng LAN văn phòng), cùng một
 server · Upload: <code>multipart/form-data</code> · Tham số query trên
-URL · Server CPU; <code>/predict/plates/auto</code>, gửi từng ảnh một:
-~2,5 s mỗi ảnh đường phố hoặc ảnh crop biển số, ~9 s mỗi ảnh chụp cận cỡ
-lớn; chậm hơn khi nhiều request đến cùng lúc</p>
+URL · Server CPU; gửi từng request một:
+<code>/predict/plates/auto</code> ~2,5 s mỗi ảnh đường phố hoặc ảnh crop
+biển số, ~9 s mỗi ảnh chụp cận cỡ lớn hoặc ảnh đường phố không vùng cắt
+nào ra biển số; các endpoint ghép ảnh (<code>multiframe</code>,
+<code>video</code>, <code>/fuse</code>) tới ~47 s ở giới hạn (64 crop
+gần 1 MP); chậm hơn khi nhiều request đến cùng lúc</p>
 <h2 id="gửi-gì-vào-đâu">Gửi gì vào đâu</h2>
 <p><strong>Không biết ảnh thuộc loại nào? Dùng
 <code>/predict/plates/auto</code>.</strong> Endpoint này nhận mọi ảnh

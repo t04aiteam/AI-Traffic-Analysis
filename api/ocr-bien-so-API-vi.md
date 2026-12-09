@@ -287,7 +287,7 @@ không file nào giải mã được → `400 {"detail":"no decodable frames"}`;
 lỗi (vd crop kích thước không khớp) → `500 {"detail":"<engine> failed:
 ..."}`.
 
-`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
+`scale` ngoài 1–4 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
 
 ### 9. Fuse + dual-OCR chuỗi crop của 1 biển số
 
@@ -336,7 +336,7 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/multiframe?engine=mflpr2&scal
 hợp lệ → `400 {"detail":"no valid plate crops"}`; fusion engine không sẵn sàng
 → `503`.
 
-`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
+`scale` ngoài 1–4 hoặc `max_frames` ngoài 1–64 → `422`; nếu gửi nhiều crop hơn `max_frames` thì lấy mẫu cách đều (`frames_used` cho biết số crop); output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) → `400`.
 
 ### 10. Detect + track + fuse + OCR biển số trong video
 
@@ -387,7 +387,7 @@ Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn c�
 
 1. Chạy cách đọc **scene** trước: phát hiện biển trên cả ảnh, dual-OCR từng vùng cắt biển. Nhanh: trên máy chủ, gửi từng ảnh một, ảnh đường phố mất 2,4 giây (trung vị), ảnh chỉ có biển số mất 2,0-2,5 giây.
 2. Nếu không vùng cắt nào ra biển số → cách đọc **closeup**: dual-OCR cả ảnh (giống `/predict/plates/multiframe` với 1 file), `type` = `closeup`, `fallback` = `true`. Đây là đường bình thường với ảnh chụp cận: bộ phát hiện biển không đọc được biển chiếm gần hết khung hình (0/45 ảnh chụp thẳng), OCR cả ảnh đọc được 45/45. Ảnh chụp cận cỡ lớn mất khoảng 9 giây.
-3. Khi không phát hiện xe nào và một khung biển chiếm từ 5% ảnh trở lên (bộ phát hiện chỉ khoanh được một phần biển trên ảnh cận), cả ảnh cũng được OCR, và biển số đọc từ cả ảnh được ưu tiên nếu có.
+3. Khi không phát hiện xe nào và một khung biển đọc được chiếm từ 5% ảnh trở lên (bộ phát hiện chỉ khoanh được một phần biển trên ảnh cận), cả ảnh cũng được OCR; nếu OCR cả ảnh ra biển số thì kết quả đó thay cho kết quả vùng cắt.
 4. Không OCR cả ảnh khi bộ phát hiện xe đếm được từ 3 xe trở lên và không vùng cắt nào ra biển số: đó là ảnh đường phố, đọc toàn bộ chữ trong ảnh vừa chậm vừa có thể ghép chữ từ nhiều biển hiệu thành biển số sai, nên `plate` giữ là `""`.
 5. Không đọc được gì: `plate` = `""`. `plates` chứa các khung biển không đọc được (`type` = `scene`), hoặc, khi không tìm thấy khung biển nào, kết quả OCR cả ảnh kèm chữ thô (`type` = `closeup`).
 
@@ -396,7 +396,7 @@ Dành cho bên gọi không phân biệt được ảnh cận và ảnh toàn c�
 | Field | Kiểu | Bắt buộc/Mặc định | Mô tả |
 |---|---|---|---|
 | files | file[] | Bắt buộc, 1..N | ảnh (loại bất kỳ) và/hoặc zip chứa ảnh |
-| same_plate | bool | `false` | `true`: mọi ảnh là crop của cùng một biển, gộp (`mflpr2`, scale 1) thành một kết quả; ảnh trên 1 MP được thu nhỏ trước |
+| same_plate | bool | `false` | `true`: mọi ảnh là crop của cùng một biển; tối đa 32 ảnh cách đều được gộp (`mflpr2`, scale 1) thành một kết quả (`frames_used` cho biết số ảnh); ảnh trên 1 MP được thu nhỏ trước; không có tác dụng khi chỉ gửi 1 ảnh |
 
 **Ví dụ — curl**
 

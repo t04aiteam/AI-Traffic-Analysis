@@ -283,7 +283,7 @@ curl -X POST 'http://10.8.0.16:7862/fuse?engine=mflpr2&scale=2' \
 decodable file → `400 {"detail":"no decodable frames"}`; engine failure
 (e.g. mismatched crop sizes) → `500 {"detail":"<engine> failed: ..."}`.
 
-`scale` outside 1–4 or `max_frames` outside 1–64 → `422`; an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) or more than 64 crops → `400`.
+`scale` outside 1–4 → `422`; an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) or more than 64 crops → `400`.
 
 ### 9. Fuse + dual-OCR one plate's crop burst
 
@@ -331,7 +331,7 @@ curl -X POST 'http://10.8.0.16:7862/predict/plates/multiframe?engine=mflpr2&scal
 **Errors specific to this endpoint:** `engine` invalid → `400`; no valid crops
 → `400 {"detail":"no valid plate crops"}`; fusion engine unavailable → `503`.
 
-`scale` outside 1–4 or `max_frames` outside 1–64 → `422`; an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) or more than 64 crops → `400`.
+`scale` outside 1–4 or `max_frames` outside 1–64 → `422`; more crops than `max_frames` are subsampled evenly (`frames_used` shows the count); an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) → `400`.
 
 ### 10. Detect + track + fuse + OCR plates in a video
 
@@ -382,7 +382,7 @@ For callers that cannot tell close-ups from scenes. Each image is routed:
 
 1. **scene** reader first: plate detection on the full image, dual-OCR on each plate crop. Fast: on the server, one request at a time, a street photo takes 2.4 s (median) and a plate-only crop 2.0-2.5 s.
 2. If no crop reads a plate → **closeup** reader: dual-OCR on the whole image (what `/predict/plates/multiframe` does with one file), `type` = `closeup`, `fallback` = `true`. This is the normal path for full-frame close-ups: the plate detector does not read a plate that fills the frame (0 of 45 front views), whole-image OCR reads 45 of 45. A large close-up takes about 9 s.
-3. With no vehicle detected and a plate box covering 5% or more of the image (the detector boxed part of a close-up plate), the whole image is read too, and its plate wins when it reads one.
+3. With no vehicle detected and a readable plate box covering 5% or more of the image (the detector boxed part of a close-up plate), the whole image is read too; a non-empty whole-image plate replaces the crop read.
 4. No whole-image read when the vehicle detector counts 3 or more vehicles and no crop reads a plate: that is a street scene, where reading all text in the image is slow and can join text from different signs into a false plate, so `plate` stays `""`.
 5. Nothing read: `plate` = `""`. `plates` holds the unreadable plate boxes (`type` = `scene`), or, when no box was found, the whole-image read with its raw OCR text (`type` = `closeup`).
 
@@ -391,7 +391,7 @@ For callers that cannot tell close-ups from scenes. Each image is routed:
 | Field | Type | Required/Default | Description |
 |---|---|---|---|
 | files | file[] | Required, 1..N | images (any type) and/or zips of images |
-| same_plate | bool | `false` | `true`: all images are crops of one plate, fused (`mflpr2`, scale 1) into one reading; images over 1 MP are shrunk first |
+| same_plate | bool | `false` | `true`: all images are crops of one plate; up to 32 evenly spaced images are fused (`mflpr2`, scale 1) into one reading (`frames_used` shows the count); images over 1 MP are shrunk first; ignored with a single image |
 
 **Example — curl**
 
