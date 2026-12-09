@@ -8,7 +8,8 @@ import cv2
 import numpy as np
 import json
 from types import SimpleNamespace
-from typing import Optional, Set
+from typing import Dict, Optional, Set
+from urllib.parse import urlsplit
 from threading import Lock
 from utils.traffic_analysis import TrafficAnalysisService
 import os
@@ -211,8 +212,69 @@ async def _cleanup_peer_connection(pc: RTCPeerConnection) -> None:
     await pc.close()
 
 
+# FFmpeg picks its protocol from the URL scheme, so allowing only these schemes
+# keeps it off local files (paths, file:), pseudo-protocols (concat:, subfile:)
+# and http(s), which reaches internal services and HLS playlists.
+STREAM_SCHEMES = {"rtsp", "rtsps"}
+
+
+def _load_camera_presets() -> Dict[str, str]:
+    """Read the label -> RTSP URL presets.
+
+    Returns:
+        {label: url}.
+
+    Raises:
+        HTTPException: 404 when the file is missing, 500 when it is not a JSON mapping.
+    """
+    try:
+        with open(CAMERA_CONFIG_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError as exc:  # pragma: no cover - simple IO guard
+        raise HTTPException(status_code=404, detail="Camera preset file missing") from exc
+    except json.JSONDecodeError as exc:  # pragma: no cover - simple IO guard
+        raise HTTPException(status_code=500, detail="Camera preset file invalid") from exc
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=500, detail="Camera preset file must be a mapping")
+    return {str(k): str(v) for k, v in data.items()}
+
+
+def resolve_stream_url(source: str) -> str:
+    """Turn what the browser sent into the URL OpenCV may open.
+
+    A preset label maps to its URL from rtsp_url.json (the browser never sees it).
+    Anything else must be an rtsp:// or rtsps:// URL with a host.
+
+    Args:
+        source: a preset label or a camera URL.
+
+    Returns:
+        The URL to open.
+
+    Raises:
+        HTTPException: 400 for anything that is neither.
+    """
+    source = (source or "").strip()
+    try:
+        presets = _load_camera_presets()
+    except HTTPException:
+        presets = {}
+    if source in presets:
+        return presets[source]
+    if any(ord(c) < 32 or c.isspace() for c in source):
+        raise HTTPException(status_code=400, detail="Stream URL must not contain spaces or control characters")
+    parts = urlsplit(source)
+    if parts.scheme.lower() not in STREAM_SCHEMES or not parts.hostname:
+        raise HTTPException(
+            status_code=400,
+            detail="Stream source must be a camera preset or an rtsp:// / rtsps:// URL",
+        )
+    return source
+
+
 @app.get("/api/video")
 def video_stream(url: str):
+    url = resolve_stream_url(url)
     return StreamingResponse(gen_frames(url, False), media_type="multipart/x-mixed-replace; boundary=frame")
 
 
@@ -223,6 +285,7 @@ def alpr_stream(
     pconf: Optional[float] = None,
     read_plate: Optional[bool] = None,
 ):
+    url = resolve_stream_url(url)
     return StreamingResponse(
         gen_frames(url, True, vconf=vconf, pconf=pconf, read_plate=read_plate),
         media_type="multipart/x-mixed-replace; boundary=frame",
@@ -259,6 +322,7 @@ async def webrtc_offer(payload: dict):
     url = (payload.get("url") or "").strip()
     if not url:
         raise HTTPException(status_code=400, detail="Stream URL is required")
+    url = resolve_stream_url(url)
 
     mode = (payload.get("mode") or "alpr").strip().lower()
     process = mode != "preview"
@@ -326,19 +390,12 @@ async def alpr(file: UploadFile = File(...)):
 
 @app.get("/api/cameras")
 def camera_presets():
-    try:
-        with open(CAMERA_CONFIG_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError as exc:  # pragma: no cover - simple IO guard
-        raise HTTPException(status_code=404, detail="Camera preset file missing") from exc
-    except json.JSONDecodeError as exc:  # pragma: no cover - simple IO guard
-        raise HTTPException(status_code=500, detail="Camera preset file invalid") from exc
+    """List camera presets by label; the URLs (with their passwords) stay here.
 
-    if not isinstance(data, dict):
-        raise HTTPException(status_code=500, detail="Camera preset file must be a mapping")
-
-    presets = [{"label": key, "url": value} for key, value in data.items()]
-    return {"presets": presets}
+    Returns:
+        {presets: [{label}]}.
+    """
+    return {"presets": [{"label": label} for label in _load_camera_presets()]}
 
 
 @app.get("/api/vehicle_models")
