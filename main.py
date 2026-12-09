@@ -68,6 +68,7 @@ _MAX_REQUEST_BYTES = 1024 * MB  # whole request body
 _MAX_FILE_UPLOAD_BYTES = 500 * MB  # one video or zip
 _MAX_IMAGE_UPLOAD_BYTES = 50 * MB  # one image on an image-only endpoint
 _MAX_AUTO_DECODED_BYTES = 2048 * MB  # decoded images /predict/plates/auto holds at once
+_MAX_BURST_DECODED_BYTES = 1024 * MB  # decoded crops /fuse or /multiframe holds at once
 
 
 class _BodyTooLarge(Exception):
@@ -985,19 +986,34 @@ def predict_plates_batch(files: List[UploadFile] = File(...)):
 
 
 def _decode_uploads(files: list) -> list:
-    """Decode uploads into BGR images, skipping undecodable ones.
+    """Decode a burst of uploads into BGR images, skipping undecodable ones.
+
+    The whole burst is held at once, so its decoded total is capped as well as
+    each image (up to 1000 files of 100 MP would otherwise all fit the per-image caps).
 
     Args:
         files: UploadFile list.
 
     Returns:
         BGR ndarrays.
+
+    Raises:
+        HTTPException: 413 when the decoded burst passes _MAX_BURST_DECODED_BYTES.
     """
     crops = []
+    held = 0
     for up in files:
         arr = _imdecode(_read_upload(up, _MAX_IMAGE_UPLOAD_BYTES))
-        if arr is not None:
-            crops.append(arr)
+        if arr is None:
+            continue
+        held += arr.nbytes
+        if held > _MAX_BURST_DECODED_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"burst over {_MAX_BURST_DECODED_BYTES // MB} MB decoded; "
+                "send plate crops, not whole images",
+            )
+        crops.append(arr)
     return crops
 
 

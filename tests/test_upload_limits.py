@@ -108,7 +108,9 @@ def client(app_main: ModuleType) -> TestClient:
 # 1. request body cap -------------------------------------------------------
 
 
-def test_body_over_cap_with_content_length_is_413(app_main: ModuleType, client: TestClient) -> None:
+def test_body_over_cap_with_content_length_is_413(
+    app_main: ModuleType, client: TestClient
+) -> None:
     """A declared body over the cap is refused before the endpoint runs.
 
     Args:
@@ -225,7 +227,9 @@ def test_huge_dimension_png_is_413_on_frame(client: TestClient) -> None:
     assert "MP" in r.json()["detail"]
 
 
-def test_huge_dimension_png_is_error_item_on_auto(app_main: ModuleType, client: TestClient) -> None:
+def test_huge_dimension_png_is_error_item_on_auto(
+    app_main: ModuleType, client: TestClient
+) -> None:
     """On /predict/plates/auto an oversized image is one error item; the rest is read.
 
     Args:
@@ -264,10 +268,32 @@ def test_huge_dimension_crop_is_413_on_fuse(client: TestClient) -> None:
     assert r.status_code == 413, r.text
 
 
+@pytest.mark.parametrize("path", ["/fuse", "/predict/plates/multiframe"])
+def test_burst_decoded_total_is_capped(
+    app_main: ModuleType, client: TestClient, path: str
+) -> None:
+    """Many under-cap images cannot add up to an unbounded decoded burst.
+
+    Args:
+        app_main: main module.
+        client: TestClient.
+        path: burst endpoint.
+    """
+    app_main._MAX_BURST_DECODED_BYTES = 3 * 1000 * 1000 * 3 - 1  # under 3 x 1 MP
+    with mock.patch.object(app_main, "fusion_fuse") as ff:
+        r = client.post(
+            path, files=[("files", (f"{i}.png", _png(1000, 1000))) for i in range(3)]
+        )
+    assert r.status_code == 413, r.text
+    ff.assert_not_called()
+
+
 # 4/7. video decoding ------------------------------------------------------
 
 
-def test_video_frames_are_streamed_not_listed(app_main: ModuleType, client: TestClient) -> None:
+def test_video_frames_are_streamed_not_listed(
+    app_main: ModuleType, client: TestClient
+) -> None:
     """184 MB of decoded frames pass through with a small peak.
 
     Args:
@@ -331,7 +357,9 @@ def test_undecodable_video_is_400(client: TestClient) -> None:
 # 5. batch streams inputs --------------------------------------------------
 
 
-def test_batch_processes_inputs_one_at_a_time(app_main: ModuleType, client: TestClient) -> None:
+def test_batch_processes_inputs_one_at_a_time(
+    app_main: ModuleType, client: TestClient
+) -> None:
     """20 images of 2.9 MB decoded each never sit in memory together.
 
     Args:
@@ -356,7 +384,9 @@ def test_batch_processes_inputs_one_at_a_time(app_main: ModuleType, client: Test
     assert peak < 25 * MB, f"peak {peak / MB:.0f} MB: inputs were listed"
 
 
-def test_batch_video_in_zip_is_tracked(app_main: ModuleType, client: TestClient) -> None:
+def test_batch_video_in_zip_is_tracked(
+    app_main: ModuleType, client: TestClient
+) -> None:
     """A video inside a zip still yields a tracks result with its frame count.
 
     Args:
@@ -394,7 +424,9 @@ def _bad_crc_zip() -> bytes:
     return bytes(raw)
 
 
-def test_batch_bad_crc_member_is_skipped_not_500(app_main: ModuleType, client: TestClient) -> None:
+def test_batch_bad_crc_member_is_skipped_not_500(
+    app_main: ModuleType, client: TestClient
+) -> None:
     """A corrupt member is skipped; the good one is still processed.
 
     Args:
@@ -409,7 +441,9 @@ def test_batch_bad_crc_member_is_skipped_not_500(app_main: ModuleType, client: T
     assert [x["source"] for x in r.json()["results"]] == ["good.png"]
 
 
-def test_auto_bad_crc_member_is_error_item(app_main: ModuleType, client: TestClient) -> None:
+def test_auto_bad_crc_member_is_error_item(
+    app_main: ModuleType, client: TestClient
+) -> None:
     """On /predict/plates/auto a corrupt member is an error item.
 
     Args:
