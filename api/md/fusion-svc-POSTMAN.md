@@ -35,7 +35,7 @@ requests by hand. Both are covered.
 ## 1. Import the collection (recommended)
 
 1. In Postman: **File → Import** (or the **Import** button, top-left).
-2. Select **[`fusion-svc.postman_collection.json`](fusion-svc.postman_collection.json)**
+2. Select **[`fusion-svc.postman_collection.json`](../fusion-svc.postman_collection.json)**
    from this repo.
 3. A collection **"fusion-svc API"** appears in the left sidebar with all
    requests pre-built.

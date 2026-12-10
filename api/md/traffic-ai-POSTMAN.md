@@ -1,7 +1,7 @@
 # Testing the Traffic AI API with Postman
 
 A step-by-step guide for QA/testers. No coding needed. The API is the FastAPI
-service in [`main.py`](../main.py) (see [`traffic-ai-API.md`](traffic-ai-API.md)
+service in [`main.py`](../../main.py) (see [`traffic-ai-API.md`](traffic-ai-API.md)
 for the developer reference). It has **11 endpoints** for vehicle/plate
 detection, tracking, license-plate OCR, and plate fusion.
 
@@ -31,7 +31,7 @@ requests by hand. Both are covered.
 ## 1. Import the collection (recommended)
 
 1. In Postman: **File → Import** (or the **Import** button, top-left).
-2. Select **[`ocr-bien-so.postman_collection.json`](ocr-bien-so.postman_collection.json)**
+2. Select **[`ocr-bien-so.postman_collection.json`](../ocr-bien-so.postman_collection.json)**
    from this repo.
 3. A collection **"OCR biển số"** appears in the left sidebar with all
    requests pre-built.

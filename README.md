@@ -444,7 +444,7 @@ calls the adapters directly (no HTTP).
 
 `fusion_svc/` also ships as an **optional standalone app** (its own `.venv`,
 port 8100) if you want fusion crash-isolated in a separate process — see
-[`api/fusion-svc-API.md`](api/fusion-svc-API.md). Point the main API at it
+[`api/md/fusion-svc-API.md`](api/md/fusion-svc-API.md). Point the main API at it
 with `FUSION_URL` in that split mode.
 
 ### Running

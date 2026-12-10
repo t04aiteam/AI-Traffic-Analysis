@@ -35,7 +35,7 @@ tay. Cả hai đều được hướng dẫn.
 ## 1. Import collection (khuyến nghị)
 
 1. Trong Postman: **File → Import** (hoặc nút **Import** ở góc trên bên trái).
-2. Chọn file **[`fusion-svc.postman_collection.json`](fusion-svc.postman_collection.json)**
+2. Chọn file **[`fusion-svc.postman_collection.json`](../fusion-svc.postman_collection.json)**
    từ repo này.
 3. Một collection **"fusion-svc API"** xuất hiện ở thanh bên trái với đầy đủ
    request đã dựng sẵn.

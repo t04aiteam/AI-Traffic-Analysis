@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild the derived API docs from their Markdown sources (the .md files are the source of truth):
-#   api/*.md                -> api/html/*.html (standalone, one file each, opens offline)
-#   api/ocr-bien-so-*-vi.md -> api/*.docx      (Vietnamese handoff copies)
+#   api/md/*.md               -> api/html/*.html (standalone, one file each, opens offline)
+#   api/md/ocr-bien-so-*-vi.md -> api/docx/*.docx      (Vietnamese handoff copies)
 #   api/html/*.html         -> api/pdf/*.pdf   (printable copies, same styling as the HTML)
 # Run after any edit under api/. Needs pandoc (brew install pandoc) and Chrome/Chromium for the
 # PDFs: CHROME=<path or command> overrides the macOS default; SKIP_PDF=1 builds without PDFs
@@ -27,13 +27,13 @@ fi
 work="$(mktemp -d)"  # one Chrome profile + a space-free copy of each page for the file:// URL
 trap 'rm -rf "$work"' EXIT
 
-mkdir -p api/html api/pdf
+mkdir -p api/html api/pdf api/docx
 for base in "${docs[@]}"; do
-  md="api/$base.md"
+  md="api/md/$base.md"
   sum="$( (cat "$md" scripts/api_docs.css "$0"; echo "pdf=${chrome:+1}") | shasum -a 256 | cut -c1-16)"
   outs=("api/html/$base.html")
   [ -n "$chrome" ] && outs+=("api/pdf/$base.pdf")
-  case "$base" in *-vi) outs+=("api/$base.docx") ;; esac
+  case "$base" in *-vi) outs+=("api/docx/$base.docx") ;; esac
   missing=0
   for o in "${outs[@]}"; do [ -f "$o" ] || missing=1; done
   if [ "$missing" = 0 ] && grep -qx "$base $sum" "$hashes"; then
@@ -44,7 +44,7 @@ for base in "${docs[@]}"; do
   title="$(head -1 "$md" | sed 's/^# *//')"
   pandoc "$md" -s --embed-resources --metadata title="$title" \
     -c scripts/api_docs.css -o "api/html/$base.html"
-  case "$base" in *-vi) pandoc "$md" -o "api/$base.docx" ;; esac
+  case "$base" in *-vi) pandoc "$md" -o "api/docx/$base.docx" ;; esac
   if [ -n "$chrome" ]; then
     cp "api/html/$base.html" "$work/page.html"
     rm -f "api/pdf/$base.pdf"

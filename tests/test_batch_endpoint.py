@@ -151,7 +151,7 @@ class TestPredictBatch:
         assert resp.headers["content-type"] == "application/zip"
         with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
             assert len(zf.namelist()) == 2
-            # documented in api/traffic-ai-API.md: <stem>_pred.jpg
+            # documented in api/md/traffic-ai-API.md: <stem>_pred.jpg
             assert sorted(zf.namelist()) == ["a_pred.jpg", "b_pred.jpg"]
 
     def test_all_invalid_files_returns_400(self, client):

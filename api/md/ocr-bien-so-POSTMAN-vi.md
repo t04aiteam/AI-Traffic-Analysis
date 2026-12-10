@@ -1,7 +1,7 @@
 # Kiểm thử API Traffic AI bằng Postman
 
 Hướng dẫn từng bước cho QA/tester. Không cần lập trình. API là service FastAPI
-trong [`main.py`](../main.py) (xem [`traffic-ai-API.md`](traffic-ai-API.md) để
+trong [`main.py`](../../main.py) (xem [`traffic-ai-API.md`](traffic-ai-API.md) để
 tham khảo cho dev). Có **11 endpoint** cho phát hiện xe/biển số, theo dõi
 (tracking), OCR biển số và gộp biển.
 
@@ -31,7 +31,7 @@ tay. Cả hai đều được hướng dẫn.
 ## 1. Import collection (khuyến nghị)
 
 1. Trong Postman: **File → Import** (hoặc nút **Import** ở góc trên bên trái).
-2. Chọn file **[`ocr-bien-so.postman_collection.json`](ocr-bien-so.postman_collection.json)**
+2. Chọn file **[`ocr-bien-so.postman_collection.json`](../ocr-bien-so.postman_collection.json)**
    từ repo này.
 3. Một collection **"OCR biển số"** xuất hiện ở thanh bên trái với đầy
    đủ request đã dựng sẵn.

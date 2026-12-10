@@ -450,7 +450,7 @@ gọi trực tiếp các adapter (không qua HTTP).
 
 `fusion_svc/` cũng có thể chạy như một **ứng dụng standalone tùy chọn** (có
 `.venv` riêng, cổng 8100) nếu bạn muốn cô lập gộp biển ở một process riêng để
-tránh crash lan — xem [`api/fusion-svc-API.md`](api/fusion-svc-API.md). Trỏ
+tránh crash lan — xem [`api/md/fusion-svc-API.md`](api/md/fusion-svc-API.md). Trỏ
 API chính về đó bằng `FUSION_URL` ở chế độ tách rời này.
 
 ### Chạy
