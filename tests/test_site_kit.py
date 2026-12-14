@@ -97,3 +97,15 @@ def test_pending_backup_of_the_same_container_is_restored(tmp_path: pathlib.Path
     subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
     calls = log.read_text().splitlines()
     assert [c for c in calls if c.startswith("cp ") and "20261214-000000/code/." in c], calls
+
+
+def test_every_change_targets_the_container_id_not_its_name(tmp_path: pathlib.Path):
+    """After resolving the name once, cp/exec/restart must hit the ID, so a name reused mid-run can't be hit."""
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    calls = log.read_text().splitlines()
+    changing = [c for c in calls if c.split()[0] in ("cp", "restart") or c.startswith("exec -u 0")]
+    assert changing, calls
+    bad = [c for c in changing if " target:" in c or c.endswith(" target") or " target " in c]
+    assert not bad, bad
+    assert any("id-new:/app" in c for c in changing if c.startswith("cp "))
