@@ -33,8 +33,10 @@ services:
               device_ids: ["0"]
               capabilities: [gpu]
 
-  # WebApp (Visualization Interface)
+  # WebApp (Visualization Interface). Not part of prod: starts only with
+  # `docker compose --profile webapp up`, so a plain `docker compose up` runs the API alone.
   webapp:
+    profiles: ["webapp"]
     image: license-plate-recognition-analysis-service:latest
     container_name: traffic-webapp
     ports:

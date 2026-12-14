@@ -15,7 +15,7 @@ covers load, call and unload, so:
 |---|---|---|
 | `MODEL_IDLE_UNLOAD_S` | `0` (never unload) | `900` |
 | `MODEL_PRELOAD` | `true` (detectors and primary OCR load at startup) | `true` |
-| `ALPR_DEVICE` | `auto` → `cuda:0` | `cuda:0`. Each service sees one GPU (`device_ids`): API on GPU 0, webapp on GPU 1 |
+| `ALPR_DEVICE` | `auto` → `cuda:0` | `cuda:0`. Each service sees one GPU (`device_ids`): API on GPU 0, webapp on GPU 1. The webapp is behind the `webapp` compose profile, so `docker compose up` starts the API only |
 | `YOLO_OFFLINE` | unset | `true` (no ultralytics analytics or online checks) |
 
 `cuda:N` now reaches every backend: YOLO uses `.to()`, fast-plate-ocr uses the ORT
@@ -60,7 +60,8 @@ runs offline and produces one file to bring back.
    # each compose service sees one GPU (API: 0, webapp: 1), so --device is cuda:0 in both
    docker compose run --rm --no-deps -v $PWD:/out analysis-service \
      python scripts/gpu_residency_probe.py --device cuda:0 --idle 20 --out /out/probe_gpu0.json
-   docker compose run --rm --no-deps -v $PWD:/out webapp \
+   # GPU 1 has nothing on it in prod (webapp is profile-only); probe it only if you plan to use it
+   docker compose --profile webapp run --rm --no-deps -v $PWD:/out webapp \
      python scripts/gpu_residency_probe.py --device cuda:0 --idle 20 --out /out/probe_gpu1.json
    ```
 
