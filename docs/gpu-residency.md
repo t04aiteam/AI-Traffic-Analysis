@@ -54,6 +54,10 @@ runs offline and produces one file to bring back.
 **On site:**
 
 1. Deploy with `MODEL_IDLE_UNLOAD_S=900`. The compose file already sets this.
+   If the box ever ran the webapp from an older compose file, `docker compose up` leaves that
+   container running (compose ignores services outside the active profiles), still holding
+   GPU memory. Remove it once: `docker rm -f traffic-webapp`, then check that `docker ps` shows
+   only `traffic-analysis-service`.
 2. Before starting the services, run the probe on each GPU:
 
    ```bash

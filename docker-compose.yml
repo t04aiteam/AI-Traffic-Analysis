@@ -35,6 +35,7 @@ services:
 
   # WebApp (Visualization Interface). Not part of prod: starts only with
   # `docker compose --profile webapp up`, so a plain `docker compose up` runs the API alone.
+  # A webapp container left from an older compose file keeps running: `docker rm -f traffic-webapp`.
   webapp:
     profiles: ["webapp"]
     image: license-plate-recognition-analysis-service:latest
