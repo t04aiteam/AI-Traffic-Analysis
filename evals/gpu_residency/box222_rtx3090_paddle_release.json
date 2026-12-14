@@ -1,0 +1,93 @@
+[
+  {
+    "stage": "baseline (torch imported, nothing loaded)",
+    "process_mib": null,
+    "gpu_used_mib": 18158,
+    "torch_allocated_mib": 0.0,
+    "torch_reserved_mib": 0.0
+  },
+  {
+    "stage": "cycle 1: paddle ppv6 loaded + used",
+    "process_mib": 502,
+    "gpu_used_mib": 18666,
+    "torch_allocated_mib": 0.0,
+    "torch_reserved_mib": 0.0
+  },
+  {
+    "stage": "cycle 1: paddle ppv6 unloaded",
+    "process_mib": 330,
+    "gpu_used_mib": 18494,
+    "torch_allocated_mib": 0.0,
+    "torch_reserved_mib": 0.0
+  },
+  {
+    "stage": "cycle 1: yolo loaded + used",
+    "process_mib": 486,
+    "gpu_used_mib": 18650,
+    "torch_allocated_mib": 60.0,
+    "torch_reserved_mib": 132.0
+  },
+  {
+    "stage": "cycle 1: yolo unloaded",
+    "process_mib": 386,
+    "gpu_used_mib": 18550,
+    "torch_allocated_mib": 32.0,
+    "torch_reserved_mib": 32.0
+  },
+  {
+    "stage": "cycle 2: paddle ppv6 loaded + used",
+    "process_mib": 558,
+    "gpu_used_mib": 18722,
+    "torch_allocated_mib": 32.0,
+    "torch_reserved_mib": 32.0
+  },
+  {
+    "stage": "cycle 2: paddle ppv6 unloaded",
+    "process_mib": 386,
+    "gpu_used_mib": 18550,
+    "torch_allocated_mib": 32.0,
+    "torch_reserved_mib": 32.0
+  },
+  {
+    "stage": "cycle 2: yolo loaded + used",
+    "process_mib": 486,
+    "gpu_used_mib": 18650,
+    "torch_allocated_mib": 60.0,
+    "torch_reserved_mib": 132.0
+  },
+  {
+    "stage": "cycle 2: yolo unloaded",
+    "process_mib": 386,
+    "gpu_used_mib": 18550,
+    "torch_allocated_mib": 32.0,
+    "torch_reserved_mib": 32.0
+  },
+  {
+    "stage": "cycle 3: paddle ppv6 loaded + used",
+    "process_mib": 558,
+    "gpu_used_mib": 18722,
+    "torch_allocated_mib": 32.0,
+    "torch_reserved_mib": 32.0
+  },
+  {
+    "stage": "cycle 3: paddle ppv6 unloaded",
+    "process_mib": 386,
+    "gpu_used_mib": 18550,
+    "torch_allocated_mib": 32.0,
+    "torch_reserved_mib": 32.0
+  },
+  {
+    "stage": "cycle 3: yolo loaded + used",
+    "process_mib": 486,
+    "gpu_used_mib": 18650,
+    "torch_allocated_mib": 60.0,
+    "torch_reserved_mib": 132.0
+  },
+  {
+    "stage": "cycle 3: yolo unloaded",
+    "process_mib": 386,
+    "gpu_used_mib": 18550,
+    "torch_allocated_mib": 32.0,
+    "torch_reserved_mib": 32.0
+  }
+]
