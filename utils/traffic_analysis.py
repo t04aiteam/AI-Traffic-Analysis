@@ -159,10 +159,10 @@ class TrafficAnalysisService:
             The detector.
         """
         detector = YOLO(weight_path, task="detect")
-        try:
+        # No silent fallback: a detector that failed to reach its GPU (OOM, bad
+        # ordinal) must fail the load, so a weight swap keeps the working detector.
+        if str(weight_path).endswith(".pt"):  # exported formats (onnx, engine) have no .to()
             detector.to(self.opts.device)
-        except Exception:
-            pass
         return detector
 
     def _create_vehicle_detector(self, weight_path: str) -> IdleModel:

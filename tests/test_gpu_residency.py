@@ -225,3 +225,14 @@ def test_failed_weight_swap_keeps_working_detector(rec):
         svc.set_vehicle_weight("missing.pt")
     assert svc.vehicle_detector is old and old.loaded
     assert svc.opts.vehicle_weight == "v.pt"
+
+
+def test_swap_failing_gpu_placement_keeps_working_detector(rec):
+    svc = _svc(preload=True)
+    old = svc.vehicle_detector
+    yolo = TrafficAnalysisService._load_yolo.__globals__["YOLO"]
+    yolo.return_value.to.side_effect = RuntimeError("CUDA out of memory")
+    with pytest.raises(RuntimeError):
+        svc.set_vehicle_weight("v2.pt")
+    assert svc.vehicle_detector is old and old.loaded
+    assert svc.opts.vehicle_weight == "v.pt"
