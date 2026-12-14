@@ -269,7 +269,7 @@ export SR_SCALE=2              # Upscale factor (default: 2)
 export REALESRGAN_WEIGHT=      # Optional path to Real-ESRGAN weights (realesrgan engine only)
 
 # GPU/RAM residency (see docs/gpu-residency.md)
-export MODEL_IDLE_UNLOAD_S=0    # Unload a model after N idle seconds, reload on next use (0 = never; GPU prod: 900)
+export MODEL_IDLE_UNLOAD_S=0    # Unload a model after N idle seconds, reload on next use (0 = never; GPU prod: 60)
 export MODEL_PRELOAD=true      # Load detectors + primary OCR at startup (false: first request pays the load)
 export YOLO_OFFLINE=true       # No ultralytics analytics/online checks (sites with spotty internet)
 

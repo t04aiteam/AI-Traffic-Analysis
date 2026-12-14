@@ -72,6 +72,9 @@ class IdleModel:
         self.loads = 0
         self.unloads = 0
         self._stop = threading.Event()
+        # Requests in flight that may still call this model: no idle unload while > 0.
+        self._holds = 0
+        self._holds_lock = threading.Lock()
         self._reaper: Optional[threading.Thread] = None
         if self._idle_s > 0:
             self._reaper = threading.Thread(
@@ -166,6 +169,21 @@ class IdleModel:
 
         return locked
 
+    def hold(self) -> None:
+        """Mark a request in flight: the model stays loaded until release_hold.
+
+        A request that runs several models one after another (detector, then OCR)
+        must not lose one between its calls. Holding does not load the model.
+        """
+        with self._holds_lock:
+            self._holds += 1
+
+    def release_hold(self) -> None:
+        """End a hold; the idle window restarts from now."""
+        with self._holds_lock:
+            self._holds = max(0, self._holds - 1)
+            self._last_used = self._clock()
+
     def unload_if_idle(self) -> bool:
         """Drop the model when unused for idle_s and nobody holds it.
 
@@ -175,12 +193,15 @@ class IdleModel:
         if self._idle_s <= 0 or not self._lock.acquire(blocking=False):
             return False
         try:
-            if self._model is None:
-                return False
-            if self._clock() - self._last_used < self._idle_s:
-                return False
-            self._drop()
-            return True
+            # Under _holds_lock so a request taking a hold now either sees the model
+            # kept or finds it already gone (and reloads it); never half of each.
+            with self._holds_lock:
+                if self._model is None or self._holds > 0:
+                    return False
+                if self._clock() - self._last_used < self._idle_s:
+                    return False
+                self._drop()
+                return True
         finally:
             self._lock.release()
 

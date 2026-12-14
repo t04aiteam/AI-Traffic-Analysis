@@ -249,3 +249,39 @@ def test_private_attribute_does_not_load():
     with pytest.raises(AttributeError):
         slot.__deepcopy__  # noqa: B018 - the access is the test
     assert built == []
+
+
+def test_hold_blocks_idle_unload_and_restarts_window():
+    """A request running detector then OCR must not lose a model between calls."""
+    clock = _Clock()
+    slot, _ = _slot(idle_s=60, clock=clock)
+    slot(1)
+    slot.hold()
+    clock.t = 600
+    assert not slot.unload_if_idle() and slot.loaded
+    slot.release_hold()  # idle window restarts at release
+    clock.t = 659
+    assert not slot.unload_if_idle()
+    clock.t = 660
+    assert slot.unload_if_idle()
+
+
+def test_hold_does_not_load():
+    slot, built = _slot()
+    slot.hold()
+    slot.release_hold()
+    assert built == [] and not slot.loaded
+
+
+def test_nested_holds():
+    clock = _Clock()
+    slot, _ = _slot(idle_s=1, clock=clock)
+    slot(1)
+    slot.hold()
+    slot.hold()
+    slot.release_hold()
+    clock.t = 100
+    assert not slot.unload_if_idle()
+    slot.release_hold()
+    clock.t = 200
+    assert slot.unload_if_idle()

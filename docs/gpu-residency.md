@@ -9,11 +9,15 @@ covers load, call and unload, so:
 - two cold requests load a model only once;
 - a failed load (for example, CUDA OOM) leaves the slot empty, and the next call retries.
 
+Every HTTP request except `/health` holds all model slots until its last response byte is sent
+(`HoldModels` in `main.py`), so a request that runs the detector and then OCR never loses a
+model between the two calls. The idle window starts when the last request using a model ends.
+
 `GET /health` reports `models_resident` (slot → loaded) and `model_idle_unload_s`.
 
 | Env | Default | Prod GPU (docker-compose.yml) |
 |---|---|---|
-| `MODEL_IDLE_UNLOAD_S` | `0` (never unload) | `900` |
+| `MODEL_IDLE_UNLOAD_S` | `0` (never unload) | `60` |
 | `MODEL_PRELOAD` | `true` (detectors and primary OCR load at startup) | `true` |
 | `ALPR_DEVICE` | `auto` → `cuda:0` | `cuda:0`. Each service sees one GPU (`device_ids`): API on GPU 0, webapp on GPU 1. The webapp is behind the `webapp` compose profile, so `docker compose up` starts the API only |
 | `YOLO_OFFLINE` | unset | `true` (no ultralytics analytics or online checks) |
@@ -53,7 +57,7 @@ runs offline and produces one file to bring back.
 
 **On site:**
 
-1. Deploy with `MODEL_IDLE_UNLOAD_S=900`. The compose file already sets this.
+1. Deploy with `MODEL_IDLE_UNLOAD_S=60`. The compose file already sets this.
    If the box ever ran the webapp from an older compose file, `docker compose up` leaves that
    container running (compose ignores services outside the active profiles), still holding
    GPU memory. Remove it once: `docker rm -f traffic-webapp`, then check that `docker ps` shows

@@ -176,7 +176,39 @@ class BodySizeLimit:
             await _too_large_response(limit)(scope, receive, send)
 
 
+class HoldModels:
+    """ASGI middleware: no model idle-unloads while a request that may use it runs.
+
+    With a short MODEL_IDLE_UNLOAD_S a request that runs the detector, then OCR, could
+    otherwise lose a model between its calls. Holds end after the last response byte,
+    so streamed responses are covered. /health is skipped so probes never pin models.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap an ASGI app.
+
+        Args:
+            app: the inner ASGI app.
+        """
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Run the inner app with every model slot held.
+
+        Args:
+            scope: ASGI scope.
+            receive: ASGI receive.
+            send: ASGI send.
+        """
+        if scope["type"] != "http" or scope.get("path") == "/health":
+            await self.app(scope, receive, send)
+            return
+        with traffic_service.hold_models():
+            await self.app(scope, receive, send)
+
+
 app.add_middleware(BodySizeLimit)
+app.add_middleware(HoldModels)
 
 # CORS middleware (added last, so it wraps the 413 too and browsers can read it)
 app.add_middleware(

@@ -236,3 +236,29 @@ def test_swap_failing_gpu_placement_keeps_working_detector(rec):
         svc.set_vehicle_weight("v2.pt")
     assert svc.vehicle_detector is old and old.loaded
     assert svc.opts.vehicle_weight == "v.pt"
+
+
+def test_requests_hold_models_but_health_does_not():
+    sys.modules.pop("main", None)
+    r = _Rec()
+    with (
+        mock.patch.dict(sys.modules, r.modules()),
+        mock.patch("utils.traffic_analysis.YOLO"),
+        mock.patch.dict(
+            "os.environ",
+            {"MODEL_IDLE_UNLOAD_S": "60", "MODEL_PRELOAD": "false", "OCR_ENGINE": "fpo"},
+        ),
+    ):
+        import main
+        from fastapi.testclient import TestClient
+
+        seen = []
+        slots = list(main.traffic_service.model_slots().values())
+        main.traffic_service.reset = lambda: seen.append([s._holds for s in slots])
+        client = TestClient(main.app)
+        assert client.post("/reset").status_code == 200
+        client.get("/health")
+        after = [s._holds for s in slots]
+    sys.modules.pop("main", None)
+    assert seen == [[1] * len(slots)]
+    assert after == [0] * len(slots)
