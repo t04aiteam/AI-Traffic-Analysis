@@ -188,7 +188,6 @@ def api() -> Iterator[tuple]:
     ):
         import main
 
-        main.traffic_service._ensure_dual_ocr = lambda: None
         main.traffic_service._ocr_plates_fpo = lambda crop: ("51A12345", 0.9)
         main.traffic_service._ocr_plates_ppocr = lambda crop: ("51A12345", 0.9)
         with mock.patch(

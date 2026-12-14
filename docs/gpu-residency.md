@@ -1,0 +1,80 @@
+# GPU residency: idle unload and the L40 site check
+
+Each model (vehicle detector, plate detector, primary OCR, dual FPO, dual PP-OCRv6, SR) sits in
+its own `IdleModel` slot (`utils/idle_model.py`). A slot loads its model on first use. It drops the
+model after `MODEL_IDLE_UNLOAD_S` seconds without a call. The next call reloads it. One lock
+covers load, call and unload, so:
+
+- an inference never loses its model partway through;
+- two cold requests load a model only once;
+- a failed load (for example, CUDA OOM) leaves the slot empty, and the next call retries.
+
+`GET /health` reports `models_resident` (slot → loaded) and `model_idle_unload_s`.
+
+| Env | Default | Prod GPU (docker-compose.yml) |
+|---|---|---|
+| `MODEL_IDLE_UNLOAD_S` | `0` (never unload) | `900` |
+| `MODEL_PRELOAD` | `true` (detectors and primary OCR load at startup) | `true` |
+| `ALPR_DEVICE` | `auto` → `cuda:0` | `cuda:0`. Each service sees one GPU (`device_ids`): API on GPU 0, webapp on GPU 1 |
+| `YOLO_OFFLINE` | unset | `true` (no ultralytics analytics or online checks) |
+
+`cuda:N` now reaches every backend: YOLO uses `.to()`, fast-plate-ocr uses the ORT
+`CUDAExecutionProvider` with `device_id: N`, and Paddle uses `device="gpu:N"`. Before this change,
+fast-plate-ocr and Paddle always ran on GPU 0.
+
+## What unloading frees (and what it doesn't)
+
+- The CUDA context stays allocated, roughly 300-500 MB per process per GPU. Only exiting the process frees it.
+- On CPU, unloading frees almost no RAM. Measured on the Mac (M1, `--device cpu`, `OCR_ENGINE=ppv6`):
+  RSS was 282 MB before anything loaded, 1105 MB after first inference, 979 MB after idle unload,
+  999 MB after reload and 993 MB after a second unload. The allocator keeps freed pages, so only
+  about 100 MB comes back. Memory does not grow across unload/reload cycles. **Keep
+  `MODEL_IDLE_UNLOAD_S=0` on CPU box 222.**
+- On GPU, unloading should free the weights and the torch/paddle caches
+  (`release_gpu_caches`). This has not been measured yet. Paddle's inference predictor uses its
+  own allocator and might keep its pool. The site probe below answers that.
+- Cold reload on CPU (Mac) took 1.7 s for `detect_plates_dual_ocr` versus 0.6 s warm. The first
+  load ever (PP-OCRv6) took 7 s.
+
+## Site check on the L40 box
+
+Site access is rare, the trip is long and the site's internet is unreliable. Everything below
+runs offline and produces one file to bring back.
+
+**At home, before the trip** (on the exact image you will deploy):
+
+1. Run `docker run --rm --network none -v $PWD/weights:/app/weights <image> python scripts/gpu_residency_probe.py --preflight`.
+   It runs with no network at all, checks both
+   weight files and loads every model slot. It must print `PREFLIGHT PASS`. If it fails, the
+   image is missing a cached model (PaddleX models live in `~/.paddlex`, fast-plate-ocr models
+   in its hub cache), and that model would need internet on site. Bake the cache into the image
+   first.
+2. Bring the image as a tarball (`docker save`), not a registry pull.
+
+**On site:**
+
+1. Deploy with `MODEL_IDLE_UNLOAD_S=900`. The compose file already sets this.
+2. Before starting the services, run the probe on each GPU:
+
+   ```bash
+   # each compose service sees one GPU (API: 0, webapp: 1), so --device is cuda:0 in both
+   docker compose run --rm --no-deps -v $PWD:/out analysis-service \
+     python scripts/gpu_residency_probe.py --device cuda:0 --idle 20 --out /out/probe_gpu0.json
+   docker compose run --rm --no-deps -v $PWD:/out webapp \
+     python scripts/gpu_residency_probe.py --device cuda:0 --idle 20 --out /out/probe_gpu1.json
+   ```
+
+   Each run takes about 2 minutes and uses synthetic images only, no customer data. Inside
+   a container `nvidia-smi` shows only its own GPU, as index 0.
+3. Bring back both JSON files, plus `curl localhost:7862/health` taken after 15 idle minutes.
+
+**Reading the report:**
+
+- `after idle unload` `delta_vs_baseline_mib` should fall back near the CUDA context size. If it
+  stays close to `after second inference`, the GPU memory was not returned. The usual cause is
+  Paddle keeping its pool. Next step: run PP-OCR in a subprocess so its memory can be freed.
+- Compare `after reload` with `after second inference`. Growth across cycles means a leak.
+- `seconds.reload` is the latency a request pays after an idle gap. If that is too slow for the
+  integrator, raise `MODEL_IDLE_UNLOAD_S`.
+
+**Rollback without a rebuild:** set `MODEL_IDLE_UNLOAD_S=0` and restart the container.

@@ -57,7 +57,9 @@ add the requests below. URLs use `{{base_url}}`.
 No params. Send. Expect `200` and JSON like:
 
 ```json
-{ "status": "healthy", "device": "cuda:0", "models_loaded": true }
+{ "status": "healthy", "device": "cuda:0", "models_loaded": true,
+  "models_resident": { "vehicle_detector": true, "plate_detector": true, "ocr_paddle": true, "dual_fpo": false, "dual_ppocr": false },
+  "model_idle_unload_s": 0.0 }
 ```
 
 **This is your first test — if it fails, nothing else will work.**

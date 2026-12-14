@@ -343,6 +343,11 @@ tham số.</p>
 <h3 id="health-check">2. Health check</h3>
 <p><strong>GET <code>/health</code></strong></p>
 <table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
 <thead>
 <tr>
 <th>Field</th>
@@ -366,6 +371,20 @@ tham số.</p>
 <td>models_loaded</td>
 <td>bool</td>
 <td>luôn <code>true</code> khi process đã chạy</td>
+</tr>
+<tr>
+<td>models_resident</td>
+<td>object</td>
+<td>tên model → <code>true</code> nếu trọng số đang nằm trong bộ nhớ.
+Khi <code>MODEL_IDLE_UNLOAD_S</code> &gt; 0, model không dùng quá số
+giây đó sẽ được giải phóng, request kế tiếp cần nó sẽ nạp lại (phản hồi
+đầu chậm hơn)</td>
+</tr>
+<tr>
+<td>model_idle_unload_s</td>
+<td>number</td>
+<td>số giây rảnh trước khi giải phóng model; <code>0</code> = không bao
+giờ</td>
 </tr>
 </tbody>
 </table>

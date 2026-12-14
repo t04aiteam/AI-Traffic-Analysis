@@ -5,7 +5,6 @@ Capped: about 8.6 s per image across 168 lipla-ocr images.
 """
 
 import sys
-import threading
 import types
 from unittest import mock
 
@@ -38,7 +37,7 @@ def _bare_service(**attrs: object) -> TrafficAnalysisService:
         The service instance.
     """
     svc = TrafficAnalysisService.__new__(TrafficAnalysisService)
-    svc.opts = types.SimpleNamespace()
+    svc.opts = types.SimpleNamespace(device="cpu")
     svc._is_cuda = False
     for k, v in attrs.items():
         setattr(svc, k, v)
@@ -52,9 +51,9 @@ def _assert_capped(kw: dict) -> None:
 
 def test_dual_ocr_ppocr_detection_is_capped():
     captured = []
-    svc = _bare_service(_dual_ocr_ready=False, _dual_ocr_lock=threading.Lock())
+    svc = _bare_service()
     with mock.patch.dict(sys.modules, _fake_modules(captured)):
-        svc._ensure_dual_ocr()
+        svc._build_ppv6()
     assert len(captured) == 1
     _assert_capped(captured[0])
 
@@ -62,8 +61,9 @@ def test_dual_ocr_ppocr_detection_is_capped():
 def test_single_engine_paddle_paths_are_capped():
     for engine in ("paddle", "ppv6"):
         captured = []
-        svc = _bare_service(ocr_engine_name=engine)
+        svc = _bare_service(ocr_engine_name=engine, opts=types.SimpleNamespace(device="cpu"))
         with mock.patch.dict(sys.modules, _fake_modules(captured)):
             svc._init_ocr_engine()
+            svc.ocr.warm()
         assert len(captured) == 1, engine
         _assert_capped(captured[0])

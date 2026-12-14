@@ -54,6 +54,8 @@ opts = SimpleNamespace(
     deepsort=False,  # set True to use DeepSORT, else SORT
     read_plate=True,
     lang="en",  # follow main.py label mapping (car, bus, ...)
+    model_idle_s=float(os.environ.get("MODEL_IDLE_UNLOAD_S", "0")),
+    preload=os.environ.get("MODEL_PRELOAD", "true").lower() == "true",
 )
 traffic_service = TrafficAnalysisService(opts)
 ALPR_PROCESS_LOCK = Lock()

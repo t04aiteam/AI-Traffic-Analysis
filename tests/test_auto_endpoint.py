@@ -79,7 +79,6 @@ def app_main() -> Iterator[ModuleType]:
         import main
 
         svc = main.traffic_service
-        svc._ensure_dual_ocr = lambda: None
         svc.count_vehicles = lambda img: 0
         svc.detect_plates_dual_ocr = lambda img: []
         svc._ocr_plates_fpo = lambda crop: ("51A01234", 0.95)

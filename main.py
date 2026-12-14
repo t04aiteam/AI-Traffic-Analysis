@@ -21,7 +21,7 @@ import typing
 import zipfile
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from typing import Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional
 
 import cv2
 import numpy as np
@@ -33,6 +33,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
+# Model load/unload lines are the trace that idle unload works in prod logs.
+_idle_log = logging.getLogger("utils.idle_model")
+_idle_log.setLevel(logging.INFO)
+if not _idle_log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    _idle_log.addHandler(_h)
 
 from utils.traffic_analysis import TrafficAnalysisService
 from utils.fusion_client import (
@@ -207,6 +214,10 @@ opts = SimpleNamespace(
     deepsort=os.environ.get("USE_DEEPSORT", "false").lower() == "true",
     read_plate=True,
     lang=os.environ.get("LANG", "en"),
+    # Drop a model from (GPU) memory after this many idle seconds; 0 keeps all resident.
+    model_idle_s=float(os.environ.get("MODEL_IDLE_UNLOAD_S", "0")),
+    # Load detectors + primary OCR at startup (false: first request pays the load).
+    preload=os.environ.get("MODEL_PRELOAD", "true").lower() == "true",
 )
 
 traffic_service = TrafficAnalysisService(opts)
@@ -255,6 +266,9 @@ class HealthResponse(BaseModel):
     status: str
     device: str
     models_loaded: bool
+    # Which model slots hold weights now (false = unloaded after MODEL_IDLE_UNLOAD_S idle).
+    models_resident: Dict[str, bool] = {}
+    model_idle_unload_s: float = 0.0
 
 
 @app.get("/", response_model=dict)
@@ -289,7 +303,13 @@ async def health():
         HealthResponse with status and device.
     """
     return HealthResponse(
-        status="healthy", device=str(traffic_service.opts.device), models_loaded=True
+        status="healthy",
+        device=str(traffic_service.opts.device),
+        models_loaded=True,
+        models_resident={
+            name: slot.loaded for name, slot in traffic_service.model_slots().items()
+        },
+        model_idle_unload_s=getattr(traffic_service, "_idle_s", 0.0),
     )
 
 
@@ -1032,7 +1052,6 @@ def _dual_ocr(crop: np.ndarray) -> tuple:
     Returns:
         (fast, ppocr) dicts, each {text, confidence}.
     """
-    traffic_service._ensure_dual_ocr()
     fpo_text, fpo_conf = traffic_service._ocr_plates_fpo(crop)
     ppo_text, ppo_conf = traffic_service._ocr_plates_ppocr(crop)
     return (

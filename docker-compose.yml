@@ -9,7 +9,11 @@ services:
       - ./weights:/app/weights
       - ./data:/app/data
     environment:
-      - ALPR_DEVICE=auto
+      # Each service sees exactly one GPU (device_ids below), so cuda:0 is that GPU.
+      - ALPR_DEVICE=cuda:0
+      - MODEL_IDLE_UNLOAD_S=900
+      - YOLO_OFFLINE=true
+      - PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
       - HOST=0.0.0.0
       - PORT=7862
       - VEHICLE_WEIGHT=weights/vehicle/vehicle_yolov9s_640_30oct2025.pt
@@ -26,7 +30,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["0"]
               capabilities: [gpu]
 
   # WebApp (Visualization Interface)
@@ -40,7 +44,10 @@ services:
       - ./data:/app/data
       - ./webapp:/app/webapp
     environment:
-      - ALPR_DEVICE=auto
+      - ALPR_DEVICE=cuda:0
+      - MODEL_IDLE_UNLOAD_S=900
+      - YOLO_OFFLINE=true
+      - PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
     command: uvicorn webapp.backend.main:app --host 0.0.0.0 --port 7863
     restart: unless-stopped
     depends_on:
@@ -50,5 +57,5 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["1"]
               capabilities: [gpu]

@@ -138,6 +138,8 @@ Trả về tên service, version, và danh sách endpoint ngắn gọn. Không t
 | status | str | `"healthy"` |
 | device | str | thiết bị compute đã resolve (`cuda:0` / `cpu`) |
 | models_loaded | bool | luôn `true` khi process đã chạy |
+| models_resident | object | tên model → `true` nếu trọng số đang nằm trong bộ nhớ. Khi `MODEL_IDLE_UNLOAD_S` > 0, model không dùng quá số giây đó sẽ được giải phóng, request kế tiếp cần nó sẽ nạp lại (phản hồi đầu chậm hơn) |
+| model_idle_unload_s | number | số giây rảnh trước khi giải phóng model; `0` = không bao giờ |
 
 **Postman:** GET `{{base_url}}/health`
 

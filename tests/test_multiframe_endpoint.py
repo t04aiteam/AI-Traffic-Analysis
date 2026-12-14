@@ -39,7 +39,6 @@ def client():
 
         # restored image returned by the (mocked) fusion client
         restored = np.full((64, 192, 3), 90, dtype=np.uint8)
-        main.traffic_service._ensure_dual_ocr = lambda: None
         main.traffic_service._ocr_plates_fpo = lambda crop: ("51A12345", 0.91)
         main.traffic_service._ocr_plates_ppocr = lambda crop: ("51A12345", 0.88)
         with mock.patch("main.fusion_fuse", return_value=restored) as _:

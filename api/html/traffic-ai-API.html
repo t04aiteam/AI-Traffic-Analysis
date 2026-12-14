@@ -343,6 +343,11 @@ params.</p>
 <h3 id="health-check">2. Health check</h3>
 <p><strong>GET <code>/health</code></strong></p>
 <table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
 <thead>
 <tr>
 <th>Field</th>
@@ -366,6 +371,19 @@ params.</p>
 <td>models_loaded</td>
 <td>bool</td>
 <td>always <code>true</code> once the process is up</td>
+</tr>
+<tr>
+<td>models_resident</td>
+<td>object</td>
+<td>model slot → <code>true</code> if its weights are in memory now.
+With <code>MODEL_IDLE_UNLOAD_S</code> &gt; 0 a slot unloads after that
+many idle seconds and the next request that needs it reloads it (slower
+first response)</td>
+</tr>
+<tr>
+<td>model_idle_unload_s</td>
+<td>number</td>
+<td>idle seconds before a model unloads; <code>0</code> = never</td>
 </tr>
 </tbody>
 </table>

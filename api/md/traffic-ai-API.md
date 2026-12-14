@@ -135,6 +135,8 @@ Returns service name, version, and a short endpoint list. No params.
 | status | str | `"healthy"` |
 | device | str | resolved compute device (`cuda:0` / `cpu`) |
 | models_loaded | bool | always `true` once the process is up |
+| models_resident | object | model slot → `true` if its weights are in memory now. With `MODEL_IDLE_UNLOAD_S` > 0 a slot unloads after that many idle seconds and the next request that needs it reloads it (slower first response) |
+| model_idle_unload_s | number | idle seconds before a model unloads; `0` = never |
 
 **Postman:** GET `{{base_url}}/health`
 

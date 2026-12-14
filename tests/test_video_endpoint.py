@@ -36,7 +36,6 @@ def client():
         main.traffic_service.collect_plate_bursts = (
             lambda frames, min_frames, max_frames: {3: crops}
         )
-        main.traffic_service._ensure_dual_ocr = lambda: None
         main.traffic_service._ocr_plates_fpo = lambda crop: ("51A12345", 0.9)
         main.traffic_service._ocr_plates_ppocr = lambda crop: ("51A12345", 0.87)
         # decode the uploaded video into 12 dummy frames
