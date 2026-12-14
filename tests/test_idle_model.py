@@ -251,18 +251,29 @@ def test_private_attribute_does_not_load():
     assert built == []
 
 
-def test_hold_blocks_idle_unload_and_restarts_window():
-    """A request running detector then OCR must not lose a model between calls."""
+def test_hold_blocks_idle_unload_without_resetting_clock():
+    """A request running detector then OCR must not lose a model between calls,
+    and holding must not make an unused model look recently used."""
     clock = _Clock()
     slot, _ = _slot(idle_s=60, clock=clock)
     slot(1)
     slot.hold()
     clock.t = 600
     assert not slot.unload_if_idle() and slot.loaded
-    slot.release_hold()  # idle window restarts at release
-    clock.t = 659
-    assert not slot.unload_if_idle()
-    clock.t = 660
+    slot.release_hold()  # last call was at t=0, so it is already idle
+    assert slot.unload_if_idle()
+
+
+def test_back_to_back_holds_do_not_pin_an_unused_model():
+    """Constant unrelated traffic: each request holds and releases; model idles out."""
+    clock = _Clock()
+    slot, _ = _slot(idle_s=60, clock=clock)
+    slot(1)
+    for t in range(0, 120, 5):
+        clock.t = t
+        slot.hold()
+        slot.release_hold()
+    clock.t = 120
     assert slot.unload_if_idle()
 
 

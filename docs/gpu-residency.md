@@ -9,9 +9,11 @@ covers load, call and unload, so:
 - two cold requests load a model only once;
 - a failed load (for example, CUDA OOM) leaves the slot empty, and the next call retries.
 
-Every HTTP request except `/health` holds all model slots until its last response byte is sent
-(`HoldModels` in `main.py`), so a request that runs the detector and then OCR never loses a
-model between the two calls. The idle window starts when the last request using a model ends.
+Requests to model endpoints (`/predict/*`, `/fuse`) hold all model slots until their last
+response byte is sent (`HoldModels` in `main.py`), so a request that runs the detector and then
+OCR never loses a model between the two calls. Holding does not reset a model's idle clock: the
+clock counts from the model's last actual call, so traffic that never uses a model (or polls
+`/health`, `/config`) cannot keep it loaded.
 
 `GET /health` reports `models_resident` (slot → loaded) and `model_idle_unload_s`.
 

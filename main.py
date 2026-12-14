@@ -176,12 +176,28 @@ class BodySizeLimit:
             await _too_large_response(limit)(scope, receive, send)
 
 
+_MODEL_PATH_PREFIXES = ("/predict/", "/fuse")
+
+
+def _uses_models(path: str) -> bool:
+    """Whether a request path can run a model (and so should hold model slots).
+
+    Args:
+        path: request path.
+
+    Returns:
+        True for /predict/* and /fuse.
+    """
+    return path.startswith(_MODEL_PATH_PREFIXES)
+
+
 class HoldModels:
     """ASGI middleware: no model idle-unloads while a request that may use it runs.
 
     With a short MODEL_IDLE_UNLOAD_S a request that runs the detector, then OCR, could
     otherwise lose a model between its calls. Holds end after the last response byte,
-    so streamed responses are covered. /health is skipped so probes never pin models.
+    so streamed responses are covered. Only model endpoints hold, so polling /health,
+    /config or /docs never keeps models loaded.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -200,7 +216,7 @@ class HoldModels:
             receive: ASGI receive.
             send: ASGI send.
         """
-        if scope["type"] != "http" or scope.get("path") == "/health":
+        if scope["type"] != "http" or not _uses_models(scope.get("path", "")):
             await self.app(scope, receive, send)
             return
         with traffic_service.hold_models():

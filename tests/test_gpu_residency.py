@@ -11,6 +11,7 @@ import types
 from typing import Iterator
 from unittest import mock
 
+import cv2
 import numpy as np
 import pytest
 
@@ -238,7 +239,7 @@ def test_swap_failing_gpu_placement_keeps_working_detector(rec):
     assert svc.opts.vehicle_weight == "v.pt"
 
 
-def test_requests_hold_models_but_health_does_not():
+def test_only_model_endpoints_hold_models():
     sys.modules.pop("main", None)
     r = _Rec()
     with (
@@ -254,11 +255,18 @@ def test_requests_hold_models_but_health_does_not():
 
         seen = []
         slots = list(main.traffic_service.model_slots().values())
-        main.traffic_service.reset = lambda: seen.append([s._holds for s in slots])
+        snap = lambda *a, **k: seen.append([s._holds for s in slots]) or []  # noqa: E731
+        main.traffic_service.reset = snap
+        main.traffic_service.detect_plates_dual_ocr = snap
         client = TestClient(main.app)
-        assert client.post("/reset").status_code == 200
+        assert client.post("/reset").status_code == 200  # no model: no hold
+        png = cv2.imencode(".png", np.zeros((64, 64, 3), np.uint8))[1].tobytes()
+        r = client.post(
+            "/predict/plates/batch", files={"files": ("a.png", png, "image/png")}
+        )
+        assert r.status_code == 200, r.text
         client.get("/health")
         after = [s._holds for s in slots]
     sys.modules.pop("main", None)
-    assert seen == [[1] * len(slots)]
+    assert seen == [[0] * len(slots), [1] * len(slots)]
     assert after == [0] * len(slots)

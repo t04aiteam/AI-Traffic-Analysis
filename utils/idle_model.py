@@ -179,10 +179,11 @@ class IdleModel:
             self._holds += 1
 
     def release_hold(self) -> None:
-        """End a hold; the idle window restarts from now."""
+        """End a hold. The idle clock is not reset: a slot the request never called
+        stays as idle as it was, so unrelated traffic cannot keep it loaded.
+        """
         with self._holds_lock:
             self._holds = max(0, self._holds - 1)
-            self._last_used = self._clock()
 
     def unload_if_idle(self) -> bool:
         """Drop the model when unused for idle_s and nobody holds it.
