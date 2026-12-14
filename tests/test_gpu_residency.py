@@ -212,3 +212,16 @@ def _crop() -> "np.ndarray":
         ndarray.
     """
     return np.zeros((32, 96, 3), np.uint8)
+
+
+def test_failed_weight_swap_keeps_working_detector(rec):
+    svc = _svc(preload=True)
+    old = svc.vehicle_detector
+    yolo = TrafficAnalysisService._load_yolo.__globals__["YOLO"]
+    yolo.side_effect = lambda path, task: (_ for _ in ()).throw(
+        FileNotFoundError(path)
+    )
+    with pytest.raises(FileNotFoundError):
+        svc.set_vehicle_weight("missing.pt")
+    assert svc.vehicle_detector is old and old.loaded
+    assert svc.opts.vehicle_weight == "v.pt"

@@ -179,11 +179,45 @@ def run_all(svc: Any, frame: Any, crop: Any) -> Dict[str, float]:
         ("detect_plates_dual_ocr", lambda: svc.detect_plates_dual_ocr(frame)),
         ("dual_fpo", lambda: svc._ocr_plates_fpo(crop)),
         ("dual_ppocr", lambda: svc._ocr_plates_ppocr(crop)),
+        # Called directly: synthetic frames may give no plate box, which would skip them.
+        ("primary_ocr", lambda: svc._ocr_predict(crop)),
+        (
+            "sr",
+            lambda: svc.sr_engine.enhance(crop)
+            if getattr(svc, "sr_engine", None) is not None
+            else None,
+        ),
     ):
         t0 = time.monotonic()
         fn()
         times[name] = round(time.monotonic() - t0, 2)
     return times
+
+
+def residency_checks(svc: Any, rows: List[Dict], loads: Dict[str, int]) -> Dict[str, bool]:
+    """Every slot must have loaded, unloaded when idle, reloaded and unloaded again.
+
+    Args:
+        svc: the service.
+        rows: snapshot rows (stage -> resident map).
+        loads: load count per slot.
+
+    Returns:
+        Check name to pass/fail.
+    """
+    by_stage = {r["stage"]: r.get("resident", {}) for r in rows}
+    checks = {}
+    for name, slot in svc.model_slots().items():
+        checks[f"{name}: loaded after cold run"] = by_stage[
+            "after first inference (cold)"
+        ].get(name, False)
+        checks[f"{name}: unloaded after idle"] = not by_stage["after idle unload"].get(
+            name, True
+        )
+        checks[f"{name}: reloaded"] = by_stage["after reload"].get(name, False)
+        checks[f"{name}: exactly 2 loads"] = loads.get(name) == 2
+        checks[f"{name}: unloaded at end"] = not slot.loaded
+    return checks
 
 
 def build_opts(args: argparse.Namespace) -> SimpleNamespace:
@@ -336,6 +370,8 @@ def main() -> int:
         "unload_counts": {n: s.unloads for n, s in svc.model_slots().items()},
         "rows": rows,
     }
+    report["checks"] = residency_checks(svc, rows, report["load_counts"])
+    failed = [k for k, ok in report["checks"].items() if not ok]
     Path(args.out).write_text(json.dumps(report, indent=2))
     print(f"{'stage':34} {'gpu MiB':>8} {'delta':>7} {'proc':>6} {'torch res':>9} {'rss MiB':>8}")
     for r in rows:
@@ -346,7 +382,8 @@ def main() -> int:
         )
     print("cold s:", cold, "\nwarm s:", warm, "\nreload s:", reload_)
     print(f"report written to {args.out}")
-    return 0
+    print("CHECKS", "PASS" if not failed else f"FAIL: {failed}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

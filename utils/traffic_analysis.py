@@ -166,7 +166,6 @@ class TrafficAnalysisService:
         return detector
 
     def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
-        self.opts.vehicle_weight = weight_path
         return IdleModel(
             "vehicle_detector", lambda: self._load_yolo(weight_path), self._idle_s
         )
@@ -208,9 +207,16 @@ class TrafficAnalysisService:
     def set_vehicle_weight(self, weight_path: str) -> None:
         if not weight_path:
             raise ValueError("Vehicle weight path must be provided")
-        old = self.vehicle_detector
-        self.vehicle_detector = self._create_vehicle_detector(weight_path)
-        self.vehicle_detector.warm()
+        # Load the new weights before swapping: bad weights must leave the working
+        # detector in place.
+        candidate = self._create_vehicle_detector(weight_path)
+        try:
+            candidate.warm()
+        except Exception:
+            candidate.close()
+            raise
+        old, self.vehicle_detector = self.vehicle_detector, candidate
+        self.opts.vehicle_weight = weight_path
         old.close()
         # reset tracker state so IDs restart for the new model
         self.reset()

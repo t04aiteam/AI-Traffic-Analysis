@@ -68,7 +68,6 @@ def main() -> int:
     a = ap.parse_args()
     root = pathlib.Path(a.folder).expanduser()
     gt = load_gt(str(ROOT / "scripts" / "eval_data" / "plate_text_front45.csv"))
-    svc._ensure_dual_ocr()
     rows = []
     for key, truth, path in graded_images(root, gt):
         img = cv2.imread(str(path))
