@@ -225,6 +225,8 @@ verify_kit; need_docker; find_container; inner_port
 for M in "$KIT"/backups/*/IN_PROGRESS; do
   [ -f "$M" ] || continue
   P="${M%/IN_PROGRESS}"
+  owner="$(cat "$P/container" 2>/dev/null)"
+  [ "$owner" = "$C" ] || die "an interrupted update of container '$owner' is pending ($P). Finish it first: CONTAINER=$owner bash $0 apply"
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
   restore_backup "$P" && wait_healthy 300 || die "could not restore the interrupted update's backup; run: bash $0 rollback"
   rm -f "$M"; ok "old code restored and healthy"
