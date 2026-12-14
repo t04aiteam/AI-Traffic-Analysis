@@ -48,7 +48,9 @@ services:
       - ./webapp:/app/webapp
     environment:
       - ALPR_DEVICE=cuda:0
-      - MODEL_IDLE_UNLOAD_S=60
+      # Never unload: the webapp has no request holds and streams (WebRTC/MJPEG) call
+      # models from background loops, so a short timer could drop a model mid-stream.
+      - MODEL_IDLE_UNLOAD_S=0
       - YOLO_OFFLINE=true
       - PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
     command: uvicorn webapp.backend.main:app --host 0.0.0.0 --port 7863
