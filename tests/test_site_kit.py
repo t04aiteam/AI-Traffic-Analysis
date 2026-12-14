@@ -14,6 +14,7 @@ case "$1" in
   port) exit 0 ;;
   inspect)
     case "$*" in
+      *".Id"*) echo "$STUB_ID" ;;
       *State.Running*) echo true ;;
       *WorkingDir*) echo /app ;;
       *Config.Image*) echo img ;;
@@ -22,7 +23,7 @@ case "$1" in
   exec)
     case "$*" in
       *"/proc/"*) printf /app/.venv/bin/python ;;
-      *urllib*) printf '{"status":"healthy"}' ;;
+      *urllib*) printf '{"status":"healthy","models_resident":{}}' ;;
     esac
     exit 0 ;;
   *) exit 0 ;;
@@ -30,11 +31,13 @@ esac
 """
 
 
-def _kit(tmp_path: pathlib.Path) -> tuple:
-    """Kit folder with a pending (interrupted) backup that belongs to container `other`.
+def _kit(tmp_path: pathlib.Path, owner: str = "other", owner_id: str = "") -> tuple:
+    """Kit folder with a pending (interrupted) backup recorded for container `owner`.
 
     Args:
         tmp_path: pytest temp dir.
+        owner: container name recorded in the pending backup.
+        owner_id: container ID recorded in the pending backup (empty = old kit, none recorded).
 
     Returns:
         (kit dir, env for running site.sh, docker call log path).
@@ -48,7 +51,9 @@ def _kit(tmp_path: pathlib.Path) -> tuple:
     pending = kit / "backups" / "20261214-000000"
     (pending / "code").mkdir(parents=True)
     (pending / "code" / "main.py").write_text("old")
-    (pending / "container").write_text("other")
+    (pending / "container").write_text(owner)
+    if owner_id:
+        (pending / "container_id").write_text(owner_id)
     (pending / "IN_PROGRESS").write_text("")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -58,7 +63,7 @@ def _kit(tmp_path: pathlib.Path) -> tuple:
         p.chmod(0o755)
     log = tmp_path / "docker.log"
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(log),
-           "CONTAINER": "target", "SITE_DETACHED": "1"}
+           "CONTAINER": "target", "SITE_DETACHED": "1", "STUB_ID": "id-new"}
     return kit, env, log
 
 
@@ -72,3 +77,23 @@ def test_pending_backup_of_another_container_is_never_restored(tmp_path: pathlib
     calls = log.read_text().splitlines()
     assert not [c for c in calls if c.startswith("cp ")], calls  # nothing copied into or out of 'target'
     assert (kit / "backups" / "20261214-000000" / "IN_PROGRESS").exists()
+
+
+def test_pending_backup_of_a_recreated_same_name_container_is_never_restored(tmp_path: pathlib.Path):
+    """Same name, new container ID: the stale backup must not be copied into the replacement."""
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-old")
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert "was re-created since the interrupted update" in text
+    calls = log.read_text().splitlines()
+    assert not [c for c in calls if "20261214-000000" in c], calls  # stale backup never touched the container
+    stale = kit / "backups" / "20261214-000000"
+    assert not (stale / "IN_PROGRESS").exists() and (stale / "OBSOLETE_container_recreated").exists()
+
+
+def test_pending_backup_of_the_same_container_is_restored(tmp_path: pathlib.Path):
+    """Same name and same ID: recovery puts the backed-up code back (the normal interrupted case)."""
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    calls = log.read_text().splitlines()
+    assert [c for c in calls if c.startswith("cp ") and "20261214-000000/code/." in c], calls

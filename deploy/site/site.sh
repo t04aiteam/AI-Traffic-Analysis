@@ -90,6 +90,7 @@ find_container() {
     C="$names"
   fi
   docker inspect "$C" >/dev/null 2>&1 || die "container '$C' does not exist"
+  CID="$(docker inspect -f '{{.Id}}' "$C")"
   [ "$(docker inspect -f '{{.State.Running}}' "$C")" = true ] || die "container '$C' is not running"
   APPDIR="$(docker inspect -f '{{.Config.WorkingDir}}' "$C")"; APPDIR="${APPDIR:-/app}"
   docker exec "$C" test -f "$APPDIR/main.py" || die "no main.py in $C:$APPDIR; this is not the traffic-ai API"
@@ -214,6 +215,7 @@ if [ "$MODE" = rollback ]; then
   for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && B="${M%/IN_PROGRESS}"; done
   [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups"
   [ "$(cat "$B/container")" = "$C" ] || die "backup $B is for container $(cat "$B/container"), not $C"
+  if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$CID" ]; then die "$C was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B"
   restore_backup "$B" || die "could not copy the backup back"
   if wait_healthy 300; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"; exit 0; fi
@@ -227,6 +229,10 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
   P="${M%/IN_PROGRESS}"
   owner="$(cat "$P/container" 2>/dev/null)"
   [ "$owner" = "$C" ] || die "an interrupted update of container '$owner' is pending ($P). Finish it first: CONTAINER=$owner bash $0 apply"
+  if [ -f "$P/container_id" ] && [ "$(cat "$P/container_id")" != "$CID" ]; then
+    say "  $C was re-created since the interrupted update ($P); its backup no longer applies, skipping it"
+    mv "$M" "$P/OBSOLETE_container_recreated"; continue
+  fi
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
   restore_backup "$P" && wait_healthy 300 || die "could not restore the interrupted update's backup; run: bash $0 rollback"
   rm -f "$M"; ok "old code restored and healthy"
@@ -238,6 +244,7 @@ ok "API healthy before update"
 
 B="$KIT/backups/$TS"; mkdir -p "$B/code"
 printf '%s' "$C" > "$B/container"
+printf '%s' "$CID" > "$B/container_id"
 docker cp "$C:$APPDIR/main.py" "$B/code/main.py" && docker cp "$C:$APPDIR/utils" "$B/code/utils" \
   || die "could not back up the running code"
 if docker exec "$C" test -f "$APPDIR/runtime.env"; then docker cp "$C:$APPDIR/runtime.env" "$B/code/runtime.env"
