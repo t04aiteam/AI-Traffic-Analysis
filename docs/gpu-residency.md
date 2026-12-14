@@ -37,9 +37,10 @@ fast-plate-ocr and Paddle always ran on GPU 0.
   about 100 MB comes back. Memory does not grow across unload/reload cycles. **Keep
   `MODEL_IDLE_UNLOAD_S=0` on CPU box 222.**
 - On GPU, unloading does give the memory back. Measured on box 222 (RTX 3090, paddlepaddle-gpu
-  3.3.1 cu126, 3 load/unload cycles, `evals/gpu_residency/`): this process used 558 MiB with
-  PP-OCRv6 loaded and 386 MiB after unload, every cycle; YOLO 486 → 386 MiB. No growth across
-  cycles. The 386 MiB floor is the CUDA contexts (torch + paddle), which only exiting frees.
+  3.3.1 cu126, 3 load/unload cycles, `evals/gpu_residency/`): this process used 502 → 330 MiB
+  for PP-OCRv6 load → unload in cycle 1 (before torch had made its CUDA context), then
+  558 → 386 MiB in cycles 2 and 3; YOLO 486 → 386 MiB every cycle. Each unload frees ~170 MiB
+  (Paddle) or ~100 MiB (YOLO); no growth after cycle 1. The 386 MiB floor is the CUDA contexts (torch + paddle), which only exiting frees.
   So per service on one GPU: ~350-400 MiB fixed, ~100-200 MiB per model that idle unload
   returns. Activations on real full-size images can be larger than this synthetic run.
 - Cold reload on CPU (Mac) took 1.7 s for `detect_plates_dual_ocr` versus 0.6 s warm. The first
