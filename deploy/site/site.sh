@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# Update the traffic-ai API on an offline server from this kit folder.
+#
+#   bash site.sh check      read-only: finds the API, checks the kit, says READY or why not
+#   bash site.sh apply      backs up the running code, installs this kit, verifies it,
+#                           and puts the old code back by itself if anything fails
+#   bash site.sh rollback   puts back the code from the last apply's backup
+#   bash site.sh status     version and health of the running API
+#   bash site.sh probe      GPU memory check (~2 min, synthetic images) -> reports/*.json
+#
+# Works on a running Docker container that serves the API (found by its published
+# port, 7862 by default). Code is copied in with `docker cp`; the image, weights,
+# volumes and run flags are not touched. Every run writes a log under logs/.
+# Overrides: CONTAINER=<name>, PORT=<host port>.
+set -uo pipefail
+
+KIT="$(cd "$(dirname "$0")" && pwd)"
+MODE="${1:-}"
+PORT="${PORT:-7862}"
+TS="$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$KIT/logs" "$KIT/backups"
+LOG="$KIT/logs/$MODE-$TS.log"
+exec > >(tee -a "$LOG") 2>&1
+
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '  [ OK ] %s\n' "$*"; }
+bad()  { printf '  [FAIL] %s\n' "$*"; }
+die()  { printf '\n>>> STOPPED: %s\n>>> Nothing was changed by this step. Log: %s\n' "$*" "$LOG"; exit 1; }
+
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+case "$MODE" in check|apply|rollback|status|probe) ;; *) usage ;; esac
+
+VERSION="$(cat "$KIT/VERSION" 2>/dev/null || echo unknown)"
+say "== traffic-ai site kit: $MODE  ($(date '+%F %T'))"
+say "   kit version: $VERSION"
+
+# ---------- shared checks ----------
+
+need_docker() {
+  command -v docker >/dev/null || die "docker is not installed here. Run: ss -ltnp | grep $PORT   and bring back this log."
+  local err; err="$(docker ps -q 2>&1 >/dev/null)" || {
+    case "$err" in *permission*|*denied*) die "docker needs root here. Re-run: sudo bash $0 $MODE" ;; esac
+    die "docker is not working: $err"
+  }
+}
+
+find_python() {  # the interpreter the running API uses (a venv python, not just any python)
+  local argv0 cand
+  argv0="$(docker exec "$C" sh -c 'for p in /proc/[0-9]*; do a=$(tr "\\0" "\\n" < $p/cmdline 2>/dev/null); case "$a" in *main.py*|*uvicorn*) printf "%s" "$a" | head -1; exit 0;; esac; done; exit 1')" || argv0=""
+  for cand in "$argv0" "$APPDIR/.venv/bin/python" python3 python; do
+    case "$cand" in ""|*/uv|uv|sh|*/sh|bash|*/bash) continue ;; esac
+    if docker exec -w "$APPDIR" "$C" "$cand" -c "import fastapi, cv2" >/dev/null 2>&1; then PY="$cand"; ok "API python: $PY"; return 0; fi
+  done
+  die "cannot find the python that runs the API inside $C (tried: $argv0, .venv, python3, python)"
+}
+
+find_container() {
+  if [ -n "${CONTAINER:-}" ]; then C="$CONTAINER"; else
+    local names; names="$(docker ps --filter "publish=$PORT" --format '{{.Names}}')"
+    local n; n="$(printf '%s' "$names" | grep -c . || true)"
+    if [ "$n" = 0 ]; then
+      say "  No running container publishes port $PORT. What listens there:"
+      (ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) | grep ":$PORT " || say "    nothing"
+      say "  All running containers:"; docker ps --format '    {{.Names}}  {{.Image}}  {{.Ports}}'
+      die "API container not found. If it runs under another port: PORT=<port> bash $0 $MODE ; if it is not Docker, bring back this log."
+    fi
+    [ "$n" = 1 ] || die "several containers publish $PORT ($names). Pick one: CONTAINER=<name> bash $0 $MODE"
+    C="$names"
+  fi
+  docker inspect "$C" >/dev/null 2>&1 || die "container '$C' does not exist"
+  [ "$(docker inspect -f '{{.State.Running}}' "$C")" = true ] || die "container '$C' is not running"
+  APPDIR="$(docker inspect -f '{{.Config.WorkingDir}}' "$C")"; APPDIR="${APPDIR:-/app}"
+  docker exec "$C" test -f "$APPDIR/main.py" || die "no main.py in $C:$APPDIR; this is not the traffic-ai API"
+  find_python
+  ok "API container: $C  (image $(docker inspect -f '{{.Config.Image}}' "$C"), code in $APPDIR)"
+}
+
+health() {  # prints /health body; exit 1 if not 200
+  docker exec "$C" "$PY" -c "
+import sys, urllib.request
+try:
+    r = urllib.request.urlopen('http://127.0.0.1:${INNER_PORT:-7862}/health', timeout=5)
+    sys.stdout.write(r.read().decode()); sys.exit(0 if r.status == 200 else 1)
+except Exception as e:
+    sys.stdout.write(str(e)); sys.exit(1)"
+}
+
+inner_port() {  # container-side port mapped to $PORT (default 7862)
+  INNER_PORT="$(docker port "$C" 2>/dev/null | awk -v p=":$PORT" '$0 ~ p"$" {split($1,a,"/"); print a[1]; exit}')"
+  INNER_PORT="${INNER_PORT:-7862}"
+}
+
+wait_healthy() {  # $1 = seconds; needs new code's models_resident when $2=new
+  local until=$(( $(date +%s) + $1 )) body
+  while [ "$(date +%s)" -lt "$until" ]; do
+    if body="$(health)"; then
+      if [ "${2:-}" != new ] || grep -q '"models_resident"' <<<"$body"; then return 0; fi
+    fi
+    sleep 3
+  done
+  say "  last /health answer: ${body:-none}"
+  return 1
+}
+
+verify_kit() {
+  [ -f "$KIT/code.tar" ] && [ -f "$KIT/SHA256SUMS" ] || die "kit is incomplete (code.tar or SHA256SUMS missing). Copy the whole folder again."
+  (cd "$KIT" && sha256sum -c --quiet SHA256SUMS) || die "kit files are damaged (checksum mismatch). Copy the folder again from the USB stick."
+  ok "kit files intact (checksums match)"
+}
+
+smoke() {  # one synthetic image through the main plate endpoint; models load on first use
+  docker exec -i "$C" "$PY" - "${INNER_PORT:-7862}" <<'PYEOF'
+import json, sys, urllib.request, uuid
+import cv2, numpy as np
+img = np.full((480, 640, 3), 128, np.uint8)
+cv2.rectangle(img, (250, 300), (390, 340), (255, 255, 255), -1)
+cv2.putText(img, "30A12345", (255, 330), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
+jpg = cv2.imencode(".jpg", img)[1].tobytes()
+b = uuid.uuid4().hex
+body = (f"--{b}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"site_check.jpg\"\r\n"
+        f"Content-Type: image/jpeg\r\n\r\n").encode() + jpg + f"\r\n--{b}--\r\n".encode()
+req = urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/predict/plates/auto", data=body,
+                             headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+r = urllib.request.urlopen(req, timeout=300)
+out = json.loads(r.read())
+print("  smoke: HTTP", r.status, json.dumps(out)[:200])
+sys.exit(0 if r.status == 200 else 1)
+PYEOF
+}
+
+# ---------- modes ----------
+
+if [ "$MODE" = status ]; then
+  need_docker; find_container; inner_port
+  docker exec "$C" sh -c "cat '$APPDIR/DEPLOYED_VERSION' 2>/dev/null || echo 'deployed version: unknown (not installed by this kit)'"
+  if body="$(health)"; then ok "health: $body"; else bad "health: $body"; exit 1; fi
+  exit 0
+fi
+
+if [ "$MODE" = probe ]; then
+  need_docker; find_container
+  docker exec "$C" test -f "$APPDIR/scripts/gpu_residency_probe.py" || die "probe not installed; run apply first"
+  mkdir -p "$KIT/reports"; out="probe-$TS.json"
+  docker exec -w "$APPDIR" "$C" timeout 900 "$PY" scripts/gpu_residency_probe.py --idle 20 --out "/tmp/$out" || bad "probe reported failures (see above)"
+  docker cp "$C:/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
+  docker exec -u 0 "$C" rm -f "/tmp/$out"
+  exit 0
+fi
+
+if [ "$MODE" = check ]; then
+  verify_kit; need_docker; find_container; inner_port
+  docker exec "$C" sh -c "cat '$APPDIR/DEPLOYED_VERSION' 2>/dev/null || echo '  running code: not installed by this kit before'"
+  healthy=0; if body="$(health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
+  say "  GPUs:"; (nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader 2>/dev/null || say "    nvidia-smi not available") | sed 's/^/    /'
+  say "  Container GPU access: $(docker inspect -f '{{json .HostConfig.DeviceRequests}}' "$C")"
+  say "  Container env (no secrets printed):"
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | grep -E '^(ALPR_DEVICE|MODEL_|CUDA_VISIBLE|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed 's/^/    /'
+  say "  Disk free for backups: $(df -h "$KIT" | awk 'NR==2{print $4}')"
+  [ "$healthy" = 1 ] || die "API is not healthy right now; fix that before deploying (docker logs $C)"
+  say ""; say ">>> READY. Next: bash $0 apply"
+  exit 0
+fi
+
+fix_owner() {  # docker cp writes files as root; give them back to the owner of main.py
+  docker exec -u 0 "$C" sh -c "o=\$(stat -c %u:%g '$APPDIR'); cd '$APPDIR' && chown -R \$o main.py utils scripts runtime.env DEPLOYED_VERSION 2>/dev/null; true"
+}
+
+restore_backup() {  # $1 = backup dir
+  local b="$1"
+  docker cp "$b/code/." "$C:$APPDIR/" || return 1
+  fix_owner
+  if [ -f "$b/no_runtime_env" ]; then docker exec -u 0 "$C" rm -f "$APPDIR/runtime.env"; fi
+  [ -f "$b/code/DEPLOYED_VERSION" ] || docker exec -u 0 "$C" rm -f "$APPDIR/DEPLOYED_VERSION"
+  docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
+  docker restart "$C" >/dev/null
+}
+
+if [ "$MODE" = rollback ]; then
+  need_docker; find_container; inner_port
+  B="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; B="${B%/}"
+  [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups"
+  [ "$(cat "$B/container")" = "$C" ] || die "backup $B is for container $(cat "$B/container"), not $C"
+  say "  restoring $B"
+  restore_backup "$B" || die "could not copy the backup back"
+  if wait_healthy 300; then ok "old code is back and healthy"; exit 0; fi
+  bad "restored, but /health does not answer. Look at: docker logs --tail 100 $C"; exit 1
+fi
+
+# ---------- apply ----------
+verify_kit; need_docker; find_container; inner_port
+running="$(docker exec "$C" head -1 "$APPDIR/DEPLOYED_VERSION" 2>/dev/null || true)"
+if [ "$running" = "$VERSION" ]; then say ""; say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."; exit 0; fi
+health >/dev/null || die "API is not healthy before the update; not touching it (docker logs $C)"
+ok "API healthy before update"
+
+B="$KIT/backups/$TS"; mkdir -p "$B/code"
+printf '%s' "$C" > "$B/container"
+docker cp "$C:$APPDIR/main.py" "$B/code/main.py" && docker cp "$C:$APPDIR/utils" "$B/code/utils" \
+  || die "could not back up the running code"
+if docker exec "$C" test -f "$APPDIR/runtime.env"; then docker cp "$C:$APPDIR/runtime.env" "$B/code/runtime.env"
+else : > "$B/no_runtime_env"; fi
+docker exec "$C" test -f "$APPDIR/DEPLOYED_VERSION" && docker cp "$C:$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION"
+[ -s "$B/code/main.py" ] || die "backup is empty"
+ok "backup of running code: $B"
+
+# Stage and import-check the new code inside the container before it goes live.
+STAGE="$KIT/.stage"; rm -rf "$STAGE"; mkdir -p "$STAGE"; tar -xf "$KIT/code.tar" -C "$STAGE"
+printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$STAGE/DEPLOYED_VERSION"
+docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
+docker cp "$STAGE/." "$C:$APPDIR/.site_new" || die "could not copy new code into the container"
+docker exec -u 0 "$C" chmod -R a+rX "$APPDIR/.site_new"
+if ! docker exec -w "$APPDIR" -e MODEL_PRELOAD=false "$C" timeout 300 "$PY" -c "import sys; sys.path[:0] = ['$APPDIR/.site_new', '$APPDIR']; import main; assert main.__file__.startswith('$APPDIR/.site_new/'), main.__file__" > "$KIT/logs/import-$TS.log" 2>&1; then
+  tail -20 "$KIT/logs/import-$TS.log"
+  docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
+  die "new code fails to import in this container (missing package?). Running API untouched."
+fi
+ok "new code imports cleanly inside the container"
+
+say "  installing and restarting $C ..."
+fail() {
+  bad "$1"
+  say "  >>> putting the old code back automatically"
+  restore_backup "$B" && wait_healthy 300 && { say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
+  say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: bash $0 rollback ; then: docker logs --tail 100 $C"; exit 1
+}
+docker exec -u 0 "$C" sh -c "cp -a '$APPDIR/.site_new/.' '$APPDIR/' && rm -rf '$APPDIR/.site_new'" || fail "copying files into place failed"
+fix_owner
+docker restart "$C" >/dev/null || fail "docker restart failed"
+wait_healthy 300 new || fail "new version did not become healthy within 5 minutes"
+ok "new version answers /health"
+smoke || fail "test image through /predict/plates/auto failed"
+ok "test image read OK"
+rm -rf "$STAGE"
+say ""
+say ">>> DONE. Running: $VERSION"
+say "    Undo any time with: bash $0 rollback"

@@ -48,6 +48,11 @@ fast-plate-ocr and Paddle always ran on GPU 0.
 
 ## Site check on the L40 box
 
+**Updating code on site:** use the offline kit in `deploy/site/` (`make_kit.sh` at home, then
+`bash site.sh check | apply | probe` on the server; see `deploy/site/README.md`). It updates the
+running container in place, sets `MODEL_IDLE_UNLOAD_S=60` through `runtime.env`, and rolls back
+by itself on failure. `bash site.sh probe` runs the probe below inside that container.
+
 Site access is rare, the trip is long and the site's internet is unreliable. Everything below
 runs offline and produces one file to bring back.
 

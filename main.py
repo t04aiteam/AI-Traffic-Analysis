@@ -4,16 +4,21 @@ Traffic AI Service - FastAPI Backend for License Plate Recognition
 """
 
 import os
+import pathlib
 
 # OpenCV reads its decode cap once, when cv2 is first imported, so this must
 # run before any cv2 import. Over the cap cv2.imdecode raises instead of
 # allocating (a few-KB PNG can declare 2^30 pixels, about 3 GB of BGR).
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", "100000000")
 
+from utils.runtime_env import load_runtime_env  # noqa: E402  (no cv2 import)
+
+# Site deploys set MODEL_IDLE_UNLOAD_S etc. here; real env vars win (deploy/site/).
+_RUNTIME_ENV = load_runtime_env(pathlib.Path(__file__).with_name("runtime.env"))
+
 import contextlib
 import io
 import logging
-import pathlib
 import shutil
 import tempfile
 import time
@@ -33,6 +38,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
+if _RUNTIME_ENV:
+    logger.warning("runtime.env applied: %s", ", ".join(f"{k}={v}" for k, v in _RUNTIME_ENV.items()))
 # Model load/unload lines are the trace that idle unload works in prod logs.
 _idle_log = logging.getLogger("utils.idle_model")
 _idle_log.setLevel(logging.INFO)
