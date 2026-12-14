@@ -25,6 +25,10 @@ bash site.sh apply      # about 1-3 minutes. Must end with ">>> DONE"
 bash site.sh probe      # optional, ~2 min: GPU memory report in reports/
 ```
 
+`apply` and `rollback` keep running in the background if the SSH connection drops; just
+reconnect and run `bash site.sh status`. If an `apply` was cut off halfway (power, kill), run
+`bash site.sh apply` again: it first puts the old code back, then installs cleanly.
+
 That's all. If `apply` fails at any step, it says so and restores the old code
 itself (`>>> ROLLED BACK`). The API keeps running the old version, and nothing else is needed on site.
 

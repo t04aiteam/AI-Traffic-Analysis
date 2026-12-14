@@ -25,6 +25,10 @@ bash site.sh apply      # khoảng 1-3 phút. Phải kết thúc bằng ">>> DON
 bash site.sh probe      # tùy chọn, ~2 phút: báo cáo bộ nhớ GPU trong reports/
 ```
 
+`apply` và `rollback` vẫn tiếp tục chạy nền nếu mất kết nối SSH; chỉ cần kết nối lại và chạy
+`bash site.sh status`. Nếu `apply` bị ngắt giữa chừng (mất điện, bị kill), chạy lại
+`bash site.sh apply`: nó khôi phục mã cũ trước, rồi cài lại từ đầu.
+
 Vậy là xong. Nếu `apply` lỗi ở bước nào, nó báo rõ và tự khôi phục mã cũ
 (`>>> ROLLED BACK`). API vẫn chạy bản cũ, không cần làm gì thêm tại site.
 

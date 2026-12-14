@@ -17,10 +17,32 @@ set -uo pipefail
 KIT="$(cd "$(dirname "$0")" && pwd)"
 MODE="${1:-}"
 PORT="${PORT:-7862}"
-TS="$(date +%Y%m%d-%H%M%S)"
+TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$KIT/logs" "$KIT/backups"
 LOG="$KIT/logs/$MODE-$TS.log"
-exec > >(tee -a "$LOG") 2>&1
+RC="$KIT/logs/$MODE-$TS.rc"
+
+# apply and rollback run detached from this terminal: if the SSH session drops midway they
+# still finish (or roll back) on their own. This shell only shows the log until they end.
+if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-}" ]; then
+  : > "$LOG"
+  ss=""; command -v setsid >/dev/null && ss=setsid
+  SITE_DETACHED=1 SITE_TS="$TS" nohup $ss bash "$0" "$MODE" </dev/null >/dev/null 2>&1 &
+  printf '(runs in the background; safe if this SSH session drops. Log: %s)\n' "$LOG"
+  tail -n +1 -f "$LOG" & tailpid=$!
+  for _ in $(seq 1 2400); do [ -f "$RC" ] && break; sleep 1; done
+  if [ ! -f "$RC" ]; then kill "$tailpid" 2>/dev/null; echo ">>> still running after 40 min; check later with: bash $0 status"; exit 1; fi
+  sleep 1; kill "$tailpid" 2>/dev/null
+  exit "$(cat "$RC")"
+fi
+if [ -n "${SITE_DETACHED:-}" ]; then
+  trap 'echo $? > "$RC"' EXIT
+  exec >>"$LOG" 2>&1
+  exec 9>"$KIT/.lock"
+  if command -v flock >/dev/null && ! flock -n 9; then echo ">>> STOPPED: another apply/rollback from this kit is still running"; exit 1; fi
+else
+  exec > >(tee -a "$LOG") 2>&1
+fi
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  [ OK ] %s\n' "$*"; }
@@ -124,7 +146,18 @@ req = urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/predict/plates/aut
 r = urllib.request.urlopen(req, timeout=300)
 out = json.loads(r.read())
 print("  smoke: HTTP", r.status, json.dumps(out)[:200])
-sys.exit(0 if r.status == 200 else 1)
+# HTTP 200 is not enough: a per-image error (model failed to load, OCR crashed) also
+# comes back as 200. The synthetic plate is clean, so the models must actually read it.
+items = out.get("results") or []
+item = items[0] if items else {}
+plate = "".join(ch for ch in str(item.get("plate") or "") if ch.isalnum())
+problems = []
+if r.status != 200: problems.append(f"HTTP {r.status}")
+if not items: problems.append("no results")
+if item.get("error") or item.get("type") == "error": problems.append(f"error: {item.get('error') or item}")
+if plate != "30A12345": problems.append(f"read {plate!r}, expected '30A12345'")
+for p in problems: print("  smoke problem:", p)
+sys.exit(1 if problems else 0)
 PYEOF
 }
 
@@ -178,16 +211,24 @@ restore_backup() {  # $1 = backup dir
 if [ "$MODE" = rollback ]; then
   need_docker; find_container; inner_port
   B="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; B="${B%/}"
+  for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && B="${M%/IN_PROGRESS}"; done
   [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups"
   [ "$(cat "$B/container")" = "$C" ] || die "backup $B is for container $(cat "$B/container"), not $C"
   say "  restoring $B"
   restore_backup "$B" || die "could not copy the backup back"
-  if wait_healthy 300; then ok "old code is back and healthy"; exit 0; fi
+  if wait_healthy 300; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"; exit 0; fi
   bad "restored, but /health does not answer. Look at: docker logs --tail 100 $C"; exit 1
 fi
 
 # ---------- apply ----------
 verify_kit; need_docker; find_container; inner_port
+for M in "$KIT"/backups/*/IN_PROGRESS; do
+  [ -f "$M" ] || continue
+  P="${M%/IN_PROGRESS}"
+  say "  a previous apply was interrupted ($P); restoring the code it backed up first"
+  restore_backup "$P" && wait_healthy 300 || die "could not restore the interrupted update's backup; run: bash $0 rollback"
+  rm -f "$M"; ok "old code restored and healthy"
+done
 running="$(docker exec "$C" head -1 "$APPDIR/DEPLOYED_VERSION" 2>/dev/null || true)"
 if [ "$running" = "$VERSION" ]; then say ""; say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."; exit 0; fi
 health >/dev/null || die "API is not healthy before the update; not touching it (docker logs $C)"
@@ -201,11 +242,11 @@ if docker exec "$C" test -f "$APPDIR/runtime.env"; then docker cp "$C:$APPDIR/ru
 else : > "$B/no_runtime_env"; fi
 docker exec "$C" test -f "$APPDIR/DEPLOYED_VERSION" && docker cp "$C:$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION"
 [ -s "$B/code/main.py" ] || die "backup is empty"
+: > "$B/IN_PROGRESS"   # removed only when the update is verified or the old code is back
 ok "backup of running code: $B"
 
 # Stage and import-check the new code inside the container before it goes live.
 STAGE="$KIT/.stage"; rm -rf "$STAGE"; mkdir -p "$STAGE"; tar -xf "$KIT/code.tar" -C "$STAGE"
-printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$STAGE/DEPLOYED_VERSION"
 docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
 docker cp "$STAGE/." "$C:$APPDIR/.site_new" || die "could not copy new code into the container"
 docker exec -u 0 "$C" chmod -R a+rX "$APPDIR/.site_new"
@@ -220,7 +261,7 @@ say "  installing and restarting $C ..."
 fail() {
   bad "$1"
   say "  >>> putting the old code back automatically"
-  restore_backup "$B" && wait_healthy 300 && { say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
+  restore_backup "$B" && wait_healthy 300 && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
   say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: bash $0 rollback ; then: docker logs --tail 100 $C"; exit 1
 }
 docker exec -u 0 "$C" sh -c "cp -a '$APPDIR/.site_new/.' '$APPDIR/' && rm -rf '$APPDIR/.site_new'" || fail "copying files into place failed"
@@ -230,6 +271,9 @@ wait_healthy 300 new || fail "new version did not become healthy within 5 minute
 ok "new version answers /health"
 smoke || fail "test image through /predict/plates/auto failed"
 ok "test image read OK"
+printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_version"
+docker cp "$B/new_version" "$C:$APPDIR/DEPLOYED_VERSION" && fix_owner || fail "could not record the installed version"
+rm -f "$B/IN_PROGRESS"
 rm -rf "$STAGE"
 say ""
 say ">>> DONE. Running: $VERSION"
