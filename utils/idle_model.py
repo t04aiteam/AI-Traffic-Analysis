@@ -14,9 +14,36 @@ import gc
 import logging
 import threading
 import time
-from typing import Any, Callable, Optional
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Callable, Iterator, Optional, Set
 
 log = logging.getLogger(__name__)
+
+# Slots the current request has used; None outside a request_scope().
+_request_slots: ContextVar[Optional[Set["IdleModel"]]] = ContextVar(
+    "idle_request_slots", default=None
+)
+
+
+@contextmanager
+def request_scope() -> Iterator[None]:
+    """Keep each model the request actually uses loaded until the request ends.
+
+    A slot joins the scope on its first call inside it, so overlapping requests only
+    pin the models they run; a model nobody calls still idles out.
+
+    Yields:
+        None.
+    """
+    used: Set["IdleModel"] = set()
+    token = _request_slots.set(used)
+    try:
+        yield
+    finally:
+        _request_slots.reset(token)
+        for slot in used:
+            slot.release_hold()
 
 
 def release_gpu_caches() -> None:
@@ -97,6 +124,10 @@ class IdleModel:
         Returns:
             The model instance.
         """
+        scope = _request_slots.get()
+        if scope is not None and self not in scope:
+            self.hold()
+            scope.add(self)
         if self._model is None:
             t0 = time.monotonic()
             model = self._factory()  # raises -> slot stays empty

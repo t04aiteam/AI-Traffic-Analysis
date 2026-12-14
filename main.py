@@ -41,6 +41,7 @@ if not _idle_log.handlers:
     _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     _idle_log.addHandler(_h)
 
+from utils.idle_model import request_scope
 from utils.traffic_analysis import TrafficAnalysisService
 from utils.fusion_client import (
     MAX_FUSED_PIXELS,
@@ -192,7 +193,7 @@ def _uses_models(path: str) -> bool:
 
 
 class HoldModels:
-    """ASGI middleware: no model idle-unloads while a request that may use it runs.
+    """ASGI middleware: a model a request has used stays loaded until that request ends.
 
     With a short MODEL_IDLE_UNLOAD_S a request that runs the detector, then OCR, could
     otherwise lose a model between its calls. Holds end after the last response byte,
@@ -219,7 +220,7 @@ class HoldModels:
         if scope["type"] != "http" or not _uses_models(scope.get("path", "")):
             await self.app(scope, receive, send)
             return
-        with traffic_service.hold_models():
+        with request_scope():
             await self.app(scope, receive, send)
 
 

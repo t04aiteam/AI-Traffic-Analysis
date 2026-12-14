@@ -255,9 +255,23 @@ def test_only_model_endpoints_hold_models():
 
         seen = []
         slots = list(main.traffic_service.model_slots().values())
+        svc = main.traffic_service
         snap = lambda *a, **k: seen.append([s._holds for s in slots]) or []  # noqa: E731
-        main.traffic_service.reset = snap
-        main.traffic_service.detect_plates_dual_ocr = snap
+
+        def uses_plate_detector(img: np.ndarray) -> list:
+            """Run one model, then record holds (like the real endpoint mid-request).
+
+            Args:
+                img: decoded upload.
+
+            Returns:
+                No plates.
+            """
+            svc.plate_detector(img)
+            return snap()
+
+        svc.reset = snap
+        svc.detect_plates_dual_ocr = uses_plate_detector
         client = TestClient(main.app)
         assert client.post("/reset").status_code == 200  # no model: no hold
         png = cv2.imencode(".png", np.zeros((64, 64, 3), np.uint8))[1].tobytes()
@@ -268,5 +282,7 @@ def test_only_model_endpoints_hold_models():
         client.get("/health")
         after = [s._holds for s in slots]
     sys.modules.pop("main", None)
-    assert seen == [[0] * len(slots), [1] * len(slots)]
+    names = [s.name for s in slots]
+    only_plate = [int(n == "plate_detector") for n in names]
+    assert seen == [[0] * len(slots), only_plate]
     assert after == [0] * len(slots)

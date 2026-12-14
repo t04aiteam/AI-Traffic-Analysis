@@ -1,5 +1,4 @@
-from contextlib import contextmanager
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, List, Optional
 import re
 
 import cv2
@@ -135,22 +134,6 @@ class TrafficAnalysisService:
             if isinstance(s, IdleModel) and all(s is not o for o in out.values()):
                 out[s.name] = s
         return out
-
-    @contextmanager
-    def hold_models(self) -> Iterator[None]:
-        """Keep every loaded model resident for the duration of one request.
-
-        Yields:
-            None; models may still load lazily inside the block.
-        """
-        slots = list(self.model_slots().values())
-        for s in slots:
-            s.hold()
-        try:
-            yield
-        finally:
-            for s in slots:
-                s.release_hold()
 
     def unload_models(self) -> None:
         """Drop every resident model now (waits for in-flight inferences)."""

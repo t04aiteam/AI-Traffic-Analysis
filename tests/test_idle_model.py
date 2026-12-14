@@ -296,3 +296,33 @@ def test_nested_holds():
     slot.release_hold()
     clock.t = 200
     assert slot.unload_if_idle()
+
+
+def test_request_scope_holds_only_models_it_calls():
+    """Overlapping requests that never call a model must not keep it loaded."""
+    from utils.idle_model import request_scope
+
+    clock = _Clock()
+    used, _ = _slot(idle_s=60, clock=clock)
+    unused, _ = _slot(idle_s=60, clock=clock)
+    unused(1)  # loaded once at t=0, then never called again
+    with request_scope():  # long request overlapping the idle window
+        used(1)
+        clock.t = 600
+        assert not used.unload_if_idle()  # called in this request: held
+        assert unused.unload_if_idle()  # never called: idles out
+    assert used._holds == 0 and unused._holds == 0
+    assert used.unload_if_idle()  # last call at t=0, scope over
+
+
+def test_request_scope_releases_on_error_and_counts_once():
+    from utils.idle_model import request_scope
+
+    slot, _ = _slot()
+    with pytest.raises(ValueError):
+        with request_scope():
+            slot(1)
+            slot(2)
+            assert slot._holds == 1
+            raise ValueError
+    assert slot._holds == 0
