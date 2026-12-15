@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
 # Update the traffic-ai API on an offline server from this kit folder.
 #
-#   bash site.sh check      read-only: finds the API, checks the kit, says READY or why not
+#   bash site.sh            guided: looks at how the API runs here, lists what can be done,
+#                           recommends one, asks you to pick, then does it. Changes nothing
+#                           until you pick. When no option is safe it says so: ask Claude.
+#   bash site.sh check      read-only: the same findings and options, no question asked
 #   bash site.sh apply      backs up the running code, installs this kit, verifies it,
 #                           and puts the old code back by itself if anything fails
 #   bash site.sh rollback   puts back the code from the last apply's backup
 #   bash site.sh status     version and health of the running API
 #   bash site.sh probe      GPU memory check (~2 min, synthetic images) -> reports/*.json
 #
-# Works on a running Docker container that serves the API (found by its published
-# port, 7862 by default). Code is copied in with `docker cp`; the image, weights,
-# volumes and run flags are not touched. Every run writes a log under logs/.
-# Overrides: CONTAINER=<name>, PORT=<host port>.
+# The API can run in a Docker container (found by its published port, 7862 by default;
+# code copied in with `docker cp`, image/weights/volumes/flags untouched) or as a plain
+# python process on this host (found by the port it listens on; its files are swapped in
+# place and it is restarted with the same command, folder, user and environment).
+# Every run writes a log under logs/. Overrides: CONTAINER=<name>, PORT=<host port>.
 set -uo pipefail
 
 KIT="$(cd "$(dirname "$0")" && pwd)"
 # Only basic shell tools are needed on the host (no tar, unzip, python, seq or sha256sum):
-# the code is unpacked and checked by docker and the API container itself.
+# the code is unpacked and checked by the API's own python.
 missing=""
-for t in grep sed tee head tail cat date mkdir rm mv sleep nohup kill; do command -v "$t" >/dev/null || missing="$missing $t"; done
+for t in grep sed tee head tail cat date mkdir rm mv cp sleep nohup kill; do command -v "$t" >/dev/null || missing="$missing $t"; done
 [ -z "$missing" ] || { echo ">>> STOPPED: this server lacks basic commands:$missing. Nothing was changed."; exit 1; }
-MODE="${1:-}"
+MODE="${1:-plan}"
 PORT="${PORT:-7862}"
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$KIT/logs" "$KIT/backups"
@@ -29,7 +33,7 @@ RC="$KIT/logs/$MODE-$TS.rc"
 
 # apply and rollback run detached from this terminal: if the SSH session drops midway they
 # still finish (or roll back) on their own. This shell only shows the log until they end.
-if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-}" ]; then
+if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-}" ] && [ -z "${SITE_FOREGROUND:-}" ]; then  # SITE_FOREGROUND=1: no detaching (tests)
   : > "$LOG"
   ss=""; command -v setsid >/dev/null && ss=setsid
   SITE_DETACHED=1 SITE_TS="$TS" nohup $ss bash "$0" "$MODE" </dev/null >/dev/null 2>&1 &
@@ -54,32 +58,14 @@ ok()   { printf '  [ OK ] %s\n' "$*"; }
 bad()  { printf '  [FAIL] %s\n' "$*"; }
 die()  { printf '\n>>> STOPPED: %s\n>>> Nothing was changed by this step. Log: %s\n' "$*" "$LOG"; exit 1; }
 
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-case "$MODE" in check|apply|rollback|status|probe) ;; *) usage ;; esac
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+case "$MODE" in plan|check|apply|rollback|status|probe) ;; *) usage ;; esac
 
 VERSION="$(cat "$KIT/VERSION" 2>/dev/null || echo unknown)"
 say "== traffic-ai site kit: $MODE  ($(date '+%F %T'))"
 say "   kit version: $VERSION"
 
-# ---------- shared checks ----------
-
-need_docker() {
-  command -v docker >/dev/null || { survey; die "docker is not installed here, so this kit cannot update the API. Bring back this log."; }
-  local err; err="$(docker ps -q 2>&1 >/dev/null)" || {
-    case "$err" in *permission*|*denied*) die "docker needs root here. Re-run: sudo bash $0 $MODE" ;; esac
-    die "docker is not working: $err"
-  }
-}
-
-find_python() {  # the interpreter the running API uses (a venv python, not just any python)
-  local argv0 cand
-  argv0="$(docker exec "$C" sh -c 'for p in /proc/[0-9]*; do a=$(tr "\\0" "\\n" < $p/cmdline 2>/dev/null); case "$a" in *main.py*|*uvicorn*) printf "%s" "$a" | head -1; exit 0;; esac; done; exit 1')" || argv0=""
-  for cand in "$argv0" "$APPDIR/.venv/bin/python" python3 python; do
-    case "$cand" in ""|*/uv|uv|sh|*/sh|bash|*/bash) continue ;; esac
-    if docker exec -w "$APPDIR" "$C" "$cand" -c "import fastapi, cv2" >/dev/null 2>&1; then PY="$cand"; ok "API python: $PY"; return 0; fi
-  done
-  die "cannot find the python that runs the API inside $C (tried: $argv0, .venv, python3, python)"
-}
+# ---------- reports (read-only) ----------
 
 redact() (  # subshell: set -f stays local  # logs leave the site. Allowlist: keep the program, `-m module`, script/module names
   # (*.py *.sh, pkg.mod:app), bare option names and a few plain words; every other word becomes ***.
@@ -113,10 +99,156 @@ redact() (  # subshell: set -f stays local  # logs leave the site. Allowlist: ke
   done
 )
 
-survey() {  # read-only: how the API runs on this box, when it is not a container this kit can update
+BOOT_LINES=""
+boot_report() {  # read-only: what starts things at boot; keeps the raw lines in BOOT_LINES
+  say "  Started at boot by crontab (@reboot):"
+  if command -v crontab >/dev/null; then
+    BOOT_LINES="$(crontab -l 2>/dev/null | grep '@reboot')"
+    if [ -n "$BOOT_LINES" ]; then printf '%s\n' "$BOOT_LINES" | redact | sed 's/^/    /'; else say "    none for this user"; fi
+  else say "    (no crontab command)"; fi
+  if command -v systemctl >/dev/null; then
+    say "  systemd services that look related:"
+    (systemctl list-units --type=service --no-legend 2>/dev/null | grep -iE 'traffic|alpr|plate|ocr|7862' | sed 's/^/    /') || say "    none"
+  fi
+}
+
+# ---------- finding the API: one of two kinds ----------
+# KIND=docker: C (container ID), NAME, APPDIR, PY (python inside the container)
+# KIND=native: APP_PID, APPDIR, PY (python on this host), APP_UID, UNIT (systemd unit or empty)
+# OWNER/OWNER_ID label backups, so a backup is only ever restored into the API it came from.
+KIND=""; PROBLEM=""; C=""; CID=""; NAME=""; APPDIR=""; PY=""; APP_PID=""; APP_UID=""; UNIT=""; INNER_PORT="$PORT"
+
+docker_usable() {
+  command -v docker >/dev/null || return 1
+  local err; err="$(docker ps -q 2>&1 >/dev/null)" && return 0
+  case "$err" in *permission*|*denied*) PROBLEM="docker needs root here. Re-run with sudo: sudo bash $0 $*" ;; esac
+  return 1
+}
+
+find_docker_python() {  # the interpreter the running API uses (a venv python, not just any python)
+  local argv0 cand
+  argv0="$(docker exec "$C" sh -c 'for p in /proc/[0-9]*; do a=$(tr "\\0" "\\n" < $p/cmdline 2>/dev/null); case "$a" in *main.py*|*uvicorn*) printf "%s" "$a" | head -1; exit 0;; esac; done; exit 1')" || argv0=""
+  for cand in "$argv0" "$APPDIR/.venv/bin/python" python3 python; do
+    case "$cand" in ""|*/uv|uv|sh|*/sh|bash|*/bash) continue ;; esac
+    if docker exec -w "$APPDIR" "$C" "$cand" -c "import fastapi, cv2" >/dev/null 2>&1; then PY="$cand"; return 0; fi
+  done
+  PROBLEM="cannot find the python that runs the API inside container $NAME (tried: $argv0, .venv, python3, python)"; return 1
+}
+
+find_docker() {  # 0 = found; 1 = no container on the port (PROBLEM empty) or a real problem (PROBLEM set)
+  if [ -n "${CONTAINER:-}" ]; then C="$CONTAINER"; else
+    local names n; names="$(docker ps --filter "publish=$PORT" --format '{{.Names}}')"
+    n="$(printf '%s' "$names" | grep -c . || true)"
+    [ "$n" = 0 ] && return 1
+    [ "$n" = 1 ] || { PROBLEM="several containers publish port $PORT ($names). Pick one: CONTAINER=<name> bash $0 $MODE"; return 1; }
+    C="$names"
+  fi
+  docker inspect "$C" >/dev/null 2>&1 || { PROBLEM="container '$C' does not exist"; return 1; }
+  CID="$(docker inspect -f '{{.Id}}' "$C")"
+  NAME="$C"; C="$CID"   # from here on, docker calls hit this exact container even if the name is reused
+  [ "$(docker inspect -f '{{.State.Running}}' "$C")" = true ] || { PROBLEM="container '$NAME' is not running"; return 1; }
+  APPDIR="$(docker inspect -f '{{.Config.WorkingDir}}' "$C")"; APPDIR="${APPDIR:-/app}"
+  case "$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the container's code folder has unusual characters ($APPDIR)"; return 1 ;; esac
+  docker exec "$C" test -f "$APPDIR/main.py" || { PROBLEM="no main.py in $NAME:$APPDIR; this is not the traffic-ai API"; return 1; }
+  find_docker_python || return 1
+  KIND=docker; OWNER="$NAME"; OWNER_ID="$CID"
+  if command -v awk >/dev/null; then
+    INNER_PORT="$(docker port "$C" 2>/dev/null | awk -v p=":$PORT" '$0 ~ p"$" {split($1,a,"/"); print a[1]; exit}')"
+  fi
+  INNER_PORT="${INNER_PORT:-7862}"
+  return 0
+}
+
+listen_inodes() {  # socket inodes listening on TCP $PORT, from /proc (no ss/netstat needed)
+  local f hex loc st inode
+  hex="$(printf '%04X' "$PORT")"
+  for f in /proc/net/tcp /proc/net/tcp6; do
+    [ -r "$f" ] || continue
+    while read -r _ loc _ st _ _ _ _ _ inode _; do
+      if [ "$st" = 0A ] && [ "${loc##*:}" = "$hex" ]; then printf '%s\n' "$inode"; fi
+    done < "$f"
+  done
+}
+port_busy() { [ -n "$(listen_inodes)" ]; }
+
+listen_pids() {  # pids holding a listening socket on $PORT
+  local inodes p fd l i
+  inodes="$(listen_inodes)"
+  [ -n "$inodes" ] || return 0
+  for p in /proc/[0-9]*; do
+    for fd in "$p"/fd/*; do
+      l="$(readlink "$fd" 2>/dev/null)" || continue
+      case "$l" in socket:\[*\]) for i in $inodes; do [ "$l" = "socket:[$i]" ] && { printf '%s\n' "${p#/proc/}"; break 2; }; done ;; esac
+    done
+  done
+}
+
+find_native() {
+  [ -r /proc/net/tcp ] || return 1
+  local pids p top="" pp hex
+  hex="$(printf '%04X' "$PORT")"
+  port_busy || return 1
+  pids="$(listen_pids)"
+  [ -n "$pids" ] || { PROBLEM="something listens on port $PORT but this user cannot see which program. Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  for p in $pids; do  # uvicorn workers share the socket: keep the one whose parent is not in the set
+    pp="$(sed -n 's/^PPid:[[:space:]]*//p' "/proc/$p/status" 2>/dev/null)"
+    grep -qx "$pp" <<<"$pids" || top="$top $p"
+  done
+  set -- $top
+  [ $# = 1 ] || { PROBLEM="several programs listen on port $PORT (pids:$top)"; return 1; }
+  APP_PID="$1"
+  grep -q docker "/proc/$APP_PID/cgroup" 2>/dev/null && { PROBLEM="port $PORT belongs to a Docker container this user cannot manage. Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  local cmd; cmd="$(tr '\0' ' ' < "/proc/$APP_PID/cmdline" 2>/dev/null)"
+  case "$cmd" in docker-proxy*|*/docker-proxy*) PROBLEM="port $PORT is published by Docker, but docker is not usable by this user. Re-run with sudo: sudo bash $0 $MODE"; return 1 ;; esac
+  APPDIR="$(readlink "/proc/$APP_PID/cwd" 2>/dev/null)"
+  [ -n "$APPDIR" ] || { PROBLEM="cannot see the folder of the program on port $PORT (pid $APP_PID). Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  [ -f "$APPDIR/main.py" ] && [ -d "$APPDIR/utils" ] && grep -q 'predict/plates' "$APPDIR/main.py" \
+    || { PROBLEM="the program on port $PORT (pid $APP_PID, folder $APPDIR) is not the traffic-ai API, or runs from a folder this kit does not understand: $(printf '%s' "$cmd" | redact)"; return 1; }
+  APP_UID="$(awk '/^Uid:/ {print $2}' "/proc/$APP_PID/status" 2>/dev/null || sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$APP_PID/status")"
+  UNIT="$(sed -n 's#.*/system\.slice/\(.*\.service\)$#\1#p' "/proc/$APP_PID/cgroup" 2>/dev/null | head -1)"
+  # One user does everything: the kit runs as the user that runs the API, and that user owns the
+  # API folder. Then nothing runs as root on files or programs another user controls.
+  local me uname; me="$(id -u)"; uname="$(id -nu "$APP_UID" 2>/dev/null || echo "#$APP_UID")"
+  case "$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the API folder name has unusual characters ($APPDIR)"; return 1 ;; esac
+  if [ -n "$UNIT" ] && [ "$APP_UID" != 0 ]; then PROBLEM="the API is the systemd service $UNIT running as user $uname; this kit only restarts services that run as root"; return 1; fi
+  if [ -n "$UNIT" ] && [ "$me" != 0 ]; then PROBLEM="the API is the systemd service $UNIT; restarting it needs root. Re-run with sudo: sudo bash $0 $MODE"; return 1; fi
+  if [ "$me" != "$APP_UID" ]; then
+    PROBLEM="the API runs as user $uname, and the kit acts only as that same user. Re-run as that user: sudo -u $uname bash $0 $MODE"; return 1
+  fi
+  if [ ! -O "$APPDIR" ] || [ ! -w "$APPDIR" ] || [ ! -w "$APPDIR/main.py" ] || [ ! -w "$APPDIR/utils" ]; then
+    PROBLEM="the API runs as user $uname, but its folder $APPDIR belongs to someone else, so updating it would need one user to change files that another user runs"; return 1
+  fi
+  [ -r "/proc/$APP_PID/environ" ] || { PROBLEM="cannot read how the API was started (pid $APP_PID). Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  # the venv python: argv0 if it is a python, else the shebang of the script it runs (uvicorn, main.py)
+  local a0 a1 cand sb
+  a0="$(tr '\0' '\n' < "/proc/$APP_PID/cmdline" | sed -n 1p)"; a1="$(tr '\0' '\n' < "/proc/$APP_PID/cmdline" | sed -n 2p)"
+  for cand in "$a0" "$APPDIR/.venv/bin/python" "$(head -1 "$a0" 2>/dev/null | sed -n 's/^#!//p')" "$(cd "$APPDIR" && head -1 "$a1" 2>/dev/null | sed -n 's/^#!//p')"; do
+    [ -n "$cand" ] || continue
+    case "$cand" in /*) ;; *) [ -x "$APPDIR/$cand" ] && cand="$APPDIR/$cand" ;; esac
+    case "$cand" in *python*) ;; *) continue ;; esac
+    sb="${cand%% *}"
+    if (cd "$APPDIR" && "$sb" -c "import fastapi, cv2") >/dev/null 2>&1; then PY="$sb"; break; fi
+  done
+  [ -n "$PY" ] || { PROBLEM="cannot find the python that runs the API (pid $APP_PID, folder $APPDIR)"; return 1; }
+  KIND=native; OWNER="native:$APPDIR"; OWNER_ID="native:$APPDIR"; INNER_PORT="$PORT"
+  return 0
+}
+
+detect() {  # sets KIND, or PROBLEM (empty PROBLEM = the API is simply not found)
+  if docker_usable "$MODE"; then
+    find_docker && return 0
+    [ -n "$PROBLEM" ] && return 1
+  elif [ -n "${CONTAINER:-}" ]; then PROBLEM="${PROBLEM:-CONTAINER=$CONTAINER was given but docker is not usable here}"; return 1
+  fi
+  local dp="$PROBLEM"; PROBLEM=""
+  find_native && return 0
+  [ -z "$PROBLEM" ] && PROBLEM="$dp"
+  return 1
+}
+
+survey() {  # read-only: everything that might be the API, for the log you bring back
   say "  --- how the API runs here (read-only survey) ---"
-  say "  What listens on port $PORT:"
-  (ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) | grep ":$PORT " | sed 's/^/    /' || say "    (nothing, or ss/netstat missing)"
+  say "  Programs listening on port $PORT: $(listen_pids | tr '\n' ' ')"
   say "  Python API processes (main.py / uvicorn) outside Docker:"
   local p a found=0
   for p in /proc/[0-9]*; do
@@ -132,63 +264,64 @@ survey() {  # read-only: how the API runs on this box, when it is not a containe
   else say "  Docker: not installed"; fi
 }
 
-boot_report() {  # read-only: what starts things at boot
-  say "  Started at boot by crontab (@reboot):"
-  if command -v crontab >/dev/null; then (crontab -l 2>/dev/null | grep '@reboot' | redact | sed 's/^/    /') || say "    none for this user"
-  else say "    (no crontab command)"; fi
-  if command -v systemctl >/dev/null; then
-    say "  systemd services that look related:"
-    (systemctl list-units --type=service --no-legend 2>/dev/null | grep -iE 'traffic|alpr|plate|ocr|7862' | sed 's/^/    /') || say "    none"
-  fi
+adopt_native_backup() {  # the native API is down (failed or cut-off update): act on the folder its backup names
+  local b="$1" o; o="$(cat "$b/container" 2>/dev/null)"
+  case "$o" in native:*) ;; *) return 1 ;; esac
+  [ -f "$b/launch.argv" ] && [ -f "$b/launch.py" ] || return 1
+  KIND=native; APPDIR="${o#native:}"; OWNER="$o"; OWNER_ID="$o"; PY="$(cat "$b/launch.py")"; UNIT="$(cat "$b/launch.unit" 2>/dev/null)"; APP_PID=""; INNER_PORT="$PORT"
+  say "  the API is not running; using the folder recorded in $b: $APPDIR"
 }
 
-restart_report() {  # sets AUTOREMOVE; says what happens to this container after a reboot
-  local pol; pol="$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$C")"
-  AUTOREMOVE="$(docker inspect -f '{{.HostConfig.AutoRemove}}' "$C")"
-  case "$pol" in
-    always|unless-stopped) ok "after a reboot: Docker restarts it by itself (restart policy: $pol)" ;;
-    on-failure) say "  [NOTE] restart policy on-failure: after a reboot it stays down unless a boot script starts it" ;;
-    *) say "  [NOTE] no restart policy: after a reboot it stays down unless a boot script starts it" ;;
-  esac
-  [ "$AUTOREMOVE" = true ] && say "  [WARN] started with --rm: Docker deletes this container when it stops, and any update with it"
-  boot_report
-}
-
-find_container() {
-  if [ -n "${CONTAINER:-}" ]; then C="$CONTAINER"; else
-    local names; names="$(docker ps --filter "publish=$PORT" --format '{{.Names}}')"
-    local n; n="$(printf '%s' "$names" | grep -c . || true)"
-    if [ "$n" = 0 ]; then
-      say "  No running container publishes port $PORT."; survey
-      die "API container not found. If it runs under another port: PORT=<port> bash $0 $MODE ; if it is not Docker, bring back this log."
-    fi
-    [ "$n" = 1 ] || die "several containers publish $PORT ($names). Pick one: CONTAINER=<name> bash $0 $MODE"
-    C="$names"
+need_api() { detect && return 0
+  if [ -z "$PROBLEM" ] && { [ "$MODE" = rollback ] || [ "$MODE" = apply ]; }; then
+    local b="" m; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && b="${m%/IN_PROGRESS}"; done
+    [ -z "$b" ] && [ "$MODE" = rollback ] && { b="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; b="${b%/}"; }
+    [ -n "$b" ] && adopt_native_backup "$b" && return 0
   fi
-  docker inspect "$C" >/dev/null 2>&1 || die "container '$C' does not exist"
-  CID="$(docker inspect -f '{{.Id}}' "$C")"
-  NAME="$C"; C="$CID"   # from here on, docker calls hit this exact container even if the name is reused
-  [ "$(docker inspect -f '{{.State.Running}}' "$C")" = true ] || die "container '$C' is not running"
-  APPDIR="$(docker inspect -f '{{.Config.WorkingDir}}' "$C")"; APPDIR="${APPDIR:-/app}"
-  docker exec "$C" test -f "$APPDIR/main.py" || die "no main.py in $C:$APPDIR; this is not the traffic-ai API"
-  find_python
-  ok "API container: $NAME  (image $(docker inspect -f '{{.Config.Image}}' "$C"), code in $APPDIR)"
+  [ -n "$PROBLEM" ] || { survey; PROBLEM="the API was not found on port $PORT (not a container, not a program on this host). If it uses another port: PORT=<port> bash $0 $MODE ; otherwise bring back this log and ask Claude."; }; die "$PROBLEM"; }
+
+# ---------- running things next to the API (same calls for both kinds) ----------
+
+inapp() {    # run a command in the API's folder, where the API runs
+  if [ "$KIND" = docker ]; then docker exec -w "$APPDIR" "$C" "$@"; else (cd "$APPDIR" && "$@"); fi
+}
+inapp_in() { # same, with this shell's stdin passed through
+  if [ "$KIND" = docker ]; then docker exec -i -w "$APPDIR" "$C" "$@"; else (cd "$APPDIR" && "$@"); fi
+}
+asowner() {  # change files in the API folder (root inside the container; on a host, this user)
+  if [ "$KIND" = docker ]; then docker exec -u 0 -w "$APPDIR" "$C" sh -c "$1"; else (cd "$APPDIR" && sh -c "$1"); fi
+}
+get_file() { # $1 path inside the API's filesystem, $2 host destination
+  if [ "$KIND" = docker ]; then docker cp "$C:$1" "$2"; else cp -a "$1" "$2"; fi
+}
+put_tree() { # $1 host dir whose contents go into the API folder
+  if [ "$KIND" = docker ]; then docker cp "$1/." "$C:$APPDIR/"; else cp -a "$1/." "$APPDIR/"; fi
+}
+fix_owner() {  # files copied in as root go back to the owner of the API folder
+  if [ "$KIND" = docker ]; then  # native: the kit runs as the folder's owner, files are already theirs
+    asowner "o=\$(stat -c %u:%g '$APPDIR'); chown -R \$o main.py utils scripts runtime.env DEPLOYED_VERSION 2>/dev/null; true"
+  fi
+}
+unpack_new() {  # code.tar -> $APPDIR/.site_new, with the API's python (no tar needed on the host)
+  asowner "rm -rf .site_new && mkdir -p .site_new" || return 1
+  if [ "$KIND" = docker ]; then docker cp - "$C:$APPDIR/.site_new" < "$KIT/code.tar" || return 1
+  else inapp "$PY" -c "
+import sys, tarfile
+t = tarfile.open(sys.argv[1])
+try: t.extractall(sys.argv[2], filter='data')
+except TypeError: t.extractall(sys.argv[2])" "$KIT/code.tar" "$APPDIR/.site_new" || return 1
+  fi
+  asowner "chmod -R a+rX .site_new"
 }
 
 health() {  # prints /health body; exit 1 if not 200
-  docker exec "$C" "$PY" -c "
+  inapp "$PY" -c "
 import sys, urllib.request
 try:
-    r = urllib.request.urlopen('http://127.0.0.1:${INNER_PORT:-7862}/health', timeout=5)
+    r = urllib.request.urlopen('http://127.0.0.1:$INNER_PORT/health', timeout=5)
     sys.stdout.write(r.read().decode()); sys.exit(0 if r.status == 200 else 1)
 except Exception as e:
     sys.stdout.write(str(e)); sys.exit(1)"
-}
-
-inner_port() {  # container-side port mapped to $PORT (default 7862)
-  command -v awk >/dev/null || { INNER_PORT=7862; return 0; }
-  INNER_PORT="$(docker port "$C" 2>/dev/null | awk -v p=":$PORT" '$0 ~ p"$" {split($1,a,"/"); print a[1]; exit}')"
-  INNER_PORT="${INNER_PORT:-7862}"
 }
 
 wait_healthy() {  # $1 = seconds; needs new code's models_resident when $2=new
@@ -203,27 +336,25 @@ wait_healthy() {  # $1 = seconds; needs new code's models_resident when $2=new
   return 1
 }
 
-verify_kit() {
-  [ -f "$KIT/code.tar" ] && [ -f "$KIT/SHA256SUMS" ] || die "kit is incomplete (code.tar or SHA256SUMS missing). Copy the whole folder again."
-  local how
-  if command -v sha256sum >/dev/null; then how=host; (cd "$KIT" && sha256sum -c --quiet SHA256SUMS)
-  elif command -v shasum >/dev/null; then how=host; (cd "$KIT" && shasum -a 256 -c --quiet SHA256SUMS)
+verify_kit() {  # 0 = intact; sets KIT_OK_HOW
+  [ -f "$KIT/code.tar" ] && [ -f "$KIT/SHA256SUMS" ] || { PROBLEM="kit is incomplete (code.tar or SHA256SUMS missing). Copy the whole folder again."; return 1; }
+  if command -v sha256sum >/dev/null; then KIT_OK_HOW=host; (cd "$KIT" && sha256sum -c --quiet SHA256SUMS)
+  elif command -v shasum >/dev/null; then KIT_OK_HOW=host; (cd "$KIT" && shasum -a 256 -c --quiet SHA256SUMS)
   else
-    # bare host: hash with the API container's python (file bytes go in on stdin)
-    how="the API container (no sha256sum on this host)"
+    # bare host: hash with the API's python (file bytes go in on stdin)
+    KIT_OK_HOW="the API's python (no sha256sum on this host)"; [ "$KIND" = docker ] && KIT_OK_HOW="the API container (no sha256sum on this host)"
     local sum name got bad=0
     while read -r sum name; do
       [ -n "$name" ] || continue
-      got="$(docker exec -i "$C" "$PY" -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$KIT/$name")"
+      got="$(inapp_in "$PY" -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$KIT/$name")"
       [ "$got" = "$sum" ] || { echo "  $name: checksum mismatch"; bad=1; }
     done < "$KIT/SHA256SUMS"
     [ "$bad" = 0 ]
-  fi || die "kit files are damaged (checksum mismatch). Copy the folder again from the USB stick."
-  ok "kit files intact (checksums match, checked on $how)"
+  fi || { PROBLEM="kit files are damaged (checksum mismatch). Copy the folder again from the USB stick."; return 1; }
 }
 
 smoke() {  # one synthetic image through the main plate endpoint; models load on first use
-  docker exec -i "$C" "$PY" - "${INNER_PORT:-7862}" <<'PYEOF'
+  inapp_in "$PY" - "$INNER_PORT" <<'PYEOF'
 import json, sys, urllib.request, uuid
 import cv2, numpy as np
 img = np.full((480, 640, 3), 128, np.uint8)
@@ -253,131 +384,300 @@ sys.exit(1 if problems else 0)
 PYEOF
 }
 
-# ---------- modes ----------
+# ---------- restarting ----------
+
+save_launch() {  # $1 dir: how the native API was started (command, environment, output file)
+  [ "$KIND" = native ] || return 0
+  ( umask 077
+    cat "/proc/$APP_PID/cmdline" > "$1/launch.argv"
+    cat "/proc/$APP_PID/environ" > "$1/launch.env" )   # stays on this server; never printed
+  printf '%s' "$APP_UID" > "$1/launch.uid"
+  printf '%s' "$PY" > "$1/launch.py"; printf '%s' "$UNIT" > "$1/launch.unit"
+  local out; out="$(readlink "/proc/$APP_PID/fd/1" 2>/dev/null)"
+  case "$out" in /*" (deleted)"|"") out="$KIT/logs/api-native.log" ;; /dev/*) out="$KIT/logs/api-native.log" ;; /*) ;; *) out="$KIT/logs/api-native.log" ;; esac
+  printf '%s' "$out" > "$1/launch.out"
+  [ -s "$1/launch.argv" ] || return 1
+}
+
+
+restart_native() {  # $1 dir with the saved launch: stop the running API, start it the same way
+  local spec="$1" pid i x
+  if [ -n "$UNIT" ]; then systemctl restart "$UNIT"; return $?; fi
+  pid="$(listen_pids | head -1)"
+  if [ -n "$pid" ]; then
+    for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
+    i=0; while [ -d "/proc/$pid" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
+    [ -d "/proc/$pid" ] && kill -KILL "$pid" 2>/dev/null
+    i=0; while port_busy && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
+    port_busy && { say "  port $PORT is still taken after stopping pid $pid"; return 1; }
+    sleep 5   # whatever supervises it (a loop script) may bring it back by itself
+    if port_busy; then say "  something restarted the API by itself (pid $(listen_pids | head -1))"; APP_PID="$(listen_pids | head -1)"; return 0; fi
+  fi
+  local -a argv=() envv=()
+  while IFS= read -r -d '' x; do argv+=("$x"); done < "$spec/launch.argv"
+  while IFS= read -r -d '' x; do envv+=("$x"); done < "$spec/launch.env"
+  local ss=""; command -v setsid >/dev/null && ss=setsid
+  ( exec 9>&-; cd "$APPDIR" && exec env -i ${envv[@]+"${envv[@]}"} $ss nohup "${argv[@]}" </dev/null >>"$(cat "$spec/launch.out")" 2>&1 ) &
+  i=0; while ! port_busy && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
+  APP_PID="$(listen_pids | head -1)"
+  say "  started again: pid ${APP_PID:-?} (output goes to $(cat "$spec/launch.out"))"
+  [ -n "$APP_PID" ]
+}
+
+restart_api() {  # $1 = backup dir holding the launch spec (native)
+  if [ "$KIND" = docker ]; then docker restart "$C" >/dev/null; else restart_native "$1"; fi
+}
+
+restore_backup() {  # $1 = backup dir
+  local b="$1"
+  put_tree "$b/code" || return 1
+  fix_owner
+  if [ -f "$b/no_runtime_env" ]; then asowner "rm -f runtime.env"; fi
+  [ -f "$b/code/DEPLOYED_VERSION" ] || asowner "rm -f DEPLOYED_VERSION"
+  asowner "rm -rf .site_new"
+  restart_api "$b"
+}
+
+# ---------- what happens after a reboot ----------
+
+AUTOREMOVE=false; REBOOT_OK=0; REBOOT_NOTE=""
+reboot_report() {
+  if [ "$KIND" = docker ]; then
+    local pol; pol="$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$C")"
+    AUTOREMOVE="$(docker inspect -f '{{.HostConfig.AutoRemove}}' "$C")"
+    case "$pol" in
+      always|unless-stopped) REBOOT_OK=1; ok "after a reboot: Docker restarts it by itself (restart policy: $pol)" ;;
+      on-failure) REBOOT_NOTE="restart policy on-failure"; say "  [NOTE] restart policy on-failure: after a reboot it stays down unless a boot script starts it" ;;
+      *) REBOOT_NOTE="no restart policy"; say "  [NOTE] no restart policy: after a reboot it stays down unless a boot script starts it" ;;
+    esac
+    [ "$AUTOREMOVE" = true ] && say "  [WARN] started with --rm: Docker deletes this container when it stops, and any update with it"
+    boot_report
+  else
+    boot_report
+    if [ -n "$UNIT" ]; then REBOOT_OK=1; ok "after a reboot: systemd starts $UNIT (if it is enabled)"
+    elif grep -qF "$APPDIR" <<<"$BOOT_LINES"; then REBOOT_OK=1; ok "after a reboot: a crontab @reboot line starts it from $APPDIR"
+    else REBOOT_NOTE="nothing found that starts it at boot"; say "  [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming $APPDIR)"; fi
+  fi
+}
+
+# ---------- plan / check: findings, options, a recommendation, then (plan) your pick ----------
+
+if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
+  say ""; say "== What I found"
+  if ! detect; then
+    [ -n "$PROBLEM" ] || PROBLEM="the API was not found on port $PORT: not a Docker container, not a program on this host"
+    survey
+    say ""; say ">>> NO SAFE OPTION. Nothing was changed."
+    say "    Why: $PROBLEM"
+    case "$PROBLEM" in *"Re-run"*) ;; *) say "    Bring back this log ($LOG) and ask Claude what to do." ;; esac
+    exit 1
+  fi
+  if [ "$KIND" = docker ]; then ok "the API runs in Docker container $NAME (image $(docker inspect -f '{{.Config.Image}}' "$C"), code in $APPDIR)"
+  else ok "the API runs as a plain program on this host: pid $APP_PID, folder $APPDIR, user $(id -nu "$APP_UID" 2>/dev/null || echo "$APP_UID")${UNIT:+, systemd service $UNIT}"
+       say "    command: $(tr '\0' ' ' < "/proc/$APP_PID/cmdline" | redact)"; fi
+  say "  API python: $PY"
+  kit_ok=1; verify_kit && ok "kit files intact (checksums match, checked on $KIT_OK_HOW)" || { kit_ok=0; bad "$PROBLEM"; }
+  running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
+  say "  running version: ${running:-not installed by this kit before}"
+  healthy=0; if body="$(health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
+  say "  GPUs:"; (nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader 2>/dev/null || say "    nvidia-smi not available") | sed 's/^/    /'
+  if [ "$KIND" = docker ]; then
+    say "  Container GPU access: $(docker inspect -f '{{json .HostConfig.DeviceRequests}}' "$C")"
+    say "  Container env (no secrets printed):"
+    docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | grep -E '^(ALPR_DEVICE|MODEL_|CUDA_VISIBLE|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed 's/^/    /'
+  fi
+  say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
+  reboot_report
+  last_backup="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; last_backup="${last_backup%/}"
+  pending=""; for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && pending="${M%/IN_PROGRESS}"; done
+
+  # Options: label|command env|why. REC = recommended number (0 = none is safe enough).
+  opts=(); REC=0; WHY=""
+  add() { opts+=("$1|$2"); }
+  upd="Update to ${VERSION%% *}: back up the running code, install, test with an image, undo by itself on failure"
+  if [ "$kit_ok" = 0 ]; then
+    WHY="$PROBLEM"
+  elif [ "$running" = "$VERSION" ]; then
+    add "Do nothing: this version is already running" "none"; REC=1; WHY="the kit's version is already installed"
+    [ -n "$last_backup" ] && add "Roll back to the code from before the last update ($last_backup)" "rollback"
+  elif [ -n "$pending" ]; then
+    add "Finish the interrupted update: put back the code it saved, then update again" "apply"; REC=1
+    WHY="an earlier update was cut off midway ($pending); this repairs it first"
+  elif [ "$healthy" = 0 ]; then
+    [ -n "$last_backup" ] && add "Roll back to the code from before the last update ($last_backup)" "rollback"
+    add "$upd (not recommended: the API is already unhealthy, so a failed test can't tell why)" "apply FORCE_UNHEALTHY=1"
+    WHY="the API does not answer /health right now; the cause should be understood first"
+  elif [ "$KIND" = docker ] && [ "$AUTOREMOVE" = true ]; then
+    add "$upd (lasts only until the container stops: it was started with --rm)" "apply ALLOW_RM=1"
+    WHY="the container is deleted when it stops, so any update is temporary; it needs re-creating without --rm"
+  elif [ "$KIND" = docker ] && [ "$REBOOT_OK" = 0 ]; then
+    add "$upd, and make Docker start it again after a reboot (docker update --restart unless-stopped)" "apply SET_RESTART=1"
+    add "$upd only (after a reboot it stays down unless something else starts it)" "apply"
+    REC=1; WHY="the update is safe, and today a reboot would leave the API down ($REBOOT_NOTE)"
+  else
+    add "$upd" "apply"; REC=1
+    if [ "$KIND" = docker ]; then WHY="the API is healthy and Docker brings it back after a reboot"
+    else WHY="the API is healthy; its files are swapped in place and it is restarted with the same command, folder and user"; fi
+    [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && WHY="$WHY. Note: nothing starts it after a reboot today; ask Claude if you want that"
+  fi
+  add "Do nothing now" "none"
+
+  say ""; say "== Options"
+  n=0; for o in "${opts[@]}"; do n=$((n+1)); tag=""; [ "$n" = "$REC" ] && tag="   <- recommended"; say "  $n) ${o%%|*}$tag"; done
+  say ""
+  if [ "$REC" = 0 ]; then
+    say ">>> NO OPTION I CAN RECOMMEND. Why: $WHY"
+    say "    Best: pick the last option (do nothing), bring back this log ($LOG) and ask Claude."
+  else
+    say ">>> RECOMMENDED: $REC, because $WHY."
+  fi
+  if [ "$MODE" = check ]; then
+    [ "$REC" != 0 ] && say ">>> READY. To do it: bash $0   (then pick $REC)"
+    [ "$REC" != 0 ]; exit $?
+  fi
+
+  pick="${CHOICE:-}"
+  if [ -z "$pick" ]; then
+    if { : </dev/tty; } 2>/dev/null; then
+      dflt="$REC"; [ "$REC" = 0 ] && dflt="$n"
+      printf 'Type a number and press Enter (Enter alone = %s, q = quit): ' "$dflt"
+      read -r pick < /dev/tty || pick=q
+      pick="${pick:-$dflt}"
+    else say "(no terminal to ask on; nothing done)"; exit 0; fi
+  fi
+  case "$pick" in q|Q) say "quit; nothing changed."; exit 0 ;; esac
+  case "$pick" in ''|*[!0-9]*) die "'$pick' is not one of the numbers above" ;; esac
+  [ "$pick" -ge 1 ] && [ "$pick" -le "$n" ] || die "'$pick' is not one of the numbers above"
+  o="${opts[$((pick-1))]}"; act="${o#*|}"
+  say "  you picked $pick: ${o%%|*}"
+  [ "$REC" != 0 ] && [ "$pick" != "$REC" ] && say "  (not the recommended one)"
+  [ "$act" = none ] && { say ">>> Nothing changed."; exit 0; }
+  set -- $act
+  sub="$1"; shift
+  tgt=(); [ "$KIND" = docker ] && tgt=(CONTAINER="$NAME")
+  exec env ${tgt[@]+"${tgt[@]}"} "$@" PORT="$PORT" bash "$0" "$sub"
+fi
+
+# ---------- status / probe ----------
 
 if [ "$MODE" = status ]; then
-  need_docker; find_container; inner_port
-  docker exec "$C" sh -c "cat '$APPDIR/DEPLOYED_VERSION' 2>/dev/null || echo 'deployed version: unknown (not installed by this kit)'"
+  need_api
+  inapp sh -c "cat DEPLOYED_VERSION 2>/dev/null || echo 'deployed version: unknown (not installed by this kit)'"
   if body="$(health)"; then ok "health: $body"; else bad "health: $body"; exit 1; fi
   exit 0
 fi
 
 if [ "$MODE" = probe ]; then
-  need_docker; find_container
-  docker exec "$C" test -f "$APPDIR/scripts/gpu_residency_probe.py" || die "probe not installed; run apply first"
+  need_api
+  inapp test -f scripts/gpu_residency_probe.py || die "probe not installed; run the update first"
   mkdir -p "$KIT/reports"; out="probe-$TS.json"
-  docker exec -w "$APPDIR" "$C" sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --idle 20 --out "/tmp/$out" || bad "probe reported failures (see above)"
-  docker cp "$C:/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
-  docker exec -u 0 "$C" rm -f "/tmp/$out"
+  inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --idle 20 --out "/tmp/$out" || bad "probe reported failures (see above)"
+  get_file "/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
+  asowner "rm -f '/tmp/$out'"
   exit 0
 fi
 
-if [ "$MODE" = check ]; then
-  need_docker; find_container; inner_port; verify_kit
-  docker exec "$C" sh -c "cat '$APPDIR/DEPLOYED_VERSION' 2>/dev/null || echo '  running code: not installed by this kit before'"
-  healthy=0; if body="$(health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
-  say "  GPUs:"; (nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader 2>/dev/null || say "    nvidia-smi not available") | sed 's/^/    /'
-  say "  Container GPU access: $(docker inspect -f '{{json .HostConfig.DeviceRequests}}' "$C")"
-  say "  Container env (no secrets printed):"
-  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | grep -E '^(ALPR_DEVICE|MODEL_|CUDA_VISIBLE|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed 's/^/    /'
-  say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
-  restart_report
-  [ "$healthy" = 1 ] || die "API is not healthy right now; fix that before deploying (docker logs $C)"
-  say ""; say ">>> READY. Next: bash $0 apply"
-  exit 0
-fi
-
-fix_owner() {  # docker cp writes files as root; give them back to the owner of main.py
-  docker exec -u 0 "$C" sh -c "o=\$(stat -c %u:%g '$APPDIR'); cd '$APPDIR' && chown -R \$o main.py utils scripts runtime.env DEPLOYED_VERSION 2>/dev/null; true"
-}
-
-restore_backup() {  # $1 = backup dir
-  local b="$1"
-  docker cp "$b/code/." "$C:$APPDIR/" || return 1
-  fix_owner
-  if [ -f "$b/no_runtime_env" ]; then docker exec -u 0 "$C" rm -f "$APPDIR/runtime.env"; fi
-  [ -f "$b/code/DEPLOYED_VERSION" ] || docker exec -u 0 "$C" rm -f "$APPDIR/DEPLOYED_VERSION"
-  docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
-  docker restart "$C" >/dev/null
-}
+# ---------- rollback ----------
 
 if [ "$MODE" = rollback ]; then
-  need_docker; find_container; inner_port
+  need_api
   B="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; B="${B%/}"
   for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && B="${M%/IN_PROGRESS}"; done
   [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups"
-  [ "$(cat "$B/container")" = "$NAME" ] || die "backup $B is for container $(cat "$B/container"), not $C"
-  if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$CID" ]; then die "$C was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
+  [ "$(cat "$B/container")" = "$OWNER" ] || die "backup $B is for $(cat "$B/container"), not $OWNER"
+  if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$OWNER_ID" ]; then die "$NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B"
   restore_backup "$B" || die "could not copy the backup back"
   if wait_healthy 300; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"; exit 0; fi
-  bad "restored, but /health does not answer. Look at: docker logs --tail 100 $C"; exit 1
+  bad "restored, but /health does not answer. Look at: ${C:+docker logs --tail 100 $NAME}${APP_PID:+the API output in $(cat "$B/launch.out" 2>/dev/null)}"; exit 1
 fi
 
 # ---------- apply ----------
-need_docker; find_container; inner_port; verify_kit
+need_api
+ok "API: ${NAME:-pid $APP_PID} (code in $APPDIR, python $PY)"
+verify_kit || die "$PROBLEM"
+ok "kit files intact (checksums match, checked on $KIT_OK_HOW)"
 for M in "$KIT"/backups/*/IN_PROGRESS; do
   [ -f "$M" ] || continue
   P="${M%/IN_PROGRESS}"
   owner="$(cat "$P/container" 2>/dev/null)"
-  [ "$owner" = "$NAME" ] || die "an interrupted update of container '$owner' is pending ($P). Finish it first: CONTAINER=$owner bash $0 apply"
-  if [ -f "$P/container_id" ] && [ "$(cat "$P/container_id")" != "$CID" ]; then
-    say "  $C was re-created since the interrupted update ($P); its backup no longer applies, skipping it"
+  [ "$owner" = "$OWNER" ] || die "an interrupted update of container '$owner' is pending ($P). Finish it first: CONTAINER=$owner bash $0 apply"
+  if [ -f "$P/container_id" ] && [ "$(cat "$P/container_id")" != "$OWNER_ID" ]; then
+    say "  $NAME was re-created since the interrupted update ($P); its backup no longer applies, skipping it"
     mv "$M" "$P/OBSOLETE_container_recreated"; continue
   fi
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
   restore_backup "$P" && wait_healthy 300 || die "could not restore the interrupted update's backup; run: bash $0 rollback"
   rm -f "$M"; ok "old code restored and healthy"
 done
-running="$(docker exec "$C" head -1 "$APPDIR/DEPLOYED_VERSION" 2>/dev/null || true)"
+running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
 if [ "$running" = "$VERSION" ]; then say ""; say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."; exit 0; fi
-restart_report >/dev/null
-[ "$AUTOREMOVE" = true ] && die "this container was started with --rm: Docker deletes it when it stops, so the update would not last. Re-create it without --rm (and with --restart unless-stopped) first."
-health >/dev/null || die "API is not healthy before the update; not touching it (docker logs $C)"
-ok "API healthy before update"
+reboot_report >/dev/null
+[ "$AUTOREMOVE" = true ] && [ -z "${ALLOW_RM:-}" ] && die "this container was started with --rm: Docker deletes it when it stops, so the update would not last. Re-create it without --rm (and with --restart unless-stopped) first."
+if ! health >/dev/null; then
+  [ -n "${FORCE_UNHEALTHY:-}" ] || die "API is not healthy before the update; not touching it"
+  say "  [WARN] API is not healthy before the update; going ahead because you chose to"
+else ok "API healthy before update"; fi
 
 B="$KIT/backups/$TS"; mkdir -p "$B/code"
-printf '%s' "$NAME" > "$B/container"
-printf '%s' "$CID" > "$B/container_id"
-docker cp "$C:$APPDIR/main.py" "$B/code/main.py" && docker cp "$C:$APPDIR/utils" "$B/code/utils" \
+printf '%s' "$OWNER" > "$B/container"
+printf '%s' "$OWNER_ID" > "$B/container_id"
+save_launch "$B" || die "could not record how the API was started"
+get_file "$APPDIR/main.py" "$B/code/main.py" && get_file "$APPDIR/utils" "$B/code/utils" \
   || die "could not back up the running code"
-if docker exec "$C" test -f "$APPDIR/runtime.env"; then docker cp "$C:$APPDIR/runtime.env" "$B/code/runtime.env"
+if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runtime.env"
 else : > "$B/no_runtime_env"; fi
-docker exec "$C" test -f "$APPDIR/DEPLOYED_VERSION" && docker cp "$C:$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION"
+inapp test -f DEPLOYED_VERSION && get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION"
 [ -s "$B/code/main.py" ] || die "backup is empty"
 : > "$B/IN_PROGRESS"   # removed only when the update is verified or the old code is back
 ok "backup of running code: $B"
 
-# Stage and import-check the new code inside the container before it goes live.
-docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
-docker exec -u 0 "$C" mkdir -p "$APPDIR/.site_new"
-# docker unpacks the tar itself, so the host needs no tar/unzip/python
-docker cp - "$C:$APPDIR/.site_new" < "$KIT/code.tar" || die "could not copy new code into the container"
-docker exec -u 0 "$C" chmod -R a+rX "$APPDIR/.site_new"
-if ! docker exec -w "$APPDIR" -e MODEL_PRELOAD=false "$C" sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 300 "$PY" -c "import sys; sys.path[:0] = ['$APPDIR/.site_new', '$APPDIR']; import main; assert main.__file__.startswith('$APPDIR/.site_new/'), main.__file__" > "$KIT/logs/import-$TS.log" 2>&1; then
+# Stage and import-check the new code next to the API before it goes live.
+untouched() { asowner "rm -rf .site_new"; rm -f "$B/IN_PROGRESS"; die "$1"; }  # nothing in the API changed yet
+unpack_new || untouched "could not unpack the new code next to the API"
+if ! inapp env MODEL_PRELOAD=false sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 300 "$PY" -c "import sys; d = sys.argv[1]; sys.path[:0] = [d + '/.site_new', d]; import main; assert main.__file__.startswith(d + '/.site_new/'), main.__file__" "$APPDIR" > "$KIT/logs/import-$TS.log" 2>&1; then
   tail -20 "$KIT/logs/import-$TS.log"
-  docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
-  die "new code fails to import in this container (missing package?). Running API untouched."
+  untouched "new code fails to import next to the API (missing package?). Running API untouched."
 fi
-ok "new code imports cleanly inside the container"
+ok "new code imports cleanly with the API's python"
+if [ "$KIND" = native ]; then  # every file the update writes must be writable by this user, checked before anything changes
+  notw="$(inapp "$PY" -c "
+import os, sys
+d = sys.argv[1]; new = os.path.join(d, '.site_new')
+for root, dirs, files in os.walk(new):
+    rel = os.path.relpath(root, new)
+    dst = os.path.normpath(os.path.join(d, rel))
+    if os.path.lexists(dst):
+        if os.path.islink(dst) or not os.access(dst, os.W_OK): print(dst)
+    for f in files:
+        t = os.path.join(dst, f)
+        if os.path.lexists(t) and (os.path.islink(t) or not os.access(t, os.W_OK)): print(t)" "$APPDIR")"
+  [ -z "$notw" ] || untouched "these paths in the API folder are links or not writable by you, so the update could only half-apply: $(printf '%s ' $notw)"
+  ok "every file the update writes is writable"
+fi
 
-say "  installing and restarting $C ..."
+say "  installing and restarting the API ..."
 fail() {
   bad "$1"
   say "  >>> putting the old code back automatically"
   restore_backup "$B" && wait_healthy 300 && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
-  say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: bash $0 rollback ; then: docker logs --tail 100 $C"; exit 1
+  say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: bash $0 rollback ; then bring back this log and ask Claude"; exit 1
 }
-docker exec -u 0 "$C" sh -c "cp -a '$APPDIR/.site_new/.' '$APPDIR/' && rm -rf '$APPDIR/.site_new'" || fail "copying files into place failed"
+asowner "cp -a .site_new/. ./ && rm -rf .site_new" || fail "copying files into place failed"
 fix_owner
-docker restart "$C" >/dev/null || fail "docker restart failed"
+restart_api "$B" || fail "restarting the API failed"
 wait_healthy 300 new || fail "new version did not become healthy within 5 minutes"
 ok "new version answers /health"
 smoke || fail "test image through /predict/plates/auto failed"
 ok "test image read OK"
 printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_version"
-docker cp "$B/new_version" "$C:$APPDIR/DEPLOYED_VERSION" && fix_owner || fail "could not record the installed version"
+if [ "$KIND" = docker ]; then docker cp "$B/new_version" "$C:$APPDIR/DEPLOYED_VERSION"; else cp "$B/new_version" "$APPDIR/DEPLOYED_VERSION"; fi \
+  && fix_owner || fail "could not record the installed version"
 rm -f "$B/IN_PROGRESS"
+if [ -n "${SET_RESTART:-}" ] && [ "$KIND" = docker ]; then
+  if docker update --restart unless-stopped "$C" >/dev/null; then ok "Docker will now start it again after a reboot (restart policy unless-stopped)"
+  else bad "could not set the restart policy (the update itself is fine)"; fi
+fi
 say ""
 say ">>> DONE. Running: $VERSION"
 say "    Undo any time with: bash $0 rollback"

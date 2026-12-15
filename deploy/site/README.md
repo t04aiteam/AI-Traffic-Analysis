@@ -1,17 +1,25 @@
 # traffic-ai site update kit
 
-This folder updates the traffic-ai API on an offline server, inside the Docker container
-that already runs it. It changes only the Python code (plus a small settings file); the
-image, model weights, volumes and run flags stay as they are. Every step checks itself,
-and a failed update puts the old code back by itself.
+This folder updates the traffic-ai API on an offline server. It looks at how the API runs
+there, tells you what it can do, recommends one option, and does what you pick. It changes
+only the Python code (plus a small settings file); model weights and the way the API is
+started stay as they are. Every step checks itself, and a failed update puts the old code
+back by itself.
+
+It handles two setups:
+
+- **Docker container** (found by the published port, 7862): the code is copied into the
+  running container, which is restarted.
+- **Plain program** on the server (found by the port it listens on): its files are swapped
+  in place and it is restarted with the same command, folder, user and environment.
 
 `VERSION` says which build this is.
 
 ## 1. Get the folder onto the server
 
-The server needs only Docker and basic shell commands. No unzip, tar, python or
-sha256sum: Docker and the API container unpack and check the files themselves. Do not zip
-the folder; copy it as a folder.
+The server needs only basic shell commands (and Docker, if the API runs in Docker). No
+unzip, tar, python or sha256sum: the API's own python unpacks and checks the files. Do not
+zip the folder; copy it as a folder.
 
 Copy the whole folder unchanged: Drive → USB stick → Windows PC. Then, in PowerShell on
 that PC:
@@ -24,49 +32,71 @@ scp -r .\traffic-ai-site-XXXX <user>@<server>:~/
 
 ```bash
 cd ~/traffic-ai-site-XXXX
-bash site.sh check      # read-only. Must end with ">>> READY"
-bash site.sh apply      # about 1-3 minutes. Must end with ">>> DONE"
-bash site.sh probe      # optional, ~2 min: GPU memory report in reports/
+bash site.sh
 ```
 
-`apply` and `rollback` keep running in the background if the SSH connection drops; just
-reconnect and run `bash site.sh status`. If an `apply` was cut off halfway (power, kill), run
-`bash site.sh apply` again: it first puts the old code back, then installs cleanly.
+It prints what it found, then numbered options, for example:
 
-That's all. If `apply` fails at any step, it says so and restores the old code
-itself (`>>> ROLLED BACK`). The API keeps running the old version, and nothing else is needed on site.
-
-To undo a successful update later:
-
-```bash
-bash site.sh rollback
 ```
+== Options
+  1) Update to 4419cc8: back up the running code, install, test with an image, undo by itself on failure, and make Docker start it again after a reboot   <- recommended
+  2) Update to 4419cc8: ... only (after a reboot it stays down unless something else starts it)
+  3) Do nothing now
+
+>>> RECOMMENDED: 1, because the update is safe, and today a reboot would leave the API down (no restart policy).
+Type a number and press Enter (Enter alone = 1, q = quit):
+```
+
+Press Enter for the recommended option, type another number, or `q` to quit. Nothing
+changes before you answer. An update takes about 1-3 minutes and must end with `>>> DONE`.
+
+When no option is safe, it says `>>> NO SAFE OPTION` or `>>> NO OPTION I CAN RECOMMEND`
+with the reason. Then pick "Do nothing", bring back `logs/`, and ask Claude. If the reason
+ends in "Re-run with sudo ..." or "Re-run as that user ...", run that exact command instead.
+
+Optional, ~2 min, after an update: `bash site.sh probe` (GPU memory report in `reports/`).
+
+The update keeps running in the background if the SSH connection drops; just reconnect and
+run `bash site.sh status`. If an update was cut off halfway, run `bash site.sh` again: it
+offers to put the old code back first and then install cleanly.
+
+To undo a successful update later, run `bash site.sh` and pick "Roll back", or
+`bash site.sh rollback`.
+
+Other commands: `bash site.sh check` (the same findings and options, no question asked),
+`status`, `apply`, `rollback`, `probe`.
 
 ## 3. Bring back
 
 The `logs/` folder, and `reports/` if you ran the probe. Both are small text files.
+Passwords and keys in command lines are masked (`***`) before they are written.
 
 ## If it says...
 
 | Message | Do this |
 |---|---|
-| `docker needs root here` | `sudo bash site.sh check` (then `sudo` for apply too) |
+| `docker needs root here` / `Re-run with sudo` | Run the command it prints (`sudo bash site.sh`) |
+| `Re-run as that user` | Run the command it prints (`sudo -u <user> bash site.sh`) |
 | `kit files are damaged` | Copy the folder again from the USB stick |
-| `API container not found` | The API is not a Docker container on port 7862. Bring back `logs/`; do not improvise |
-| `several containers publish 7862` | `CONTAINER=<name> bash site.sh check` with the right name from the list it printed |
-| `new code fails to import` | The image lacks a package this version needs. Nothing changed; bring back `logs/` |
+| `the API was not found on port 7862` | If it uses another port: `PORT=<port> bash site.sh`. Otherwise bring back `logs/` and ask Claude |
+| `several containers publish 7862` | `CONTAINER=<name> bash site.sh` with the right name from the list it printed |
+| `its folder ... belongs to someone else` | The API runs as one user from a folder another user owns. Nothing changed; ask Claude |
+| `links or not writable by you` | Some files the update would write can't be written. Nothing changed; ask Claude |
+| `new code fails to import` | The server lacks a package this version needs. Nothing changed; bring back `logs/` |
+| `started with --rm` | Docker deletes that container when it stops, so an update would not last. Ask Claude |
 | `$'\r': command not found` | The file got Windows line endings: `sed -i 's/\r$//' site.sh` |
-| `API container not found` + a survey | The API is not a Docker container here. The survey shows how it runs (process, folder, boot lines); bring back `logs/` |
-| `[NOTE] no restart policy` | After a reboot the API stays down unless a boot script starts it. Fine if the box has one; otherwise ask for `--restart unless-stopped` |
-| `started with --rm` | `apply` refuses: Docker would delete the container (and the update) when it stops |
-| `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, then `docker logs --tail 100 <container>`; bring back both |
+| `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, then bring back `logs/` and ask Claude |
 
 ## Good to know
 
-- The update lives inside the container. A `docker restart` or reboot keeps it, but
+- Docker: the update lives inside the container. A `docker restart` or reboot keeps it, but
   re-creating the container from its image (`docker rm` + `docker run`, or
   `docker compose up` after changing compose) brings back the old code. Then just run
-  `bash site.sh apply` again.
+  `bash site.sh` again.
+- Plain program: the kit acts only as the user that runs the API, and only if that user owns
+  the API folder. It never acts as root on another user's files or programs. It reports
+  whether anything starts the API after a reboot (a crontab `@reboot` line or a systemd
+  service); it does not add one.
 - Settings are in `runtime.env` next to `main.py` (models unload after 60 s idle).
-  An env var set on the container itself always wins over that file.
-- Backups of the replaced code are in `backups/`, one folder per apply.
+  An environment variable set on the container or program always wins over that file.
+- Backups of the replaced code are in `backups/`, one folder per update.

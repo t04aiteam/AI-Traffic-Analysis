@@ -25,6 +25,7 @@ case "$1" in
   exec)
     case "$*" in
       *"/proc/"*) printf /app/.venv/bin/python ;;
+      *DEPLOYED_VERSION*) [ -n "${STUB_RUNNING:-}" ] && echo "$STUB_RUNNING" ;;
       *hashlib*) cat >/dev/null; echo "$STUB_SUM" ;;
       *urllib*) printf '{"status":"healthy","models_resident":{}}' ;;
     esac
@@ -129,7 +130,7 @@ def _bare_path(tmp_path: pathlib.Path, bin_dir: pathlib.Path) -> str:
     bare = tmp_path / "bare"
     bare.mkdir()
     for t in ("bash", "sh", "grep", "sed", "tee", "head", "tail", "cat", "date", "mkdir", "rm", "mv",
-              "sleep", "nohup", "kill", "dirname", "printf", "ls", "env", "tr"):
+              "sleep", "nohup", "kill", "cp", "dirname", "printf", "ls", "env", "tr"):
         real = shutil.which(t)
         if real:
             (bare / t).symlink_to(real)
@@ -188,3 +189,67 @@ def test_survey_masks_secrets_before_they_reach_the_logs():
     for secret in ("abc123", "hunter2", "user:pw", "zz", "s3cr3t", "attached", "yy", "positional_secret", "hunter3", "k1", "k2"):
         assert secret not in out, out
     assert "python main.py" in out and "-m uvicorn app.main:app" in out, out
+
+
+def _plan(tmp_path: pathlib.Path, choice: str = "", **stub: str) -> tuple:
+    """Run the guided mode against the stub docker; no pending backup.
+
+    Args:
+        tmp_path: pytest temp dir.
+        choice: what the operator types (empty = no answer, no terminal).
+        **stub: STUB_* variables for the stub docker.
+
+    Returns:
+        (completed process, docker call log lines).
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    for p in (kit / "backups").iterdir():
+        (p / "IN_PROGRESS").unlink()
+    env.pop("SITE_DETACHED")
+    env["SITE_FOREGROUND"] = "1"  # the update it starts runs in this process, so the test sees it
+    env.update(stub)
+    if choice:
+        env["CHOICE"] = choice
+    try:
+        r = subprocess.run(["bash", str(kit / "site.sh")], env=env, capture_output=True, text=True, timeout=60,
+                           stdin=subprocess.DEVNULL, start_new_session=True)  # no terminal to ask on
+    except subprocess.TimeoutExpired:
+        for p in sorted((kit / "logs").iterdir()):
+            print("==", p.name, p.read_text()[-800:])
+        raise
+    return r, log.read_text().splitlines() if log.exists() else []
+
+
+def test_plan_recommends_the_update_and_runs_it_when_picked(tmp_path: pathlib.Path):
+    r, calls = _plan(tmp_path, choice="1")
+    assert ">>> RECOMMENDED: 1" in r.stdout and "<- recommended" in r.stdout, r.stdout
+    assert "you picked 1" in r.stdout
+    assert "== traffic-ai site kit: apply" in r.stdout  # it went on to the update
+
+
+def test_plan_offers_reboot_safety_when_docker_would_not_restart_it(tmp_path: pathlib.Path):
+    r, _ = _plan(tmp_path, STUB_POLICY="no")
+    assert "1) Update to" in r.stdout and "make Docker start it again after a reboot" in r.stdout and "<- recommended" in r.stdout
+    assert "no terminal to ask on; nothing done" in r.stdout
+
+
+def test_plan_with_no_safe_option_says_ask_claude_and_changes_nothing(tmp_path: pathlib.Path):
+    r, calls = _plan(tmp_path, STUB_RM="true")
+    assert "NO OPTION I CAN RECOMMEND" in r.stdout and "ask Claude" in r.stdout, r.stdout
+    assert not [c for c in calls if c.startswith(("cp ", "restart", "update"))], calls
+
+
+def test_plan_already_installed_recommends_doing_nothing(tmp_path: pathlib.Path):
+    r, calls = _plan(tmp_path, choice="1", STUB_RUNNING="abc 2026-12-14 test")
+    assert "Do nothing: this version is already running" in r.stdout and "Nothing changed" in r.stdout, r.stdout
+    assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls
+
+
+def test_plan_without_any_api_says_ask_claude(tmp_path: pathlib.Path):
+    kit, env, log = _kit(tmp_path)
+    env.pop("SITE_DETACHED"); env.pop("CONTAINER")
+    env["PORT"] = "7999"
+    r = subprocess.run(["bash", str(kit / "site.sh")], env=env, capture_output=True, text=True, timeout=60,
+                       stdin=subprocess.DEVNULL, start_new_session=True)
+    assert r.returncode != 0 and "NO SAFE OPTION" in r.stdout and "ask Claude" in r.stdout, r.stdout
+    assert not [c for c in log.read_text().splitlines() if c.startswith(("cp ", "restart"))]
