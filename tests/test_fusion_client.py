@@ -79,3 +79,31 @@ def test_fuse_non_array_result_raises_value_error(
     monkeypatch.setitem(fusion_client._ENGINES, "mflpr2", lambda crops, scale: None)
     with pytest.raises(ValueError, match="non-array"):
         fuse([_crop()])
+
+
+def test_api_imports_without_fusion_engines_and_fuse_answers_unavailable() -> None:
+    """A server whose venv lacks fusion_svc (images before 2026-06) still imports the code;
+    only fusion calls fail, with FusionUnavailable (the API maps it to 503).
+
+    The site kit ships main.py + utils/ only, so a hard import here would stop the whole
+    update on such a server at its import check.
+    """
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = (
+        "import sys, numpy as np\n"
+        "sys.modules['fusion_svc'] = None\n"  # makes `import fusion_svc...` raise ImportError
+        "from utils import fusion_client as fc\n"
+        "try:\n"
+        "    fc.fuse([np.zeros((32, 96, 3), np.uint8)], engine='eott')\n"
+        "except fc.FusionUnavailable as e:\n"
+        "    print('UNAVAILABLE', e)\n"
+    )
+    root = Path(__file__).resolve().parents[1]
+    out = subprocess.run(
+        [sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=120
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.startswith("UNAVAILABLE"), out.stdout

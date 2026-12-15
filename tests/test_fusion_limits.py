@@ -295,6 +295,7 @@ def api_real_fusion() -> Iterator[TestClient]:
     Yields:
         TestClient: client for main.app.
     """
+    pytest.importorskip("fusion_svc.adapters.mflpr2_adapter", reason="fusion engines not installed")
     sys.modules.pop("main", None)
     tas = __import__(
         "utils.traffic_analysis", fromlist=["TrafficAnalysisService"]

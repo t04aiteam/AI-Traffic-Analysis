@@ -15,10 +15,38 @@ grid and ignores scale (2000x3000 input -> 0.23 GB), so only the frame cap appli
 
 import numpy as np
 
-from fusion_svc.adapters.eott_adapter import fuse_eott
-from fusion_svc.adapters.mflpr2_adapter import fuse_mflpr2
 
-_ENGINES = {"mflpr2": fuse_mflpr2, "eott": fuse_eott}
+class FusionUnavailable(Exception):
+    """The fusion engines are not installed in this venv (scripts/install_fusion_inproc.sh)."""
+
+
+def _missing_engine(name: str, err: ImportError):
+    """Build a stand-in engine that reports why fusion cannot run here.
+
+    Args:
+        name: engine name.
+        err: the import error.
+
+    Returns:
+        A callable that raises FusionUnavailable.
+    """
+
+    def engine(*_args: object, **_kwargs: object) -> None:
+        raise FusionUnavailable(f"fusion engine {name} is not installed on this server: {err}")
+
+    return engine
+
+
+# Optional: images built from the Dockerfile lack the engines unless
+# scripts/install_fusion_inproc.sh ran. The rest of the API must still start, and the
+# site kit (main.py + utils/ only) must pass its import check on such a server.
+try:
+    from fusion_svc.adapters.eott_adapter import fuse_eott
+    from fusion_svc.adapters.mflpr2_adapter import fuse_mflpr2
+
+    _ENGINES = {"mflpr2": fuse_mflpr2, "eott": fuse_eott}
+except ImportError as _err:
+    _ENGINES = {n: _missing_engine(n, _err) for n in ("mflpr2", "eott")}
 
 MAX_SCALE = 4
 """Largest upscale factor; 300x100 plate x4 = 0.48 MP out, ~0.6 GB peak."""
@@ -28,10 +56,6 @@ MAX_FUSED_PIXELS = 1_000_000
 
 MAX_FUSION_FRAMES = 64
 """Most crops fused in one call (1 MP at 64 crops: 1.6 GB peak, 47 s); default 32."""
-
-
-class FusionUnavailable(Exception):
-    """Kept for API compatibility. No longer raised — engines run in-process."""
 
 
 class FusionInputError(ValueError):
