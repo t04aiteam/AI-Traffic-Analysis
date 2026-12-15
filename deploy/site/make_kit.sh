@@ -23,6 +23,10 @@ chmod -R u=rwX,go=rX "$stage"   # mktemp dirs are 700; the app user in the conta
 # No macOS ._* files or xattrs: the server's tar would unpack them as junk.
 COPYFILE_DISABLE=1 tar --no-xattrs --format ustar -cf "$out/code.tar" -C "$stage" .
 for f in site.sh README.md README-vi.md; do git show "HEAD:deploy/site/$f" > "$out/$f"; done
+# READMEs name this exact kit folder, so the commands can be copied as they are on site.
+name="$(basename "$out")"
+for f in README.md README-vi.md; do sed -i.bak "s/traffic-ai-site-XXXX/$name/g" "$out/$f" && rm "$out/$f.bak"; done
+! grep -q XXXX "$out/README.md" "$out/README-vi.md" || { echo "README still has a XXXX placeholder" >&2; exit 1; }
 chmod +x "$out/site.sh"
 printf '%s %s %s\n' "$sha" "$(git log -1 --format=%cs)" "$(git log -1 --format=%s)" > "$out/VERSION"
 
