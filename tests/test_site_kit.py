@@ -16,6 +16,8 @@ case "$1" in
     case "$*" in
       *".Id"*) echo "$STUB_ID" ;;
       *State.Running*) echo true ;;
+      *RestartPolicy*) echo "${STUB_POLICY:-unless-stopped}" ;;
+      *AutoRemove*) echo "${STUB_RM:-false}" ;;
       *WorkingDir*) echo /app ;;
       *Config.Image*) echo img ;;
     esac
@@ -149,3 +151,38 @@ def test_check_works_on_a_bare_host_and_still_catches_damage(tmp_path: pathlib.P
     env["STUB_SUM"] = "badsum"
     r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
     assert "kit files are damaged" in r.stdout and r.returncode != 0
+
+
+def test_apply_refuses_a_container_started_with_rm(tmp_path: pathlib.Path):
+    """A --rm container is deleted when it stops, so an in-place update would vanish: refuse, change nothing."""
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    for p in (kit / "backups").iterdir():
+        (p / "IN_PROGRESS").unlink()
+    env["STUB_RM"] = "true"
+    r = subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert r.returncode != 0 and "started with --rm" in text
+    calls = log.read_text().splitlines()
+    assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls
+
+
+def test_check_says_what_happens_after_a_reboot(tmp_path: pathlib.Path):
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    for p in (kit / "backups").iterdir():
+        (p / "IN_PROGRESS").unlink()
+    env.pop("SITE_DETACHED")
+    env["STUB_POLICY"] = "no"
+    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    assert "no restart policy: after a reboot it stays down" in r.stdout, r.stdout
+    assert "Started at boot by crontab" in r.stdout
+
+
+def test_survey_masks_secrets_before_they_reach_the_logs():
+    """Logs come back from the site: command lines and crontab lines must not carry secrets."""
+    src = SITE.read_text()
+    fn = src[src.index("redact() {"): src.index("\n}\n", src.index("redact() {")) + 3]
+    line = "python main.py --api-key abc123 DB_PASSWORD=hunter2 https://user:pw@host/x TOKEN=zz --port 7862"
+    out = subprocess.run(["bash", "-c", fn + "redact"], input=line, capture_output=True, text=True).stdout
+    for secret in ("abc123", "hunter2", "user:pw", "zz"):
+        assert secret not in out, out
+    assert "--port 7862" in out

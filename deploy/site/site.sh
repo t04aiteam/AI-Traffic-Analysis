@@ -64,7 +64,7 @@ say "   kit version: $VERSION"
 # ---------- shared checks ----------
 
 need_docker() {
-  command -v docker >/dev/null || die "docker is not installed here. Run: ss -ltnp | grep $PORT   and bring back this log."
+  command -v docker >/dev/null || { survey; die "docker is not installed here, so this kit cannot update the API. Bring back this log."; }
   local err; err="$(docker ps -q 2>&1 >/dev/null)" || {
     case "$err" in *permission*|*denied*) die "docker needs root here. Re-run: sudo bash $0 $MODE" ;; esac
     die "docker is not working: $err"
@@ -81,14 +81,59 @@ find_python() {  # the interpreter the running API uses (a venv python, not just
   die "cannot find the python that runs the API inside $C (tried: $argv0, .venv, python3, python)"
 }
 
+redact() {  # logs leave the site: mask secrets in command lines and crontab entries
+  sed -E -e 's#(://)[^/@ ]+@#\1***@#g' \
+    -e 's/([A-Za-z_]*(KEY|TOKEN|SECRET|PASS|PWD|key|token|secret|pass|pwd|Key|Token|Secret|Pass)[A-Za-z_]*=)[^ ]*/\1***/g' \
+    -e 's/(--[a-z-]*(password|token|key|secret)[= ])[^ ]*/\1***/g'
+}
+
+survey() {  # read-only: how the API runs on this box, when it is not a container this kit can update
+  say "  --- how the API runs here (read-only survey) ---"
+  say "  What listens on port $PORT:"
+  (ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) | grep ":$PORT " | sed 's/^/    /' || say "    (nothing, or ss/netstat missing)"
+  say "  Python API processes (main.py / uvicorn) outside Docker:"
+  local p a found=0
+  for p in /proc/[0-9]*; do
+    a="$( { tr '\0' ' ' < "$p/cmdline"; } 2>/dev/null | redact)"   # process may exit meanwhile
+    case "$a" in *main.py*|*uvicorn*) ;; *) continue ;; esac
+    grep -q docker "$p/cgroup" 2>/dev/null && continue
+    found=1; say "    pid ${p#/proc/}  dir $(readlink "$p/cwd" 2>/dev/null || echo '?')  cmd: $a"
+  done
+  [ "$found" = 1 ] || say "    none"
+  boot_report
+  if command -v docker >/dev/null; then
+    say "  Running containers:"; docker ps --format '    {{.Names}}  {{.Image}}  {{.Ports}}' 2>/dev/null || say "    (docker not usable)"
+  else say "  Docker: not installed"; fi
+}
+
+boot_report() {  # read-only: what starts things at boot
+  say "  Started at boot by crontab (@reboot):"
+  if command -v crontab >/dev/null; then (crontab -l 2>/dev/null | grep '@reboot' | redact | sed 's/^/    /') || say "    none for this user"
+  else say "    (no crontab command)"; fi
+  if command -v systemctl >/dev/null; then
+    say "  systemd services that look related:"
+    (systemctl list-units --type=service --no-legend 2>/dev/null | grep -iE 'traffic|alpr|plate|ocr|7862' | sed 's/^/    /') || say "    none"
+  fi
+}
+
+restart_report() {  # sets AUTOREMOVE; says what happens to this container after a reboot
+  local pol; pol="$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$C")"
+  AUTOREMOVE="$(docker inspect -f '{{.HostConfig.AutoRemove}}' "$C")"
+  case "$pol" in
+    always|unless-stopped) ok "after a reboot: Docker restarts it by itself (restart policy: $pol)" ;;
+    on-failure) say "  [NOTE] restart policy on-failure: after a reboot it stays down unless a boot script starts it" ;;
+    *) say "  [NOTE] no restart policy: after a reboot it stays down unless a boot script starts it" ;;
+  esac
+  [ "$AUTOREMOVE" = true ] && say "  [WARN] started with --rm: Docker deletes this container when it stops, and any update with it"
+  boot_report
+}
+
 find_container() {
   if [ -n "${CONTAINER:-}" ]; then C="$CONTAINER"; else
     local names; names="$(docker ps --filter "publish=$PORT" --format '{{.Names}}')"
     local n; n="$(printf '%s' "$names" | grep -c . || true)"
     if [ "$n" = 0 ]; then
-      say "  No running container publishes port $PORT. What listens there:"
-      (ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) | grep ":$PORT " || say "    nothing"
-      say "  All running containers:"; docker ps --format '    {{.Names}}  {{.Image}}  {{.Ports}}'
+      say "  No running container publishes port $PORT."; survey
       die "API container not found. If it runs under another port: PORT=<port> bash $0 $MODE ; if it is not Docker, bring back this log."
     fi
     [ "$n" = 1 ] || die "several containers publish $PORT ($names). Pick one: CONTAINER=<name> bash $0 $MODE"
@@ -210,6 +255,7 @@ if [ "$MODE" = check ]; then
   say "  Container env (no secrets printed):"
   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | grep -E '^(ALPR_DEVICE|MODEL_|CUDA_VISIBLE|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed 's/^/    /'
   say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
+  restart_report
   [ "$healthy" = 1 ] || die "API is not healthy right now; fix that before deploying (docker logs $C)"
   say ""; say ">>> READY. Next: bash $0 apply"
   exit 0
@@ -259,6 +305,8 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
 done
 running="$(docker exec "$C" head -1 "$APPDIR/DEPLOYED_VERSION" 2>/dev/null || true)"
 if [ "$running" = "$VERSION" ]; then say ""; say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."; exit 0; fi
+restart_report >/dev/null
+[ "$AUTOREMOVE" = true ] && die "this container was started with --rm: Docker deletes it when it stops, so the update would not last. Re-create it without --rm (and with --restart unless-stopped) first."
 health >/dev/null || die "API is not healthy before the update; not touching it (docker logs $C)"
 ok "API healthy before update"
 

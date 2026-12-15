@@ -56,6 +56,9 @@ The `logs/` folder, and `reports/` if you ran the probe. Both are small text fil
 | `several containers publish 7862` | `CONTAINER=<name> bash site.sh check` with the right name from the list it printed |
 | `new code fails to import` | The image lacks a package this version needs. Nothing changed; bring back `logs/` |
 | `$'\r': command not found` | The file got Windows line endings: `sed -i 's/\r$//' site.sh` |
+| `API container not found` + a survey | The API is not a Docker container here. The survey shows how it runs (process, folder, boot lines); bring back `logs/` |
+| `[NOTE] no restart policy` | After a reboot the API stays down unless a boot script starts it. Fine if the box has one; otherwise ask for `--restart unless-stopped` |
+| `started with --rm` | `apply` refuses: Docker would delete the container (and the update) when it stops |
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, then `docker logs --tail 100 <container>`; bring back both |
 
 ## Good to know

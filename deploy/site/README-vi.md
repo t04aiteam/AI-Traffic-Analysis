@@ -56,6 +56,9 @@ Thư mục `logs/`, và `reports/` nếu đã chạy probe. Đều là file văn
 | `several containers publish 7862` | `CONTAINER=<tên> bash site.sh check`, lấy đúng tên trong danh sách nó in ra |
 | `new code fails to import` | Image thiếu thư viện bản này cần. Chưa có gì bị thay đổi; mang `logs/` về |
 | `$'\r': command not found` | File bị đổi sang xuống dòng kiểu Windows: `sed -i 's/\r$//' site.sh` |
+| `API container not found` + phần khảo sát | API không chạy bằng container Docker ở đây. Phần khảo sát cho biết nó chạy thế nào (tiến trình, thư mục, lệnh khởi động); mang `logs/` về |
+| `[NOTE] no restart policy` | Sau khi khởi động lại máy, API không tự chạy trừ khi có script khởi động. Ổn nếu máy có script đó |
+| `started with --rm` | `apply` từ chối: Docker sẽ xóa container (và bản cập nhật) khi nó dừng |
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, rồi `docker logs --tail 100 <container>`; mang cả hai về |
 
 ## Cần biết
