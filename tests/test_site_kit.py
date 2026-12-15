@@ -253,3 +253,25 @@ def test_plan_without_any_api_says_ask_claude(tmp_path: pathlib.Path):
                        stdin=subprocess.DEVNULL, start_new_session=True)
     assert r.returncode != 0 and "NO SAFE OPTION" in r.stdout and "ask Claude" in r.stdout, r.stdout
     assert not [c for c in log.read_text().splitlines() if c.startswith(("cp ", "restart"))]
+
+
+def test_saved_launch_is_never_started_from_files_others_can_change(tmp_path: pathlib.Path):
+    """Rollback restarts the API from files in the backup: they must be ours, unwritable by others, same user."""
+    src = SITE.read_text()
+    fn = src[src.index("spec_ok() {"): src.index("\n}\n", src.index("spec_ok() {")) + 3]
+    d = tmp_path / "b"
+    d.mkdir()
+    for name in ("launch.argv", "launch.env", "launch.out", "launch.py"):
+        (d / name).write_text("x")
+    (d / "launch.uid").write_text(str(os.getuid()))
+
+    def check() -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", "-c", fn + 'MODE=rollback; spec_ok "$1" && echo OK || echo "NO: $PROBLEM"', "x", str(d)],
+                              capture_output=True, text=True)
+
+    assert check().stdout.strip() == "OK"
+    (d / "launch.argv").chmod(0o666)
+    assert "can be changed by other users" in check().stdout
+    (d / "launch.argv").chmod(0o644)
+    (d / "launch.uid").write_text("0" if os.getuid() else "12345")
+    assert "Re-run as that user" in check().stdout

@@ -264,10 +264,23 @@ survey() {  # read-only: everything that might be the API, for the log you bring
   else say "  Docker: not installed"; fi
 }
 
+spec_ok() {  # $1 backup dir: its launch files are ours alone and record this same user (never start them as anyone else)
+  local d="$1" x m
+  for x in "$d" "$d/launch.argv" "$d/launch.env" "$d/launch.uid" "$d/launch.out" "$d/launch.py"; do
+    [ -e "$x" ] && [ -O "$x" ] || { PROBLEM="$x is missing or not owned by you"; return 1; }
+    m="$(ls -ld "$x" | cut -c1-10)"
+    case "$m" in ?????w????|????????w?) PROBLEM="$x can be changed by other users"; return 1 ;; esac
+  done
+  [ "$(id -u)" = "$(cat "$d/launch.uid")" ] || { PROBLEM="that backup was made by user $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || cat "$d/launch.uid"). Re-run as that user: sudo -u $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || echo "#$(cat "$d/launch.uid")") bash $0 $MODE"; return 1; }
+}
+
 adopt_native_backup() {  # the native API is down (failed or cut-off update): act on the folder its backup names
   local b="$1" o; o="$(cat "$b/container" 2>/dev/null)"
   case "$o" in native:*) ;; *) return 1 ;; esac
   [ -f "$b/launch.argv" ] && [ -f "$b/launch.py" ] || return 1
+  spec_ok "$b" || die "$PROBLEM"
+  case "${o#native:}" in *[!A-Za-z0-9._/-]*) die "the folder recorded in $b has unusual characters" ;; esac
+  [ -O "${o#native:}" ] || die "the folder recorded in $b (${o#native:}) is not owned by you"
   KIND=native; APPDIR="${o#native:}"; OWNER="$o"; OWNER_ID="$o"; PY="$(cat "$b/launch.py")"; UNIT="$(cat "$b/launch.unit" 2>/dev/null)"; APP_PID=""; INNER_PORT="$PORT"
   say "  the API is not running; using the folder recorded in $b: $APPDIR"
 }
@@ -413,6 +426,7 @@ restart_native() {  # $1 dir with the saved launch: stop the running API, start 
     sleep 5   # whatever supervises it (a loop script) may bring it back by itself
     if port_busy; then say "  something restarted the API by itself (pid $(listen_pids | head -1))"; APP_PID="$(listen_pids | head -1)"; return 0; fi
   fi
+  spec_ok "$spec" || { say "  $PROBLEM"; return 1; }
   local -a argv=() envv=()
   while IFS= read -r -d '' x; do argv+=("$x"); done < "$spec/launch.argv"
   while IFS= read -r -d '' x; do envv+=("$x"); done < "$spec/launch.env"
