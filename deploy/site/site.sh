@@ -84,9 +84,9 @@ find_python() {  # the interpreter the running API uses (a venv python, not just
 redact() (  # subshell: set -f stays local  # logs leave the site. Allowlist: keep the program, `-m module`, script/module names
   # (*.py *.sh, pkg.mod:app), bare option names and a few plain words; every other word becomes ***.
   set -f   # no glob expansion of words like *
-  local line w out first keep_next
+  local line w out first keep_next prev
   while IFS= read -r line || [ -n "$line" ]; do
-    out=""; first=1; keep_next=0
+    out=""; first=1; keep_next=0; prev=""
     for w in $line; do
       if [ "$first" = 1 ]; then first=0; case "$w" in *=*|*://*) w="***" ;; esac
       elif [ "$keep_next" = 1 ]; then keep_next=0; case "$w" in *[!A-Za-z0-9_.:]*) w="***" ;; esac
@@ -98,9 +98,12 @@ redact() (  # subshell: set -f stays local  # logs leave the site. Allowlist: ke
         -[A-Za-z]*) w="${w:0:2}***" ;;
         @reboot|export|exec|bash|sh|nohup|cd|\;|\&\&) ;;
         *.py|*.sh) case "$w" in *[!A-Za-z0-9_./-]*) w="***" ;; esac ;;
-        *) case "$w" in *[!A-Za-z0-9_.]*:[A-Za-z_]*|*=*|*://*|*[!A-Za-z0-9_.:]*) w="***" ;;
-             *:*) ;; *) w="***" ;; esac ;;
+        *) case "$prev:$w" in  # pkg.mod:app only as the app argument of a known server
+             uvicorn:[A-Za-z_]*[A-Za-z0-9_.]:[A-Za-z_]*|gunicorn:[A-Za-z_]*[A-Za-z0-9_.]:[A-Za-z_]*|hypercorn:[A-Za-z_]*[A-Za-z0-9_.]:[A-Za-z_]*)
+               case "${w#*:}" in *[!A-Za-z0-9_]*) w="***" ;; esac ;;
+             *) w="***" ;; esac ;;
       esac; fi
+      prev="$w"
       out="$out $w"
     done
     printf '%s\n' "${out# }"
