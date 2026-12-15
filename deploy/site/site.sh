@@ -81,10 +81,23 @@ find_python() {  # the interpreter the running API uses (a venv python, not just
   die "cannot find the python that runs the API inside $C (tried: $argv0, .venv, python3, python)"
 }
 
-redact() {  # logs leave the site: mask secrets in command lines and crontab entries
-  sed -E -e 's#(://)[^/@ ]+@#\1***@#g' \
-    -e 's/([A-Za-z_]*(KEY|TOKEN|SECRET|PASS|PWD|key|token|secret|pass|pwd|Key|Token|Secret|Pass)[A-Za-z_]*=)[^ ]*/\1***/g' \
-    -e 's/(--[a-z-]*(password|token|key|secret)[= ])[^ ]*/\1***/g'
+redact() {  # logs leave the site. Default-deny: keep only program, -m module and plain words;
+  # mask every NAME=value, every option's value (after -x/--opt or in --opt=value), any URL with a login.
+  local -; set -f   # no glob expansion of words like *
+  local line w out keep_next mask_next
+  while IFS= read -r line || [ -n "$line" ]; do
+    out=""; keep_next=0; mask_next=0
+    for w in $line; do
+      if [ "$keep_next" = 1 ]; then keep_next=0
+      elif [ "$mask_next" = 1 ]; then w="***"; mask_next=0
+      elif [ "$w" = "-m" ]; then keep_next=1
+      elif [ "${w#-}" != "$w" ]; then case "$w" in *=*) w="${w%%=*}=***" ;; *) mask_next=1 ;; esac
+      else case "$w" in *=*) w="${w%%=*}=***" ;; *://*@*|*\'*|*\"*) w="***" ;; esac
+      fi
+      out="$out $w"
+    done
+    printf '%s\n' "${out# }"
+  done
 }
 
 survey() {  # read-only: how the API runs on this box, when it is not a container this kit can update
