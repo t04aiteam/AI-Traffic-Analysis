@@ -64,7 +64,8 @@ To undo a successful update later, run `bash site.sh` and pick "Roll back", or
 `bash site.sh rollback`.
 
 Other commands: `bash site.sh check` (the same findings and options, no question asked),
-`status`, `apply`, `rollback`, `probe`.
+`status`, `apply`, `rollback`, `probe`, and `boot` (only the start-at-boot step, no update:
+`BOOT_HOW=systemd bash site.sh boot`, or `BOOT_HOW=cron`).
 
 ## 3. Bring back
 
@@ -86,6 +87,10 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 | `started with --rm` | Docker deletes that container when it stops, so an update would not last. Ask Claude |
 | `$'\r': command not found` | The file got Windows line endings: `sed -i 's/\r$//' site.sh` |
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, then bring back `logs/` and ask Claude |
+| `the systemd service did not come up healthy` | The kit removed the service and the API runs as before. Bring back `logs/` and the output of `journalctl -u traffic-ai-api -n 100` |
+| `could not install ... (sudo refused?)` | Your user can't use sudo. Run `bash site.sh` again and pick the crontab option |
+| `already exists and was not written by this kit` | Someone else made a `traffic-ai-api.service`. Nothing changed; ask Claude |
+| `without Restart=always` | The API is a service that runs as a normal user and won't restart by itself. Nothing changed; ask Claude |
 
 ## Good to know
 
@@ -105,6 +110,9 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 
   Both keep the saved start command in `~/.traffic-ai-boot/`, readable only by that user.
   A service that exists but is not enabled gets the option `sudo systemctl enable`.
+  To remove the kit's service: `sudo systemctl disable --now traffic-ai-api` and
+  `sudo rm /etc/systemd/system/traffic-ai-api.service`, then start the API by hand.
+  Its log is in the same file as before; systemd messages are in `journalctl -u traffic-ai-api`.
 - Settings are in `runtime.env` next to `main.py` (models unload after 60 s idle).
   An environment variable set on the container or program always wins over that file.
 - Backups of the replaced code are in `backups/`, one folder per update.

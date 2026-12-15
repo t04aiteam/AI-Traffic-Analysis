@@ -64,7 +64,8 @@ Muốn quay lại bản cũ sau khi đã cập nhật thành công: chạy `bash
 hoặc `bash site.sh rollback`.
 
 Lệnh khác: `bash site.sh check` (cùng phần tìm thấy và lựa chọn, không hỏi), `status`, `apply`,
-`rollback`, `probe`.
+`rollback`, `probe`, và `boot` (chỉ bước tự khởi động, không cập nhật:
+`BOOT_HOW=systemd bash site.sh boot`, hoặc `BOOT_HOW=cron`).
 
 ## 3. Mang về
 
@@ -86,6 +87,10 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 | `started with --rm` | Docker xóa container đó khi nó dừng, nên cập nhật sẽ không giữ được. Hỏi Claude |
 | `$'\r': command not found` | File bị đổi sang xuống dòng kiểu Windows: `sed -i 's/\r$//' site.sh` |
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, rồi mang `logs/` về và hỏi Claude |
+| `the systemd service did not come up healthy` | Kit đã gỡ service và API chạy như trước. Mang `logs/` về cùng kết quả của `journalctl -u traffic-ai-api -n 100` |
+| `could not install ... (sudo refused?)` | User của bạn không dùng được sudo. Chạy lại `bash site.sh` và chọn cách crontab |
+| `already exists and was not written by this kit` | Đã có `traffic-ai-api.service` do người khác tạo. Chưa có gì thay đổi; hỏi Claude |
+| `without Restart=always` | API là service chạy bằng user thường và không tự chạy lại. Chưa có gì thay đổi; hỏi Claude |
 
 ## Cần biết
 
@@ -104,6 +109,9 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 
   Cả hai lưu lệnh chạy trong `~/.traffic-ai-boot/`, chỉ user đó đọc được. Service đã có nhưng chưa
   enable thì kit đề xuất `sudo systemctl enable`.
+  Gỡ service của kit: `sudo systemctl disable --now traffic-ai-api` và
+  `sudo rm /etc/systemd/system/traffic-ai-api.service`, rồi tự chạy API bằng tay.
+  Log của API vẫn ở file cũ; thông báo của systemd xem bằng `journalctl -u traffic-ai-api`.
 - Cấu hình nằm trong `runtime.env` cạnh `main.py` (mô hình tự giải phóng sau 60 giây không
   dùng). Biến môi trường đặt trực tiếp trên container hay chương trình luôn được ưu tiên hơn
   file này.
