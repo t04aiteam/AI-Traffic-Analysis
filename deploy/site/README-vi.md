@@ -9,6 +9,10 @@ File `VERSION` ghi bản build này.
 
 ## 1. Đưa thư mục lên máy chủ
 
+Máy chủ chỉ cần Docker và các lệnh shell cơ bản. Không cần unzip, tar, python hay
+sha256sum: Docker và container API tự giải nén và kiểm tra file. Đừng nén thư mục; chép
+nguyên thư mục.
+
 Chép nguyên thư mục, không sửa gì: Drive → USB → máy Windows. Sau đó, trong PowerShell
 trên máy đó:
 

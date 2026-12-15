@@ -9,6 +9,10 @@ and a failed update puts the old code back by itself.
 
 ## 1. Get the folder onto the server
 
+The server needs only Docker and basic shell commands. No unzip, tar, python or
+sha256sum: Docker and the API container unpack and check the files themselves. Do not zip
+the folder; copy it as a folder.
+
 Copy the whole folder unchanged: Drive → USB stick → Windows PC. Then, in PowerShell on
 that PC:
 

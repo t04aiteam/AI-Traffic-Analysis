@@ -15,6 +15,11 @@
 set -uo pipefail
 
 KIT="$(cd "$(dirname "$0")" && pwd)"
+# Only basic shell tools are needed on the host (no tar, unzip, python, seq or sha256sum):
+# the code is unpacked and checked by docker and the API container itself.
+missing=""
+for t in grep sed tee head tail cat date mkdir rm mv sleep nohup kill; do command -v "$t" >/dev/null || missing="$missing $t"; done
+[ -z "$missing" ] || { echo ">>> STOPPED: this server lacks basic commands:$missing. Nothing was changed."; exit 1; }
 MODE="${1:-}"
 PORT="${PORT:-7862}"
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
@@ -30,7 +35,7 @@ if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-
   SITE_DETACHED=1 SITE_TS="$TS" nohup $ss bash "$0" "$MODE" </dev/null >/dev/null 2>&1 &
   printf '(runs in the background; safe if this SSH session drops. Log: %s)\n' "$LOG"
   tail -n +1 -f "$LOG" & tailpid=$!
-  for _ in $(seq 1 2400); do [ -f "$RC" ] && break; sleep 1; done
+  i=0; while [ ! -f "$RC" ] && [ $i -lt 2400 ]; do sleep 1; i=$((i+1)); done
   if [ ! -f "$RC" ]; then kill "$tailpid" 2>/dev/null; echo ">>> still running after 40 min; check later with: bash $0 status"; exit 1; fi
   sleep 1; kill "$tailpid" 2>/dev/null
   exit "$(cat "$RC")"
@@ -110,6 +115,7 @@ except Exception as e:
 }
 
 inner_port() {  # container-side port mapped to $PORT (default 7862)
+  command -v awk >/dev/null || { INNER_PORT=7862; return 0; }
   INNER_PORT="$(docker port "$C" 2>/dev/null | awk -v p=":$PORT" '$0 ~ p"$" {split($1,a,"/"); print a[1]; exit}')"
   INNER_PORT="${INNER_PORT:-7862}"
 }
@@ -128,8 +134,21 @@ wait_healthy() {  # $1 = seconds; needs new code's models_resident when $2=new
 
 verify_kit() {
   [ -f "$KIT/code.tar" ] && [ -f "$KIT/SHA256SUMS" ] || die "kit is incomplete (code.tar or SHA256SUMS missing). Copy the whole folder again."
-  (cd "$KIT" && sha256sum -c --quiet SHA256SUMS) || die "kit files are damaged (checksum mismatch). Copy the folder again from the USB stick."
-  ok "kit files intact (checksums match)"
+  local how
+  if command -v sha256sum >/dev/null; then how=host; (cd "$KIT" && sha256sum -c --quiet SHA256SUMS)
+  elif command -v shasum >/dev/null; then how=host; (cd "$KIT" && shasum -a 256 -c --quiet SHA256SUMS)
+  else
+    # bare host: hash with the API container's python (file bytes go in on stdin)
+    how="the API container (no sha256sum on this host)"
+    local sum name got bad=0
+    while read -r sum name; do
+      [ -n "$name" ] || continue
+      got="$(docker exec -i "$C" "$PY" -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$KIT/$name")"
+      [ "$got" = "$sum" ] || { echo "  $name: checksum mismatch"; bad=1; }
+    done < "$KIT/SHA256SUMS"
+    [ "$bad" = 0 ]
+  fi || die "kit files are damaged (checksum mismatch). Copy the folder again from the USB stick."
+  ok "kit files intact (checksums match, checked on $how)"
 }
 
 smoke() {  # one synthetic image through the main plate endpoint; models load on first use
@@ -176,21 +195,21 @@ if [ "$MODE" = probe ]; then
   need_docker; find_container
   docker exec "$C" test -f "$APPDIR/scripts/gpu_residency_probe.py" || die "probe not installed; run apply first"
   mkdir -p "$KIT/reports"; out="probe-$TS.json"
-  docker exec -w "$APPDIR" "$C" timeout 900 "$PY" scripts/gpu_residency_probe.py --idle 20 --out "/tmp/$out" || bad "probe reported failures (see above)"
+  docker exec -w "$APPDIR" "$C" sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --idle 20 --out "/tmp/$out" || bad "probe reported failures (see above)"
   docker cp "$C:/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
   docker exec -u 0 "$C" rm -f "/tmp/$out"
   exit 0
 fi
 
 if [ "$MODE" = check ]; then
-  verify_kit; need_docker; find_container; inner_port
+  need_docker; find_container; inner_port; verify_kit
   docker exec "$C" sh -c "cat '$APPDIR/DEPLOYED_VERSION' 2>/dev/null || echo '  running code: not installed by this kit before'"
   healthy=0; if body="$(health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
   say "  GPUs:"; (nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader 2>/dev/null || say "    nvidia-smi not available") | sed 's/^/    /'
   say "  Container GPU access: $(docker inspect -f '{{json .HostConfig.DeviceRequests}}' "$C")"
   say "  Container env (no secrets printed):"
   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | grep -E '^(ALPR_DEVICE|MODEL_|CUDA_VISIBLE|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed 's/^/    /'
-  say "  Disk free for backups: $(df -h "$KIT" | awk 'NR==2{print $4}')"
+  say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
   [ "$healthy" = 1 ] || die "API is not healthy right now; fix that before deploying (docker logs $C)"
   say ""; say ">>> READY. Next: bash $0 apply"
   exit 0
@@ -224,7 +243,7 @@ if [ "$MODE" = rollback ]; then
 fi
 
 # ---------- apply ----------
-verify_kit; need_docker; find_container; inner_port
+need_docker; find_container; inner_port; verify_kit
 for M in "$KIT"/backups/*/IN_PROGRESS; do
   [ -f "$M" ] || continue
   P="${M%/IN_PROGRESS}"
@@ -256,11 +275,12 @@ docker exec "$C" test -f "$APPDIR/DEPLOYED_VERSION" && docker cp "$C:$APPDIR/DEP
 ok "backup of running code: $B"
 
 # Stage and import-check the new code inside the container before it goes live.
-STAGE="$KIT/.stage"; rm -rf "$STAGE"; mkdir -p "$STAGE"; tar -xf "$KIT/code.tar" -C "$STAGE"
 docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
-docker cp "$STAGE/." "$C:$APPDIR/.site_new" || die "could not copy new code into the container"
+docker exec -u 0 "$C" mkdir -p "$APPDIR/.site_new"
+# docker unpacks the tar itself, so the host needs no tar/unzip/python
+docker cp - "$C:$APPDIR/.site_new" < "$KIT/code.tar" || die "could not copy new code into the container"
 docker exec -u 0 "$C" chmod -R a+rX "$APPDIR/.site_new"
-if ! docker exec -w "$APPDIR" -e MODEL_PRELOAD=false "$C" timeout 300 "$PY" -c "import sys; sys.path[:0] = ['$APPDIR/.site_new', '$APPDIR']; import main; assert main.__file__.startswith('$APPDIR/.site_new/'), main.__file__" > "$KIT/logs/import-$TS.log" 2>&1; then
+if ! docker exec -w "$APPDIR" -e MODEL_PRELOAD=false "$C" sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 300 "$PY" -c "import sys; sys.path[:0] = ['$APPDIR/.site_new', '$APPDIR']; import main; assert main.__file__.startswith('$APPDIR/.site_new/'), main.__file__" > "$KIT/logs/import-$TS.log" 2>&1; then
   tail -20 "$KIT/logs/import-$TS.log"
   docker exec -u 0 "$C" rm -rf "$APPDIR/.site_new"
   die "new code fails to import in this container (missing package?). Running API untouched."
@@ -284,7 +304,6 @@ ok "test image read OK"
 printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_version"
 docker cp "$B/new_version" "$C:$APPDIR/DEPLOYED_VERSION" && fix_owner || fail "could not record the installed version"
 rm -f "$B/IN_PROGRESS"
-rm -rf "$STAGE"
 say ""
 say ">>> DONE. Running: $VERSION"
 say "    Undo any time with: bash $0 rollback"

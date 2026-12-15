@@ -23,6 +23,7 @@ case "$1" in
   exec)
     case "$*" in
       *"/proc/"*) printf /app/.venv/bin/python ;;
+      *hashlib*) cat >/dev/null; echo "$STUB_SUM" ;;
       *urllib*) printf '{"status":"healthy","models_resident":{}}' ;;
     esac
     exit 0 ;;
@@ -109,3 +110,42 @@ def test_every_change_targets_the_container_id_not_its_name(tmp_path: pathlib.Pa
     bad = [c for c in changing if " target:" in c or c.endswith(" target") or " target " in c]
     assert not bad, bad
     assert any("id-new:/app" in c for c in changing if c.startswith("cp "))
+
+
+def _bare_path(tmp_path: pathlib.Path, bin_dir: pathlib.Path) -> str:
+    """A PATH with only the stub docker and basic shell tools: no tar, unzip, python, seq, sha256sum.
+
+    Args:
+        tmp_path: pytest temp dir.
+        bin_dir: dir holding the stub docker.
+
+    Returns:
+        The PATH string.
+    """
+    import shutil
+
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    for t in ("bash", "sh", "grep", "sed", "tee", "head", "tail", "cat", "date", "mkdir", "rm", "mv",
+              "sleep", "nohup", "kill", "dirname", "printf", "ls", "env", "tr"):
+        real = shutil.which(t)
+        if real:
+            (bare / t).symlink_to(real)
+    (bare / "docker").symlink_to(bin_dir / "docker")
+    return str(bare)
+
+
+def test_check_works_on_a_bare_host_and_still_catches_damage(tmp_path: pathlib.Path):
+    """No sha256sum/shasum/python/tar on the host: checksums are verified with the container's python."""
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    for p in (kit / "backups").iterdir():  # no pending update for this test
+        (p / "IN_PROGRESS").unlink()
+    (kit / "SHA256SUMS").write_text("goodsum  code.tar\n")
+    env = {**env, "PATH": _bare_path(tmp_path, tmp_path / "bin"), "STUB_SUM": "goodsum"}
+    env.pop("SITE_DETACHED")
+    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    assert "checked on the API container" in r.stdout, r.stdout + r.stderr
+    assert ">>> READY" in r.stdout
+    env["STUB_SUM"] = "badsum"
+    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    assert "kit files are damaged" in r.stdout and r.returncode != 0
