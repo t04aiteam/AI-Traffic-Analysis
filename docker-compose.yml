@@ -11,6 +11,7 @@ services:
     environment:
       # Each service sees exactly one GPU (device_ids below), so cuda:0 is that GPU.
       - ALPR_DEVICE=cuda:0
+      - MODEL_IDLE_WORKER=1
       - MODEL_IDLE_UNLOAD_S=60
       - YOLO_OFFLINE=true
       - PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True

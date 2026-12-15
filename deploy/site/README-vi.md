@@ -54,7 +54,9 @@ Khi không có lựa chọn nào an toàn, nó báo `>>> NO SAFE OPTION` hoặc
 Claude. Nếu lý do kết thúc bằng "Re-run with sudo ..." hoặc "Re-run as that user ...", chạy
 đúng lệnh đó.
 
-Tùy chọn, ~2 phút, sau khi cập nhật: `bash site.sh probe` (báo cáo bộ nhớ GPU trong `reports/`).
+Sau khi cập nhật, chạy `bash site.sh probe` khi không có yêu cầu khác trong hai chu kỳ chờ.
+Kiểm tra `verified` trong `reports/`. Nếu Docker ẩn PID, đối chiếu `docker top` và
+`nvidia-smi` trên máy chủ khi xử lý và sau 60 giây nghỉ. Mục tiêu là 0 MiB cho cả API và tiến trình con.
 
 Cập nhật vẫn chạy nền nếu mất kết nối SSH; chỉ cần kết nối lại và chạy `bash site.sh status`.
 Nếu cập nhật bị ngắt giữa chừng, chạy lại `bash site.sh`: nó đề xuất khôi phục mã cũ trước
@@ -112,7 +114,7 @@ trong dòng lệnh được che (`***`) trước khi ghi.
   Gỡ service của kit: `sudo systemctl disable --now traffic-ai-api` và
   `sudo rm /etc/systemd/system/traffic-ai-api.service`, rồi tự chạy API bằng tay.
   Log của API vẫn ở file cũ; thông báo của systemd xem bằng `journalctl -u traffic-ai-api`.
-- Cấu hình nằm trong `runtime.env` cạnh `main.py` (mô hình tự giải phóng sau 60 giây không
-  dùng). Biến môi trường đặt trực tiếp trên container hay chương trình luôn được ưu tiên hơn
+- Cấu hình nằm trong `runtime.env` cạnh `main.py` (cần HTTPX). Sau 60 giây nghỉ, tiến trình con
+  thoát, giải phóng CUDA và xóa trạng thái theo dõi xe. Yêu cầu tiếp theo sẽ tải lại mô hình. Biến môi trường đặt trực tiếp trên container hay chương trình luôn được ưu tiên hơn
   file này.
 - Bản sao lưu mã cũ nằm trong `backups/`, mỗi lần cập nhật một thư mục.

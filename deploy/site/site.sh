@@ -348,11 +348,11 @@ except Exception as e:
     sys.stdout.write(str(e)); sys.exit(1)"
 }
 
-wait_healthy() {  # $1 = seconds; needs new code's models_resident when $2=new
+wait_healthy() {  # $1 = seconds; needs the new code's worker_pid or models_resident when $2=new
   local until=$(( $(date +%s) + $1 )) body
   while [ "$(date +%s)" -lt "$until" ]; do
     if body="$(health)"; then
-      if [ "${2:-}" != new ] || grep -q '"models_resident"' <<<"$body"; then return 0; fi
+      if [ "${2:-}" != new ] || grep -qE '"worker_pid"|"models_resident"' <<<"$body"; then return 0; fi
     fi
     sleep 3
   done
@@ -751,10 +751,11 @@ if [ "$MODE" = probe ]; then
   need_api
   inapp test -f scripts/gpu_residency_probe.py || die "probe not installed; run the update first"
   mkdir -p "$KIT/reports"; out="probe-$TS.json"
-  inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --idle 20 --out "/tmp/$out" || bad "probe reported failures (see above)"
+  result=0
+  inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --api-port "$INNER_PORT" --out "/tmp/$out" || { bad "probe reported failures (see above)"; result=1; }
   get_file "/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
   asowner "rm -f '/tmp/$out'"
-  exit 0
+  exit "$result"
 fi
 
 if [ "$MODE" = boot ]; then
@@ -835,7 +836,7 @@ ok "backup of running code: $B"
 # Stage and import-check the new code next to the API before it goes live.
 untouched() { asowner "rm -rf .site_new"; rm -f "$B/IN_PROGRESS"; die "$1"; }  # nothing in the API changed yet
 unpack_new || untouched "could not unpack the new code next to the API"
-if ! inapp env MODEL_PRELOAD=false sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 300 "$PY" -c "import sys; d = sys.argv[1]; sys.path[:0] = [d + '/.site_new', d]; import main; assert main.__file__.startswith(d + '/.site_new/'), main.__file__" "$APPDIR" > "$KIT/logs/import-$TS.log" 2>&1; then
+if ! inapp env MODEL_PRELOAD=false sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 300 "$PY" -c "import sys; d = sys.argv[1]; sys.path[:0] = [d + '/.site_new', d]; import main, utils.traffic_analysis; assert main.__file__.startswith(d + '/.site_new/'), main.__file__" "$APPDIR" > "$KIT/logs/import-$TS.log" 2>&1; then
   tail -20 "$KIT/logs/import-$TS.log"
   untouched "new code fails to import next to the API (missing package?). Running API untouched."
 fi

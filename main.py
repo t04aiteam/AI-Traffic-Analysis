@@ -49,7 +49,15 @@ if not _idle_log.handlers:
     _idle_log.addHandler(_h)
 
 from utils.idle_model import request_scope
-from utils.traffic_analysis import TrafficAnalysisService
+
+worker = None
+if os.getenv("MODEL_IDLE_WORKER") == "1" and float(os.getenv("MODEL_IDLE_UNLOAD_S", "0")) > 0:
+    from utils.idle_worker import IdleWorker, WorkerRoutes
+
+    worker = IdleWorker(float(os.environ["MODEL_IDLE_UNLOAD_S"]))
+else:
+    from utils.traffic_analysis import TrafficAnalysisService
+
 from utils.fusion_client import (
     MAX_FUSED_PIXELS,
     MAX_FUSION_FRAMES,
@@ -69,6 +77,7 @@ from utils.plate_text import pick_plate
 
 # Initialize FastAPI
 app = FastAPI(
+    lifespan=worker.lifespan if worker else None,
     title="Traffic AI Service",
     description="License Plate Recognition API for vehicle detection and tracking",
     version="1.0.0",
@@ -231,8 +240,11 @@ class HoldModels:
             await self.app(scope, receive, send)
 
 
+if worker:
+    app.add_middleware(WorkerRoutes, worker=worker)
+else:
+    app.add_middleware(HoldModels)
 app.add_middleware(BodySizeLimit)
-app.add_middleware(HoldModels)
 
 # CORS middleware (added last, so it wraps the 413 too and browsers can read it)
 app.add_middleware(
@@ -276,7 +288,8 @@ opts = SimpleNamespace(
     preload=os.environ.get("MODEL_PRELOAD", "true").lower() == "true",
 )
 
-traffic_service = TrafficAnalysisService(opts)
+if worker is None:
+    traffic_service = TrafficAnalysisService(opts)
 
 
 # Pydantic models for API responses
@@ -325,6 +338,8 @@ class HealthResponse(BaseModel):
     # Which model slots hold weights now (false = unloaded after MODEL_IDLE_UNLOAD_S idle).
     models_resident: Dict[str, bool] = {}
     model_idle_unload_s: float = 0.0
+    api_pid: Optional[int] = None
+    worker_pid: Optional[int] = None
 
 
 @app.get("/", response_model=dict)
@@ -351,13 +366,15 @@ async def root():
     }
 
 
-@app.get("/health", response_model=HealthResponse)
+@app.get("/health", response_model=HealthResponse, response_model_exclude_unset=True)
 async def health():
     """Report service health.
 
     Returns:
         HealthResponse with status and device.
     """
+    if worker:
+        return await worker.health(DEFAULT_DEVICE)
     return HealthResponse(
         status="healthy",
         device=str(traffic_service.opts.device),
@@ -449,7 +466,8 @@ async def reset_tracker():
         HTTPException: 500 when the reset fails.
     """
     try:
-        traffic_service.reset()
+        if worker is None:  # with the idle worker, WorkerRoutes forwards /reset to a running worker; none running = no tracker state
+            traffic_service.reset()
         return {"status": "success", "message": "Tracker reset successfully"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Reset error: {str(e)}")
@@ -462,6 +480,8 @@ async def get_config():
     Returns:
         Configuration dict.
     """
+    if worker:
+        return worker.config
     return {
         "vehicle_weight": traffic_service.opts.vehicle_weight,
         "plate_weight": traffic_service.opts.plate_weight,

@@ -1,0 +1,93 @@
+{
+  "samples": [
+    {
+      "stage": "active 1",
+      "health": {
+        "status": "healthy",
+        "device": "cuda:0",
+        "models_loaded": true,
+        "worker_pid": 1196296,
+        "api_pid": 1188197,
+        "models_resident": {
+          "vehicle_detector": true,
+          "plate_detector": true,
+          "ocr_ppv6": true,
+          "dual_fpo": true
+        },
+        "model_idle_unload_s": 60.0
+      },
+      "gpu_mib_by_pid": {
+        "1196296": 1178
+      }
+    },
+    {
+      "stage": "idle 1",
+      "health": {
+        "status": "healthy",
+        "device": "cuda:0",
+        "models_loaded": false,
+        "worker_pid": null,
+        "api_pid": 1188197,
+        "models_resident": {
+          "vehicle_detector": false,
+          "plate_detector": false,
+          "ocr_ppv6": false,
+          "dual_fpo": false
+        },
+        "model_idle_unload_s": 60.0
+      },
+      "gpu_mib_by_pid": {}
+    },
+    {
+      "stage": "active 2",
+      "health": {
+        "status": "healthy",
+        "device": "cuda:0",
+        "models_loaded": true,
+        "worker_pid": 1207811,
+        "api_pid": 1188197,
+        "models_resident": {
+          "vehicle_detector": true,
+          "plate_detector": true,
+          "ocr_ppv6": true,
+          "dual_fpo": true
+        },
+        "model_idle_unload_s": 60.0
+      },
+      "gpu_mib_by_pid": {
+        "1207811": 896
+      }
+    },
+    {
+      "stage": "idle 2",
+      "health": {
+        "status": "healthy",
+        "device": "cuda:0",
+        "models_loaded": false,
+        "worker_pid": null,
+        "api_pid": 1188197,
+        "models_resident": {
+          "vehicle_detector": false,
+          "plate_detector": false,
+          "ocr_ppv6": false,
+          "dual_fpo": false
+        },
+        "model_idle_unload_s": 60.0
+      },
+      "gpu_mib_by_pid": {}
+    }
+  ],
+  "verified": true,
+  "date_utc": "2026-12-15",
+  "host": "box222",
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "commit": "6ffb21628a82b4b68ee2eb0fb79a1e080a534ac5",
+  "code_tar_sha256": "63de1c44202090b2efa948f27fb9f691443df337b40e63b3fcaefa8e66f40609",
+  "setup": "Isolated native Python 3.12, port 17862, OCR_ENGINE=ppv6, ALPR_DEVICE=cuda:0, Torch 2.11.0+cu128, Paddle GPU 3.3.1, ONNX Runtime GPU 1.23.2",
+  "smoke": {
+    "http": 200,
+    "expected": "30A12345",
+    "actual": "30A12345"
+  },
+  "measurement": "nvidia-smi compute processes filtered to test API and worker PIDs. Empty map means zero attributed GPU memory. Active samples follow inference and do not measure peak memory."
+}

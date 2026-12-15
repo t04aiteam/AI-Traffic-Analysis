@@ -54,7 +54,9 @@ When no option is safe, it says `>>> NO SAFE OPTION` or `>>> NO OPTION I CAN REC
 with the reason. Then pick "Do nothing", bring back `logs/`, and ask Claude. If the reason
 ends in "Re-run with sudo ..." or "Re-run as that user ...", run that exact command instead.
 
-Optional, ~2 min, after an update: `bash site.sh probe` (GPU memory report in `reports/`).
+After updating, run `bash site.sh probe` with no other requests for two idle periods.
+Check `verified` in `reports/`. If Docker hides GPU PIDs, compare `docker top` with host
+`nvidia-smi` during inference and after 60 idle seconds. Both API and worker should use 0 MiB after idle.
 
 The update keeps running in the background if the SSH connection drops; just reconnect and
 run `bash site.sh status`. If an update was cut off halfway, run `bash site.sh` again: it
@@ -113,6 +115,8 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   To remove the kit's service: `sudo systemctl disable --now traffic-ai-api` and
   `sudo rm /etc/systemd/system/traffic-ai-api.service`, then start the API by hand.
   Its log is in the same file as before; systemd messages are in `journalctl -u traffic-ai-api`.
-- Settings are in `runtime.env` next to `main.py` (models unload after 60 s idle).
+- Settings are in `runtime.env` next to `main.py` (requires HTTPX).
+  The inference worker exits after 60 idle seconds, releasing CUDA and clearing tracking.
+  The next prediction starts a new worker and reloads models.
   An environment variable set on the container or program always wins over that file.
 - Backups of the replaced code are in `backups/`, one folder per update.

@@ -20,6 +20,11 @@
 
 ## Log
 
+### 2026-12-15 · Release the CUDA context after 60 idle seconds [L40 verification pending]
+- Box 222 RTX 3090, native Python 3.12 on loopback port 17862, kit 6ffb216, PP-OCRv6. The synthetic smoke read 30A12345. Two live probe cycles measured 1,178 → 0 MiB and 896 → 0 MiB after 60 idle seconds with one supervisor PID. Paddle logged the expected supervisor SIGTERM as FatalError on both exits. The replacement worker took about 37 s to load and respond. See `evals/gpu_residency/box222_rtx3090_idle_worker.json`. Production stayed on CPU.
+- The site kit and Compose API enable `MODEL_IDLE_WORKER=1`. A private Uvicorn child owns inference. Exit clears tracking and releases the context that retained 386 MiB in the earlier 3090 slot test.
+- Local CPU test covers concurrent startup, real frame inference, health polling, process exit and inference with a new PID. Run `bash site.sh probe` on a quiet GPU to check both PIDs across two cycles. Missing GPU attribution fails verification.
+
 ### 2026-12-14 · Offline site update kit for the L40 prod [done, not yet used on site]
 - **Fusion engines optional (2026-12-15):** the kit ships main.py + utils/ only, and `utils/fusion_client.py` imported `fusion_svc.adapters` (needs mf-lpr2/eott, installed only by `scripts/install_fusion_inproc.sh`; the Dockerfile never installs them). A prod venv without them would fail the kit's import check and the whole update would stop. Now the import is optional: without the engines the API starts and `/fuse` and multiframe answer 503 `FusionUnavailable`. Test: fresh interpreter with `fusion_svc` blocked imports the module and `fuse` raises FusionUnavailable; the real-mf-lpr2 e2e test skips when the engines are absent. Suite on the Mac venv (no engines): 229 passed, 1 skipped (before: collection errors)
 - **Goal:** a prod update that can't be half-applied over the Drive → USB → air-gapped Windows → scp path, with the prod runtime unknown (no record of how the API runs there). Outcome: `site.sh apply` ends in `DONE` or `ROLLED BACK`, never in between; logs/ come back as the trace

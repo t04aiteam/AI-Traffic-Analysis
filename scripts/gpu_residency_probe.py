@@ -5,6 +5,7 @@ spotty, so this needs no network, no dataset (synthetic images only) and no runn
 API. It loads the real service in-process with a short idle window and writes one
 JSON report (plus a printed table) to bring back.
 
+    uv run scripts/gpu_residency_probe.py --api-port 7862  # live worker exit/reload
     uv run scripts/gpu_residency_probe.py --device cuda:0 --idle 20 --out probe.json
     uv run scripts/gpu_residency_probe.py --preflight   # model files cached? no GPU work
 
@@ -288,6 +289,92 @@ def preflight(opts: SimpleNamespace) -> int:
     return 0 if ok else 1
 
 
+def probe_api(port: int, output: str) -> int:
+    """Check two live inference/exit cycles. Require positive GPU PID attribution."""
+    import cv2
+    import httpx
+
+    report = {"samples": [], "verified": False}
+    image = cv2.imencode(".jpg", synthetic_images()[1])[1].tobytes()
+    with httpx.Client(
+        base_url=f"http://127.0.0.1:{port}", timeout=300, trust_env=False
+    ) as api:
+
+        def health():
+            return api.get("/health").raise_for_status().json()
+
+        def sample(stage, state):
+            result = subprocess.run(
+                [
+                    "nvidia-smi",
+                    "--query-compute-apps=pid,used_memory",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=True,
+            )
+            usage = {}
+            for line in result.stdout.splitlines():
+                pid, _, mib = line.partition(",")
+                if pid.strip().isdigit():
+                    key = int(pid)
+                    usage[key] = usage.get(key, 0) + int(mib.strip())
+            row = dict(stage=stage, health=state, gpu_mib_by_pid=usage)
+            report["samples"].append(row)
+            print(row, flush=True)
+            return usage
+
+        try:
+            parent = health()["api_pid"]
+            previous = None
+            for cycle in (1, 2):
+                data = (
+                    api.post(
+                        "/predict/plates/auto",
+                        files={"files": ("plate.jpg", image, "image/jpeg")},
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+                item = data["results"][0]
+                if item.get("error") or item.get("type") == "error":
+                    raise RuntimeError(str(item))
+                state = health()
+                pid = state["worker_pid"]
+                active = sample(f"active {cycle}", state)
+                if not pid or pid == previous or state["api_pid"] != parent:
+                    raise RuntimeError(
+                        "Expected a new worker under the same API process"
+                    )
+                deadline = time.monotonic() + state["model_idle_unload_s"] + 30
+                while state["worker_pid"] is not None:
+                    if time.monotonic() > deadline:
+                        raise RuntimeError(
+                            "Worker still running. Check for concurrent requests."
+                        )
+                    time.sleep(1)
+                    state = health()
+                idle = sample(f"idle {cycle}", state)
+                if state["api_pid"] != parent or any(state["models_resident"].values()):
+                    raise RuntimeError("API restarted or still reports resident models")
+                if not active.get(pid):
+                    raise RuntimeError(
+                        "GPU PID not visible. Check host nvidia-smi and container PID mapping."
+                    )
+                if idle.get(pid) or idle.get(parent):
+                    raise RuntimeError("API or worker still holds GPU memory")
+                previous = pid
+            report["verified"] = True
+        except Exception as exc:
+            report["error"] = str(exc)
+            print("Probe failed:", exc)
+        finally:
+            Path(output).write_text(json.dumps(report, indent=2))
+    return 0 if report["verified"] else 1
+
+
 def main() -> int:
     """Run the probe.
 
@@ -306,7 +393,10 @@ def main() -> int:
     p.add_argument("--idle", type=float, default=20.0, help="idle unload seconds")
     p.add_argument("--out", default="gpu_residency_probe.json")
     p.add_argument("--preflight", action="store_true")
+    p.add_argument("--api-port", type=int, help="probe the running API instead of standalone slots")
     args = p.parse_args()
+    if args.api_port:
+        return probe_api(args.api_port, args.out)
     opts = build_opts(args)
     if args.preflight:
         return preflight(opts)

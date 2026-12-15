@@ -1,5 +1,22 @@
 # GPU residency: idle unload and the L40 site check
 
+## API worker lifetime
+
+The Compose API and offline kit set `MODEL_IDLE_WORKER=1` and `MODEL_IDLE_UNLOAD_S=60`.
+The public process serves health and documentation. It streams inference through a private
+Unix socket to one child with lazy model loading. The first config request can start that
+child to resolve the device. The API caches the result so repeated config and health
+polls leave the timer alone. After the last active request finishes, 60 idle seconds
+trigger child shutdown. Process exit frees CUDA contexts, including Paddle and Torch pools.
+The target is **0 MiB attributed to traffic-ai**. Other applications can still use the GPU.
+
+The next request pays for imports and model loading. Frame tracking starts fresh after
+exit. Keep the timeout longer than any gap that should preserve tracking. A timeout of
+zero disables both worker isolation and unloading. The single-process mode remains the
+default for direct development runs.
+
+## Per-model unloading
+
 Each model (vehicle detector, plate detector, primary OCR, dual FPO, dual PP-OCRv6, SR) sits in
 its own `IdleModel` slot (`utils/idle_model.py`). A slot loads its model on first use. It drops the
 model after `MODEL_IDLE_UNLOAD_S` seconds without a call. The next call reloads it. One lock
@@ -20,7 +37,8 @@ clock counts from the model's last actual call, so traffic that never uses a mod
 | Env | Default | Prod GPU (docker-compose.yml) |
 |---|---|---|
 | `MODEL_IDLE_UNLOAD_S` | `0` (never unload) | `60` |
-| `MODEL_PRELOAD` | `true` (detectors and primary OCR load at startup) | `true` |
+| `MODEL_IDLE_WORKER` | `0` | `1` |
+| `MODEL_PRELOAD` | `true` (detectors and primary OCR load at startup) | child forces `false` |
 | `ALPR_DEVICE` | `auto` → `cuda:0` | `cuda:0`. Each service sees one GPU (`device_ids`): API on GPU 0, webapp on GPU 1. The webapp is behind the `webapp` compose profile, so `docker compose up` starts the API only |
 | `YOLO_OFFLINE` | unset | `true` (no ultralytics analytics or online checks) |
 
@@ -28,7 +46,7 @@ clock counts from the model's last actual call, so traffic that never uses a mod
 `CUDAExecutionProvider` with `device_id: N`, and Paddle uses `device="gpu:N"`. Before this change,
 fast-plate-ocr and Paddle always ran on GPU 0.
 
-## What unloading frees (and what it doesn't)
+## Historical measurements with per-model unloading only
 
 - The CUDA context stays allocated, roughly 300-500 MB per process per GPU. Only exiting the process frees it.
 - On CPU, unloading frees almost no RAM. Measured on the Mac (M1, `--device cpu`, `OCR_ENGINE=ppv6`):
@@ -51,7 +69,18 @@ fast-plate-ocr and Paddle always ran on GPU 0.
 **Updating code on site:** use the offline kit in `deploy/site/` (`make_kit.sh` at home, then
 `bash site.sh check | apply | probe` on the server; see `deploy/site/README.md`). It updates the
 running container in place, sets `MODEL_IDLE_UNLOAD_S=60` through `runtime.env`, and rolls back
-by itself on failure. `bash site.sh probe` runs the probe below inside that container.
+by itself on failure. Run `bash site.sh probe` during a quiet period. It exercises the live API twice
+with a synthetic plate. Check `verified` in the JSON report. Each cycle requires a visible
+GPU allocation for a new worker, an unchanged API PID, a null worker PID after idle and zero
+MiB for both PIDs. If container and host PIDs differ, verify the mapping with
+`docker top traffic-analysis-service` and host `nvidia-smi` during inference and after idle.
+Missing PID evidence fails verification. The site environment needs HTTPX for Unix socket
+transport. The kit checks imports before replacing code.
+
+## Standalone model diagnostics
+
+The following separate probe exercises model slots in a single process. It retains a
+CUDA context and cannot verify worker exit.
 
 Site access is rare, the trip is long and the site's internet is unreliable. Everything below
 runs offline and produces one file to bring back.
