@@ -180,10 +180,10 @@ def test_check_says_what_happens_after_a_reboot(tmp_path: pathlib.Path):
 def test_survey_masks_secrets_before_they_reach_the_logs():
     """Logs come back from the site: command lines and crontab lines must not carry secrets."""
     src = SITE.read_text()
-    fn = src[src.index("redact() {"): src.index("\n}\n", src.index("redact() {")) + 3]
-    line = ("python main.py --api-key abc123 DB_PASSWORD=hunter2 https://user:pw@host/x TOKEN=zz -p s3cr3t --token=yy\n"
+    fn = src[src.index("redact() ("): src.index("\n)\n", src.index("redact() (")) + 3]
+    line = ("python main.py --api-key abc123 DB_PASSWORD=hunter2 https://user:pw@host/x TOKEN=zz -p s3cr3t -pattached --token=yy positional_secret\n"
             ".venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8020")
     out = subprocess.run(["bash", "-c", fn + "redact"], input=line, capture_output=True, text=True).stdout
-    for secret in ("abc123", "hunter2", "user:pw", "zz", "s3cr3t", "yy"):
+    for secret in ("abc123", "hunter2", "user:pw", "zz", "s3cr3t", "attached", "yy", "positional_secret"):
         assert secret not in out, out
     assert "python main.py" in out and "-m uvicorn app.main:app" in out, out

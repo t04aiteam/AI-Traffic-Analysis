@@ -81,24 +81,31 @@ find_python() {  # the interpreter the running API uses (a venv python, not just
   die "cannot find the python that runs the API inside $C (tried: $argv0, .venv, python3, python)"
 }
 
-redact() {  # logs leave the site. Default-deny: keep only program, -m module and plain words;
-  # mask every NAME=value, every option's value (after -x/--opt or in --opt=value), any URL with a login.
-  local -; set -f   # no glob expansion of words like *
-  local line w out keep_next mask_next
+redact() (  # subshell: set -f stays local  # logs leave the site. Allowlist: keep the program, `-m module`, script/module names
+  # (*.py *.sh, pkg.mod:app), bare option names and a few plain words; every other word becomes ***.
+  set -f   # no glob expansion of words like *
+  local line w out first keep_next
   while IFS= read -r line || [ -n "$line" ]; do
-    out=""; keep_next=0; mask_next=0
+    out=""; first=1; keep_next=0
     for w in $line; do
-      if [ "$keep_next" = 1 ]; then keep_next=0
-      elif [ "$mask_next" = 1 ]; then w="***"; mask_next=0
+      if [ "$first" = 1 ]; then first=0; case "$w" in *=*|*://*) w="***" ;; esac
+      elif [ "$keep_next" = 1 ]; then keep_next=0; case "$w" in *[!A-Za-z0-9_.:]*) w="***" ;; esac
       elif [ "$w" = "-m" ]; then keep_next=1
-      elif [ "${w#-}" != "$w" ]; then case "$w" in *=*) w="${w%%=*}=***" ;; *) mask_next=1 ;; esac
-      else case "$w" in *=*) w="${w%%=*}=***" ;; *://*@*|*\'*|*\"*) w="***" ;; esac
-      fi
+      else case "$w" in
+        --[a-z]*=*) w="${w%%=*}=***" ;;
+        --[a-z]*) case "${w#--}" in *[!a-z0-9-]*) w="***" ;; esac ;;
+        -[A-Za-z]) ;;
+        -[A-Za-z]*) w="${w:0:2}***" ;;
+        @reboot|export|exec|bash|sh|nohup|cd|\;|\&\&) ;;
+        *.py|*.sh) case "$w" in *[!A-Za-z0-9_./-]*) w="***" ;; esac ;;
+        *) case "$w" in *[!A-Za-z0-9_.]*:[A-Za-z_]*|*=*|*://*|*[!A-Za-z0-9_.:]*) w="***" ;;
+             *:*) ;; *) w="***" ;; esac ;;
+      esac; fi
       out="$out $w"
     done
     printf '%s\n' "${out# }"
   done
-}
+)
 
 survey() {  # read-only: how the API runs on this box, when it is not a container this kit can update
   say "  --- how the API runs here (read-only survey) ---"
