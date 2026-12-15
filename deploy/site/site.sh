@@ -98,9 +98,12 @@ redact() (  # subshell: set -f stays local  # logs leave the site. Allowlist: ke
         -[A-Za-z]*) w="${w:0:2}***" ;;
         @reboot|export|exec|bash|sh|nohup|cd|\;|\&\&) ;;
         *.py|*.sh) case "$w" in *[!A-Za-z0-9_./-]*) w="***" ;; esac ;;
-        *) case "$prev:$w" in  # pkg.mod:app only as the app argument of a known server
-             uvicorn:[A-Za-z_]*[A-Za-z0-9_.]:[A-Za-z_]*|gunicorn:[A-Za-z_]*[A-Za-z0-9_.]:[A-Za-z_]*|hypercorn:[A-Za-z_]*[A-Za-z0-9_.]:[A-Za-z_]*)
-               case "${w#*:}" in *[!A-Za-z0-9_]*) w="***" ;; esac ;;
+        *) case "$prev" in  # pkg.mod:app only as the app argument of a known server, checked strictly
+             uvicorn|gunicorn|hypercorn)
+               case "$w" in
+                 [A-Za-z_]*:[A-Za-z_]*) case "${w%%:*}|${w#*:}" in *[!A-Za-z0-9_.\|]*|*\|*\|*) w="***" ;; esac ;;
+                 *) w="***" ;;
+               esac ;;
              *) w="***" ;; esac ;;
       esac; fi
       prev="$w"
