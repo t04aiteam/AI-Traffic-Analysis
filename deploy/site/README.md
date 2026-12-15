@@ -96,7 +96,9 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 - Plain program: the kit acts only as the user that runs the API, and only if that user owns
   the API folder. It never acts as root on another user's files or programs. It reports
   whether anything starts the API after a reboot (a crontab `@reboot` line or a systemd
-  service); it does not add one.
+  service). If nothing does and cron runs on the server, it offers to add one `@reboot` line
+  to that user's crontab (no root); the launcher and the saved start command live in
+  `~/.traffic-ai-boot/`, readable only by that user. Your other crontab lines are kept.
 - Settings are in `runtime.env` next to `main.py` (models unload after 60 s idle).
   An environment variable set on the container or program always wins over that file.
 - Backups of the replaced code are in `backups/`, one folder per update.

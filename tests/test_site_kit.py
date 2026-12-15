@@ -275,3 +275,33 @@ def test_saved_launch_is_never_started_from_files_others_can_change(tmp_path: pa
     (d / "launch.argv").chmod(0o644)
     (d / "launch.uid").write_text("0" if os.getuid() else "12345")
     assert "Re-run as that user" in check().stdout
+
+
+def test_start_at_boot_adds_one_reboot_line_and_keeps_the_others(tmp_path: pathlib.Path):
+    """Run twice: exactly one kit @reboot line naming the API folder, the user's own lines untouched."""
+    src = SITE.read_text()
+    a = src.index("BOOT_DIR=")
+    fns = src[a: src.index("\n}\n", src.index("install_boot() {")) + 3]
+    tab = tmp_path / "crontab.txt"
+    tab.write_text("@reboot /home/u/other.sh\n0 3 * * * /home/u/nightly.sh\n")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "crontab").write_text(f'#!/bin/sh\nif [ "$1" = -l ]; then cat "{tab}"; else cat > "{tab}"; fi\n')
+    (bin_dir / "crontab").chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    script = fns + (
+        'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
+        'KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n'
+        'install_boot && install_boot && echo OK || echo "NO: $PROBLEM"\n')
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(home), "SITE_ASSUME_CRON": "1"}
+    r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert r.stdout.strip() == "OK", r.stdout + r.stderr
+    lines = tab.read_text().splitlines()
+    assert "@reboot /home/u/other.sh" in lines and "0 3 * * * /home/u/nightly.sh" in lines
+    ours = [x for x in lines if "traffic-ai site kit autostart" in x]
+    assert ours == [f"@reboot bash {home}/.traffic-ai-boot/start.sh >/dev/null 2>&1 # traffic-ai site kit autostart /srv/api"], lines
+    boot = home / ".traffic-ai-boot"
+    assert (boot / "start.sh").stat().st_mode & 0o777 == 0o700
+    assert (boot / "launch.out").read_text() == f"{boot}/api.log"  # not inside the kit folder, which may be deleted
+    assert (boot / "appdir").read_text() == "/srv/api" and (boot / "port").read_text() == "7862"

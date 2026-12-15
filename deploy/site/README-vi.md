@@ -95,7 +95,9 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 - Chương trình chạy trực tiếp: bộ cập nhật chỉ chạy bằng đúng user đang chạy API, và chỉ khi
   user đó sở hữu thư mục API. Nó không bao giờ dùng quyền root trên file hay chương trình của
   user khác. Nó cho biết có gì khởi động API sau khi khởi động lại máy (dòng crontab
-  `@reboot` hoặc service systemd); nó không tự thêm.
+  `@reboot` hoặc service systemd). Nếu chưa có gì và máy có chạy cron, nó đề xuất thêm một dòng
+  `@reboot` vào crontab của user đó (không cần root); script khởi động và lệnh chạy đã lưu nằm
+  trong `~/.traffic-ai-boot/`, chỉ user đó đọc được. Các dòng crontab khác được giữ nguyên.
 - Cấu hình nằm trong `runtime.env` cạnh `main.py` (mô hình tự giải phóng sau 60 giây không
   dùng). Biến môi trường đặt trực tiếp trên container hay chương trình luôn được ưu tiên hơn
   file này.

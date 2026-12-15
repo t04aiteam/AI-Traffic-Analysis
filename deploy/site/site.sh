@@ -59,7 +59,7 @@ bad()  { printf '  [FAIL] %s\n' "$*"; }
 die()  { printf '\n>>> STOPPED: %s\n>>> Nothing was changed by this step. Log: %s\n' "$*" "$LOG"; exit 1; }
 
 usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-case "$MODE" in plan|check|apply|rollback|status|probe) ;; *) usage ;; esac
+case "$MODE" in plan|check|apply|rollback|status|probe|boot) ;; *) usage ;; esac
 
 VERSION="$(cat "$KIT/VERSION" 2>/dev/null || echo unknown)"
 say "== traffic-ai site kit: $MODE  ($(date '+%F %T'))"
@@ -474,6 +474,47 @@ reboot_report() {
   fi
 }
 
+# ---------- start at boot (plain program): one @reboot line in this user's crontab ----------
+
+BOOT_DIR="${HOME:-/nonexistent}/.traffic-ai-boot"
+BOOT_MARK="# traffic-ai site kit autostart"
+cron_ready() {  # 0 = an @reboot line would run here; else PROBLEM says why
+  command -v crontab >/dev/null || { PROBLEM="there is no crontab command on this server"; return 1; }
+  [ -n "${SITE_ASSUME_CRON:-}" ] && return 0   # tests: containers have no cron service
+  local p; for p in /proc/[0-9]*/comm; do case "$(cat "$p" 2>/dev/null)" in cron|crond|cronie) return 0 ;; esac; done
+  PROBLEM="crontab exists but no cron service is running, so an @reboot line would never run"; return 1
+}
+install_boot() {  # the running API (APP_PID) gets started the same way at every boot
+  cron_ready || return 1
+  case "$BOOT_DIR$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the home or API folder path has characters a crontab line can't hold"; return 1 ;; esac
+  ( umask 077; mkdir -p "$BOOT_DIR" ) && [ -O "$BOOT_DIR" ] || { PROBLEM="could not create $BOOT_DIR"; return 1; }
+  ( umask 077; save_launch "$BOOT_DIR" ) || { PROBLEM="could not record how the API is started"; return 1; }
+  case "$(cat "$BOOT_DIR/launch.out")" in "$KIT"/*) printf '%s' "$BOOT_DIR/api.log" > "$BOOT_DIR/launch.out" ;; esac  # the kit folder may be deleted later
+  printf '%s' "$APPDIR" > "$BOOT_DIR/appdir"; printf '%s' "$PORT" > "$BOOT_DIR/port"
+  cat > "$BOOT_DIR/start.sh" <<'SH'
+#!/usr/bin/env bash
+# Written by the traffic-ai site kit: at boot, start the API the way it was running.
+D="$(cd "$(dirname "$0")" && pwd)"; A="$(cat "$D/appdir")"; P="$(cat "$D/port")"
+i=0; while [ ! -f "$A/main.py" ] && [ $i -lt 120 ]; do sleep 5; i=$((i+1)); done   # a disk mounted late
+hex="$(printf '%04X' "$P")"
+busy() { local f l s; for f in /proc/net/tcp /proc/net/tcp6; do [ -r "$f" ] || continue
+  while read -r _ l _ s _; do [ "$s" = 0A ] && [ "${l##*:}" = "$hex" ] && return 0; done < "$f"; done; return 1; }
+busy && exit 0   # already running
+argv=(); envv=()
+while IFS= read -r -d '' x; do argv+=("$x"); done < "$D/launch.argv"
+while IFS= read -r -d '' x; do envv+=("$x"); done < "$D/launch.env"
+out="$(cat "$D/launch.out")"; [ -d "$(dirname "$out")" ] || out="$D/api.log"
+cd "$A" || exit 1
+ss=""; command -v setsid >/dev/null && ss=setsid
+exec env -i "${envv[@]}" $ss nohup "${argv[@]}" </dev/null >>"$out" 2>&1
+SH
+  chmod 700 "$BOOT_DIR/start.sh"
+  local t line="@reboot bash $BOOT_DIR/start.sh >/dev/null 2>&1 $BOOT_MARK $APPDIR"
+  t="$(crontab -l 2>/dev/null || true)"
+  { grep -vF "$BOOT_MARK" <<<"$t" | grep -v '^$' || true; printf '%s\n' "$line"; } | crontab - 2>/dev/null || { PROBLEM="crontab refused the new line"; return 1; }
+  grep -qF "$BOOT_MARK $APPDIR" <<<"$(crontab -l 2>/dev/null)" || { PROBLEM="the @reboot line did not stick in crontab"; return 1; }
+}
+
 # ---------- plan / check: findings, options, a recommendation, then (plan) your pick ----------
 
 if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
@@ -512,7 +553,13 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   if [ "$kit_ok" = 0 ]; then
     WHY="$PROBLEM"
   elif [ "$running" = "$VERSION" ]; then
-    add "Do nothing: this version is already running" "none"; REC=1; WHY="the kit's version is already installed"
+    if [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && cron_ready; then
+      add "Make it start again after a reboot (adds one @reboot line to this user's crontab; no update)" "boot"; REC=1
+      WHY="this version is already running, but nothing starts the API after a reboot"
+      add "Do nothing: this version is already running" "none"
+    else
+      add "Do nothing: this version is already running" "none"; REC=1; WHY="the kit's version is already installed"
+    fi
     [ -n "$last_backup" ] && add "Roll back to the code from before the last update ($last_backup)" "rollback"
   elif [ -n "$pending" ]; then
     add "Finish the interrupted update: put back the code it saved, then update again" "apply"; REC=1
@@ -524,6 +571,10 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   elif [ "$KIND" = docker ] && [ "$AUTOREMOVE" = true ]; then
     add "$upd (lasts only until the container stops: it was started with --rm)" "apply ALLOW_RM=1"
     WHY="the container is deleted when it stops, so any update is temporary; it needs re-creating without --rm"
+  elif [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && cron_ready; then
+    add "$upd, and start it again after a reboot (adds one @reboot line to this user's crontab)" "apply SET_BOOT=1"
+    add "$upd only (after a reboot it stays down until someone starts it)" "apply"
+    REC=1; WHY="the update is safe, and today nothing starts the API after a reboot"
   elif [ "$KIND" = docker ] && [ "$REBOOT_OK" = 0 ]; then
     add "$upd, and make Docker start it again after a reboot (docker update --restart unless-stopped)" "apply SET_RESTART=1"
     add "$upd only (after a reboot it stays down unless something else starts it)" "apply"
@@ -532,7 +583,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     add "$upd" "apply"; REC=1
     if [ "$KIND" = docker ]; then WHY="the API is healthy and Docker brings it back after a reboot"
     else WHY="the API is healthy; its files are swapped in place and it is restarted with the same command, folder and user"; fi
-    [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && WHY="$WHY. Note: nothing starts it after a reboot today; ask Claude if you want that"
+    [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && WHY="$WHY. Note: nothing starts it after a reboot, and a boot start can't be added here ($PROBLEM); ask Claude"
   fi
   add "Do nothing now" "none"
 
@@ -588,6 +639,15 @@ if [ "$MODE" = probe ]; then
   inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --idle 20 --out "/tmp/$out" || bad "probe reported failures (see above)"
   get_file "/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
   asowner "rm -f '/tmp/$out'"
+  exit 0
+fi
+
+if [ "$MODE" = boot ]; then
+  need_api
+  [ "$KIND" = native ] || die "start-at-boot is for an API that runs as a plain program; for Docker, the update option sets the restart policy"
+  install_boot || die "$PROBLEM"
+  ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"
+  crontab -l | grep -F "$BOOT_MARK" | redact | sed 's/^/    /'
   exit 0
 fi
 
@@ -688,6 +748,10 @@ printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_versio
 if [ "$KIND" = docker ]; then docker cp "$B/new_version" "$C:$APPDIR/DEPLOYED_VERSION"; else cp "$B/new_version" "$APPDIR/DEPLOYED_VERSION"; fi \
   && fix_owner || fail "could not record the installed version"
 rm -f "$B/IN_PROGRESS"
+if [ -n "${SET_BOOT:-}" ] && [ "$KIND" = native ]; then
+  if install_boot; then ok "it will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"
+  else bad "could not add the start-at-boot line: $PROBLEM (the update itself is fine)"; fi
+fi
 if [ -n "${SET_RESTART:-}" ] && [ "$KIND" = docker ]; then
   if docker update --restart unless-stopped "$C" >/dev/null; then ok "Docker will now start it again after a reboot (restart policy unless-stopped)"
   else bad "could not set the restart policy (the update itself is fine)"; fi
