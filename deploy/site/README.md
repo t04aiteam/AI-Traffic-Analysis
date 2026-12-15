@@ -96,9 +96,15 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 - Plain program: the kit acts only as the user that runs the API, and only if that user owns
   the API folder. It never acts as root on another user's files or programs. It reports
   whether anything starts the API after a reboot (a crontab `@reboot` line or a systemd
-  service). If nothing does and cron runs on the server, it offers to add one `@reboot` line
-  to that user's crontab (no root); the launcher and the saved start command live in
-  `~/.traffic-ai-boot/`, readable only by that user. Your other crontab lines are kept.
+  service, which must be enabled). If nothing does, it offers two ways, best first:
+  - **systemd service** `traffic-ai-api.service` (recommended; asks for your sudo password once):
+    runs the API as the same user, starts it after a reboot and restarts it after a crash.
+    If the service does not come up healthy, the kit removes it and restarts the API as before.
+  - **crontab `@reboot` line** (no sudo; only if cron runs): starts it after a reboot, but not
+    after a crash. Your other crontab lines are kept.
+
+  Both keep the saved start command in `~/.traffic-ai-boot/`, readable only by that user.
+  A service that exists but is not enabled gets the option `sudo systemctl enable`.
 - Settings are in `runtime.env` next to `main.py` (models unload after 60 s idle).
   An environment variable set on the container or program always wins over that file.
 - Backups of the replaced code are in `backups/`, one folder per update.

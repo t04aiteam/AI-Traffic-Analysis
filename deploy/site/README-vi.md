@@ -95,9 +95,15 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 - Chương trình chạy trực tiếp: bộ cập nhật chỉ chạy bằng đúng user đang chạy API, và chỉ khi
   user đó sở hữu thư mục API. Nó không bao giờ dùng quyền root trên file hay chương trình của
   user khác. Nó cho biết có gì khởi động API sau khi khởi động lại máy (dòng crontab
-  `@reboot` hoặc service systemd). Nếu chưa có gì và máy có chạy cron, nó đề xuất thêm một dòng
-  `@reboot` vào crontab của user đó (không cần root); script khởi động và lệnh chạy đã lưu nằm
-  trong `~/.traffic-ai-boot/`, chỉ user đó đọc được. Các dòng crontab khác được giữ nguyên.
+  `@reboot` hoặc service systemd đã được enable). Nếu chưa có gì, nó đề xuất hai cách, tốt nhất trước:
+  - **service systemd** `traffic-ai-api.service` (khuyên dùng; hỏi mật khẩu sudo một lần): chạy API
+    bằng cùng user, tự khởi động sau khi khởi động lại máy và tự chạy lại khi bị sập. Nếu service
+    không chạy ổn, kit gỡ service và chạy lại API như trước.
+  - **dòng crontab `@reboot`** (không cần sudo; chỉ khi máy chạy cron): khởi động sau khi khởi động
+    lại máy, nhưng không tự chạy lại khi bị sập. Các dòng crontab khác được giữ nguyên.
+
+  Cả hai lưu lệnh chạy trong `~/.traffic-ai-boot/`, chỉ user đó đọc được. Service đã có nhưng chưa
+  enable thì kit đề xuất `sudo systemctl enable`.
 - Cấu hình nằm trong `runtime.env` cạnh `main.py` (mô hình tự giải phóng sau 60 giây không
   dùng). Biến môi trường đặt trực tiếp trên container hay chương trình luôn được ưu tiên hơn
   file này.

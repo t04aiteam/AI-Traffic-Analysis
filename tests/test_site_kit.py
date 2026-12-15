@@ -305,3 +305,38 @@ def test_start_at_boot_adds_one_reboot_line_and_keeps_the_others(tmp_path: pathl
     assert (boot / "start.sh").stat().st_mode & 0o777 == 0o700
     assert (boot / "launch.out").read_text() == f"{boot}/api.log"  # not inside the kit folder, which may be deleted
     assert (boot / "appdir").read_text() == "/srv/api" and (boot / "port").read_text() == "7862"
+
+
+def test_systemd_service_falls_back_to_the_old_process_when_it_does_not_come_up(tmp_path: pathlib.Path):
+    """install_systemd writes a Restart=always unit for this user; if the service never answers, it removes the unit and restarts the API as before."""
+    src = SITE.read_text()
+    a = src.index("BOOT_DIR=")
+    fns = src[a: src.index("\n}\n", src.index("install_systemd() {")) + 3]
+    calls = tmp_path / "calls.txt"
+    unitf = tmp_path / "traffic-ai-api.service"
+    home = tmp_path / "home"
+    home.mkdir()
+    script = fns + (
+        f'UNITF="{unitf}"; SUDO=""\n'
+        'say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }\n'
+        'listen_pids() { :; }; port_busy() { return 0; }\n'
+        f'systemctl() {{ echo "systemctl $*" >> "{calls}"; }}\n'
+        f'restart_native() {{ echo "restart_native $1" >> "{calls}"; }}\n'
+        'install() { cp "${@: -2:1}" "${@: -1}"; }\n'
+        'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
+        'KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n'
+        'install_systemd && echo OK || echo "NO: $PROBLEM"\n')
+    r = subprocess.run(["bash", "-c", script], env={**os.environ, "HOME": str(home)}, capture_output=True, text=True)
+    assert r.stdout.strip().startswith("NO: the systemd service did not come up healthy"), r.stdout + r.stderr
+    boot = home / ".traffic-ai-boot"
+    unit = (boot / "unit.tmp").read_text()
+    for want in (f"User={os.environ.get('USER') or subprocess.check_output(['id', '-nu'], text=True).strip()}",
+                 "Restart=always", f"ExecStart={subprocess.check_output(['bash', '-c', 'command -v bash'], text=True).strip()} {boot}/run.sh",
+                 "WorkingDirectory=/srv/api", f"RequiresMountsFor=/srv/api {boot}", "WantedBy=multi-user.target", "traffic-ai site kit"):
+        assert want in unit, (want, unit)
+    assert (boot / "run.sh").stat().st_mode & 0o777 == 0o700
+    assert not unitf.exists()  # a unit that never came up is not left behind
+    log = calls.read_text().splitlines()
+    assert log == ["systemctl daemon-reload", "systemctl enable --now traffic-ai-api.service",
+                   "systemctl disable --now traffic-ai-api.service", "systemctl daemon-reload",
+                   f"restart_native {boot}"], log

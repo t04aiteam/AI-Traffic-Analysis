@@ -183,6 +183,15 @@ listen_pids() {  # pids holding a listening socket on $PORT
   done
 }
 
+unit_prop() {  # $1 unit, $2 Restart|enabled; works without a D-Bus session (reads the unit files)
+  local v=""
+  if [ "$2" = enabled ]; then v="$(systemctl is-enabled "$1" 2>/dev/null)"
+    [ -n "$v" ] || { ls /etc/systemd/system/*.wants/"$1" >/dev/null 2>&1 && v=enabled; }
+  else v="$(systemctl show -p "$2" --value "$1" 2>/dev/null)"
+    [ -n "$v" ] || v="$(sed -n "s/^$2=//p" /etc/systemd/system/"$1" /usr/lib/systemd/system/"$1" /lib/systemd/system/"$1" 2>/dev/null | tail -1)"
+  fi
+  printf '%s' "$v"
+}
 find_native() {
   [ -r /proc/net/tcp ] || return 1
   local pids p top="" pp hex
@@ -210,8 +219,10 @@ find_native() {
   # API folder. Then nothing runs as root on files or programs another user controls.
   local me uname; me="$(id -u)"; uname="$(id -nu "$APP_UID" 2>/dev/null || echo "#$APP_UID")"
   case "$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the API folder name has unusual characters ($APPDIR)"; return 1 ;; esac
-  if [ -n "$UNIT" ] && [ "$APP_UID" != 0 ]; then PROBLEM="the API is the systemd service $UNIT running as user $uname; this kit only restarts services that run as root"; return 1; fi
-  if [ -n "$UNIT" ] && [ "$me" != 0 ]; then PROBLEM="the API is the systemd service $UNIT; restarting it needs root. Re-run with sudo: sudo bash $0 $MODE"; return 1; fi
+  if [ -n "$UNIT" ] && [ "$APP_UID" = 0 ] && [ "$me" != 0 ]; then PROBLEM="the API is the systemd service $UNIT running as root; restarting it needs root. Re-run with sudo: sudo bash $0 $MODE"; return 1; fi
+  if [ -n "$UNIT" ] && [ "$APP_UID" != 0 ] && [ "$(unit_prop "$UNIT" Restart)" != always ]; then
+    PROBLEM="the API is the systemd service $UNIT running as user $uname without Restart=always, so this kit cannot restart it without root"; return 1
+  fi
   if [ "$me" != "$APP_UID" ]; then
     PROBLEM="the API runs as user $uname, and the kit acts only as that same user. Re-run as that user: sudo -u $uname bash $0 $MODE"; return 1
   fi
@@ -415,7 +426,19 @@ save_launch() {  # $1 dir: how the native API was started (command, environment,
 
 restart_native() {  # $1 dir with the saved launch: stop the running API, start it the same way
   local spec="$1" pid i x
-  if [ -n "$UNIT" ]; then systemctl restart "$UNIT"; return $?; fi
+  if [ -n "$UNIT" ] && [ "$(id -u)" = 0 ]; then systemctl restart "$UNIT"; return $?; fi
+  if [ -n "$UNIT" ]; then  # a service with Restart=always running as us: stop the process, systemd starts it again
+    pid="$(listen_pids | head -1)"
+    if [ -n "$pid" ]; then
+      for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
+      i=0; while [ -d "/proc/$pid" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
+      [ -d "/proc/$pid" ] && kill -KILL "$pid" 2>/dev/null
+    fi
+    i=0; while ! port_busy && [ $i -lt 180 ]; do sleep 1; i=$((i+1)); done
+    APP_PID="$(listen_pids | head -1)"
+    say "  systemd started it again ($UNIT): pid ${APP_PID:-?}"
+    [ -n "$APP_PID" ]; return $?
+  fi
   pid="$(listen_pids | head -1)"
   if [ -n "$pid" ]; then
     for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
@@ -468,7 +491,9 @@ reboot_report() {
     boot_report
   else
     boot_report
-    if [ -n "$UNIT" ]; then REBOOT_OK=1; ok "after a reboot: systemd starts $UNIT (if it is enabled)"
+    if [ -n "$UNIT" ]; then
+      if [ "$(unit_prop "$UNIT" enabled)" = enabled ]; then REBOOT_OK=1; ok "after a reboot: systemd starts $UNIT (enabled)"
+      else REBOOT_NOTE="systemd service $UNIT is not enabled at boot"; say "  [NOTE] the systemd service $UNIT is not enabled, so it stays down after a reboot"; fi
     elif grep -qF "$APPDIR" <<<"$BOOT_LINES"; then REBOOT_OK=1; ok "after a reboot: a crontab @reboot line starts it from $APPDIR"
     else REBOOT_NOTE="nothing found that starts it at boot"; say "  [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming $APPDIR)"; fi
   fi
@@ -515,6 +540,85 @@ SH
   grep -qF "$BOOT_MARK $APPDIR" <<<"$(crontab -l 2>/dev/null)" || { PROBLEM="the @reboot line did not stick in crontab"; return 1; }
 }
 
+SVC="traffic-ai-api.service"; UNITF="/etc/systemd/system/$SVC"
+SUDO="sudo"; [ "$(id -u)" = 0 ] && SUDO=""
+systemd_ready() {  # 0 = a systemd service can be installed here (with sudo unless root)
+  [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || { PROBLEM="this server does not run systemd"; return 1; }
+  command -v systemctl >/dev/null || { PROBLEM="there is no systemctl command"; return 1; }
+  [ -z "$SUDO" ] || command -v sudo >/dev/null || { PROBLEM="there is no sudo command, and installing a service needs root"; return 1; }
+  if [ -e "$UNITF" ] && ! grep -q "traffic-ai site kit" "$UNITF" 2>/dev/null; then PROBLEM="$UNITF already exists and was not written by this kit"; return 1; fi
+}
+install_systemd() {  # run the API as a systemd service (its own user, Restart=always), replacing the hand-started process
+  systemd_ready || return 1
+  case "$BOOT_DIR$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the home or API folder path has unusual characters"; return 1 ;; esac
+  ( umask 077; mkdir -p "$BOOT_DIR" ) && [ -O "$BOOT_DIR" ] || { PROBLEM="could not create $BOOT_DIR"; return 1; }
+  ( umask 077; save_launch "$BOOT_DIR" ) || { PROBLEM="could not record how the API is started"; return 1; }
+  case "$(cat "$BOOT_DIR/launch.out")" in "$KIT"/*) printf '%s' "$BOOT_DIR/api.log" > "$BOOT_DIR/launch.out" ;; esac
+  printf '%s' "$APPDIR" > "$BOOT_DIR/appdir"
+  cat > "$BOOT_DIR/run.sh" <<'SH'
+#!/usr/bin/env bash
+# Written by the traffic-ai site kit: systemd runs this to start the API the way it was running.
+D="$(cd "$(dirname "$0")" && pwd)"; A="$(cat "$D/appdir")"
+argv=(); envv=()
+while IFS= read -r -d '' x; do argv+=("$x"); done < "$D/launch.argv"
+while IFS= read -r -d '' x; do envv+=("$x"); done < "$D/launch.env"
+out="$(cat "$D/launch.out")"; [ -d "$(dirname "$out")" ] || out="$D/api.log"
+cd "$A" || exit 1
+exec env -i "${envv[@]}" "${argv[@]}" </dev/null >>"$out" 2>&1
+SH
+  chmod 700 "$BOOT_DIR/run.sh"
+  local u g b; u="$(id -nu)"; g="$(id -gn)"; b="$(command -v bash)"
+  cat > "$BOOT_DIR/unit.tmp" <<UNIT
+# Written by the traffic-ai site kit: runs the traffic-ai API as $u from $APPDIR
+[Unit]
+Description=traffic-ai API (traffic-ai site kit)
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=$APPDIR $BOOT_DIR
+
+[Service]
+Type=simple
+User=$u
+Group=$g
+WorkingDirectory=$APPDIR
+ExecStart=$b $BOOT_DIR/run.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  chmod 644 "$BOOT_DIR/unit.tmp"
+  [ -n "$SUDO" ] && say "  installing $UNITF; sudo may ask for your password"
+  $SUDO install -m 644 -o root -g root "$BOOT_DIR/unit.tmp" "$UNITF" || { PROBLEM="could not install $UNITF (sudo refused?)"; return 1; }
+  $SUDO systemctl daemon-reload || { PROBLEM="systemctl daemon-reload failed"; return 1; }
+  # hand the running API over to systemd: stop the hand-started process, then start the service
+  local pid x i; pid="$(listen_pids | head -1)"
+  if [ -n "$pid" ]; then
+    for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
+    i=0; while [ -d "/proc/$pid" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
+    [ -d "/proc/$pid" ] && kill -KILL "$pid" 2>/dev/null
+    i=0; while port_busy && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
+  fi
+  if $SUDO systemctl enable --now "$SVC" >/dev/null 2>&1; then
+    i=0; while ! port_busy && [ $i -lt 180 ]; do sleep 1; i=$((i+1)); done
+    APP_PID="$(listen_pids | head -1)"
+    if [ -n "$APP_PID" ] && grep -q "$SVC" "/proc/$APP_PID/cgroup" 2>/dev/null && wait_healthy 300; then
+      UNIT="$SVC"
+      if command -v crontab >/dev/null && grep -qF "$BOOT_MARK" <<<"$(crontab -l 2>/dev/null)"; then  # the service replaces the kit's @reboot line
+        grep -vF "$BOOT_MARK" <<<"$(crontab -l 2>/dev/null)" | crontab - 2>/dev/null
+      fi
+      say "  systemd runs it now: pid $APP_PID, service $SVC"
+      return 0
+    fi
+  fi
+  say "  the service did not come up healthy; putting the API back the way it ran before"
+  $SUDO systemctl disable --now "$SVC" >/dev/null 2>&1; $SUDO rm -f "$UNITF"; $SUDO systemctl daemon-reload
+  UNIT=""; restart_native "$BOOT_DIR" && wait_healthy 300
+  PROBLEM="the systemd service did not come up healthy (see: journalctl -u $SVC); the API runs as before"; return 1
+}
+
 # ---------- plan / check: findings, options, a recommendation, then (plan) your pick ----------
 
 if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
@@ -549,12 +653,19 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   # Options: label|command env|why. REC = recommended number (0 = none is safe enough).
   opts=(); REC=0; WHY=""
   add() { opts+=("$1|$2"); }
+  boot_opts() {  # $1 label start, $2 action prefix; 0 = at least one start-at-boot option added
+    local any=1
+    if [ -n "$UNIT" ]; then add "$1enable its systemd service $UNIT at boot (sudo systemctl enable)" "${2}enable"; return 0; fi
+    systemd_ready && { add "$1run it as a systemd service: starts after a reboot and restarts after a crash (asks for your sudo password)" "${2}systemd"; any=0; }
+    cron_ready && { add "$1start it after a reboot with a crontab @reboot line (no sudo; does not restart it after a crash)" "${2}cron"; any=0; }
+    return $any
+  }
   upd="Update to ${VERSION%% *}: back up the running code, install, test with an image, undo by itself on failure"
   if [ "$kit_ok" = 0 ]; then
     WHY="$PROBLEM"
   elif [ "$running" = "$VERSION" ]; then
-    if [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && cron_ready; then
-      add "Make it start again after a reboot (adds one @reboot line to this user's crontab; no update)" "boot"; REC=1
+    if [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && boot_opts "No update; " "boot BOOT_HOW="; then
+      REC=1
       WHY="this version is already running, but nothing starts the API after a reboot"
       add "Do nothing: this version is already running" "none"
     else
@@ -571,8 +682,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   elif [ "$KIND" = docker ] && [ "$AUTOREMOVE" = true ]; then
     add "$upd (lasts only until the container stops: it was started with --rm)" "apply ALLOW_RM=1"
     WHY="the container is deleted when it stops, so any update is temporary; it needs re-creating without --rm"
-  elif [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && cron_ready; then
-    add "$upd, and start it again after a reboot (adds one @reboot line to this user's crontab)" "apply SET_BOOT=1"
+  elif [ "$KIND" = native ] && [ "$REBOOT_OK" = 0 ] && boot_opts "$upd, and " "apply BOOT_HOW="; then
     add "$upd only (after a reboot it stays down until someone starts it)" "apply"
     REC=1; WHY="the update is safe, and today nothing starts the API after a reboot"
   elif [ "$KIND" = docker ] && [ "$REBOOT_OK" = 0 ]; then
@@ -620,6 +730,11 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   set -- $act
   sub="$1"; shift
   tgt=(); [ "$KIND" = docker ] && tgt=(CONTAINER="$NAME")
+  bh=""; for a in "$@"; do case "$a" in BOOT_HOW=*) bh="${a#BOOT_HOW=}" ;; esac; done
+  if [ "$sub" = apply ] && [ -n "$bh" ]; then  # update first (in the background), then the boot step here, where sudo can ask
+    env ${tgt[@]+"${tgt[@]}"} PORT="$PORT" bash "$0" apply || exit $?
+    exec env BOOT_HOW="$bh" PORT="$PORT" bash "$0" boot
+  fi
   exec env ${tgt[@]+"${tgt[@]}"} "$@" PORT="$PORT" bash "$0" "$sub"
 fi
 
@@ -645,9 +760,20 @@ fi
 if [ "$MODE" = boot ]; then
   need_api
   [ "$KIND" = native ] || die "start-at-boot is for an API that runs as a plain program; for Docker, the update option sets the restart policy"
-  install_boot || die "$PROBLEM"
-  ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"
-  crontab -l | grep -F "$BOOT_MARK" | redact | sed 's/^/    /'
+  case "${BOOT_HOW:-cron}" in
+    cron)
+      install_boot || die "$PROBLEM"
+      ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"
+      crontab -l | grep -F "$BOOT_MARK" | redact | sed 's/^/    /' ;;
+    systemd)
+      install_systemd || die "$PROBLEM"
+      ok "the API now runs as the systemd service $SVC: it starts after a reboot and restarts after a crash" ;;
+    enable)
+      [ -n "$UNIT" ] || die "the API is not a systemd service"
+      $SUDO systemctl enable "$UNIT" || die "sudo systemctl enable $UNIT failed"
+      ok "systemd will start $UNIT after a reboot" ;;
+    *) die "BOOT_HOW must be systemd, cron or enable" ;;
+  esac
   exit 0
 fi
 
@@ -748,10 +874,6 @@ printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_versio
 if [ "$KIND" = docker ]; then docker cp "$B/new_version" "$C:$APPDIR/DEPLOYED_VERSION"; else cp "$B/new_version" "$APPDIR/DEPLOYED_VERSION"; fi \
   && fix_owner || fail "could not record the installed version"
 rm -f "$B/IN_PROGRESS"
-if [ -n "${SET_BOOT:-}" ] && [ "$KIND" = native ]; then
-  if install_boot; then ok "it will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"
-  else bad "could not add the start-at-boot line: $PROBLEM (the update itself is fine)"; fi
-fi
 if [ -n "${SET_RESTART:-}" ] && [ "$KIND" = docker ]; then
   if docker update --restart unless-stopped "$C" >/dev/null; then ok "Docker will now start it again after a reboot (restart policy unless-stopped)"
   else bad "could not set the restart policy (the update itself is fine)"; fi
