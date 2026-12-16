@@ -9,6 +9,7 @@ from ultralytics import YOLO
 from tracking.deep_sort import DeepSort
 from tracking.sort import Sort
 from utils.idle_model import IdleModel
+from utils.gpu_admission import GpuAdmission
 from utils.utils import (
     BGR_COLORS,
     VEHICLES,
@@ -56,6 +57,11 @@ class TrafficAnalysisService:
         requested_device = getattr(self.opts, "device", "auto")
         self.opts.device = self._resolve_device(requested_device)
         self._is_cuda = str(self.opts.device).lower().startswith("cuda")
+        # GPU loads take the lock shared with the other services on this card and
+        # check its free memory first (utils/gpu_admission.py); CPU loads skip both.
+        self._gpu_admit = (
+            GpuAdmission.from_env(self._cuda_index()).admit if self._is_cuda else None
+        )
         # Seconds a model may sit unused before it is dropped from (GPU) memory; 0 = never.
         self._idle_s = float(getattr(self.opts, "model_idle_s", 0) or 0)
 
@@ -66,6 +72,7 @@ class TrafficAnalysisService:
             "plate_detector",
             lambda: self._load_yolo(self.opts.plate_weight),
             self._idle_s,
+            admit=self._gpu_admit,
         )
 
         # OCR
@@ -89,12 +96,12 @@ class TrafficAnalysisService:
         self._dual_fpo = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in FPO_NAMES
-            else IdleModel("dual_fpo", self._build_fpo, self._idle_s)
+            else IdleModel("dual_fpo", self._build_fpo, self._idle_s, admit=self._gpu_admit)
         )
         self._dual_ppocr = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in PPV6_NAMES
-            else IdleModel("dual_ppocr", self._build_ppv6, self._idle_s)
+            else IdleModel("dual_ppocr", self._build_ppv6, self._idle_s, admit=self._gpu_admit)
         )
 
         # Tracking
@@ -167,7 +174,8 @@ class TrafficAnalysisService:
 
     def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
         return IdleModel(
-            "vehicle_detector", lambda: self._load_yolo(weight_path), self._idle_s
+            "vehicle_detector", lambda: self._load_yolo(weight_path), self._idle_s,
+            admit=getattr(self, "_gpu_admit", None),
         )
 
     def _resolve_device(self, requested: Optional[str]) -> str:
@@ -287,13 +295,13 @@ class TrafficAnalysisService:
         engine = self.ocr_engine_name
         idle_s = getattr(self, "_idle_s", 0.0)
         if engine == "paddle":
-            self.ocr = IdleModel("ocr_paddle", self._build_paddle, idle_s)
+            self.ocr = IdleModel("ocr_paddle", self._build_paddle, idle_s, admit=getattr(self, "_gpu_admit", None))
             self._ocr_predict = self._ocr_predict_paddle
         elif engine in FPO_NAMES:
-            self.ocr = IdleModel("ocr_fpo", self._build_fpo, idle_s)
+            self.ocr = IdleModel("ocr_fpo", self._build_fpo, idle_s, admit=getattr(self, "_gpu_admit", None))
             self._ocr_predict = self._ocr_predict_fpo
         elif engine in PPV6_NAMES:
-            self.ocr = IdleModel("ocr_ppv6", self._build_ppv6, idle_s)
+            self.ocr = IdleModel("ocr_ppv6", self._build_ppv6, idle_s, admit=getattr(self, "_gpu_admit", None))
             self._ocr_predict = self._ocr_predict_paddle
         elif engine == "none":
             self.ocr = None
@@ -347,6 +355,7 @@ class TrafficAnalysisService:
                 realesrgan_weight=getattr(self.opts, "realesrgan_weight", None),
             ),
             self._idle_s,
+            admit=getattr(self, "_gpu_admit", None),
         )
 
     def _extract_plate_text(self, plate_image):
