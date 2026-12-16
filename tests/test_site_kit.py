@@ -20,6 +20,7 @@ case "$1" in
       *AutoRemove*) echo "${STUB_RM:-false}" ;;
       *WorkingDir*) echo /app ;;
       *Config.Image*) echo img ;;
+      *DeviceIDs*) printf "%s" "${STUB_DEVICES:-}" ;;
       *Mounts*) printf "%b" "${STUB_MOUNTS:-}" ;;
       *Config.Env*) printf "%b" "${STUB_ENV:-}" ;;
     esac
@@ -28,6 +29,7 @@ case "$1" in
     case "$*" in
       *"/proc/"*) printf /app/.venv/bin/python ;;
       *DEPLOYED_VERSION*) [ -n "${STUB_RUNNING:-}" ] && echo "$STUB_RUNNING" ;;
+      *known_code*) cat >/dev/null; printf '%s' "${STUB_CODE:-}" ;;
       *hashlib*) cat >/dev/null; echo "$STUB_SUM" ;;
       *urllib*) printf '{"status":"healthy","models_resident":{}}' ;;
     esac
@@ -63,56 +65,120 @@ def _kit(tmp_path: pathlib.Path, owner: str = "other", owner_id: str = "") -> tu
     (pending / "IN_PROGRESS").write_text("")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name, body in {"docker": STUB_DOCKER, "sha256sum": "#!/bin/sh\nexit 0\n"}.items():
+    for name, body in {
+        "docker": STUB_DOCKER,
+        "sha256sum": "#!/bin/sh\nexit 0\n",
+    }.items():
         p = bin_dir / name
         p.write_text(body)
         p.chmod(0o755)
     log = tmp_path / "docker.log"
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(log),
-           "CONTAINER": "target", "SITE_DETACHED": "1", "STUB_ID": "id-new"}
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "STUB_LOG": str(log),
+        "CONTAINER": "target",
+        "SITE_DETACHED": "1",
+        "STUB_ID": "id-new",
+    }
     return kit, env, log
 
 
 def test_pending_backup_of_another_container_is_never_restored(tmp_path: pathlib.Path):
     kit, env, log = _kit(tmp_path)
-    r = subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh"), "apply"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     out = (kit / "logs").glob("apply-*.log")
     text = "".join(p.read_text() for p in out)
     assert r.returncode != 0
     assert "interrupted update of container 'other' is pending" in text
     calls = log.read_text().splitlines()
-    assert not [c for c in calls if c.startswith("cp ")], calls  # nothing copied into or out of 'target'
+    assert not [c for c in calls if c.startswith("cp ")], (
+        calls
+    )  # nothing copied into or out of 'target'
     assert (kit / "backups" / "20261214-000000" / "IN_PROGRESS").exists()
 
 
-def test_pending_backup_of_a_recreated_same_name_container_is_never_restored(tmp_path: pathlib.Path):
-    """Same name, new container ID: the stale backup must not be copied into the replacement."""
+def test_pending_backup_of_a_recreated_same_name_container_is_never_restored(
+    tmp_path: pathlib.Path,
+):
+    """Same name, new container ID: the stale backup must not be copied into the replacement.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-old")
-    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    subprocess.run(
+        ["bash", str(kit / "site.sh"), "apply"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
     assert "was re-created since the interrupted update" in text
     calls = log.read_text().splitlines()
-    assert not [c for c in calls if "20261214-000000" in c], calls  # stale backup never touched the container
+    assert not [c for c in calls if "20261214-000000" in c], (
+        calls
+    )  # stale backup never touched the container
     stale = kit / "backups" / "20261214-000000"
-    assert not (stale / "IN_PROGRESS").exists() and (stale / "OBSOLETE_container_recreated").exists()
+    assert (
+        not (stale / "IN_PROGRESS").exists()
+        and (stale / "OBSOLETE_container_recreated").exists()
+    )
 
 
 def test_pending_backup_of_the_same_container_is_restored(tmp_path: pathlib.Path):
-    """Same name and same ID: recovery puts the backed-up code back (the normal interrupted case)."""
+    """Same name and same ID: recovery puts the backed-up code back (the normal interrupted case).
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
-    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    subprocess.run(
+        ["bash", str(kit / "site.sh"), "apply"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     calls = log.read_text().splitlines()
-    assert [c for c in calls if c.startswith("cp ") and "20261214-000000/code/." in c], calls
+    assert [
+        c for c in calls if c.startswith("cp ") and "20261214-000000/code/." in c
+    ], calls
 
 
 def test_every_change_targets_the_container_id_not_its_name(tmp_path: pathlib.Path):
-    """After resolving the name once, cp/exec/restart must hit the ID, so a name reused mid-run can't be hit."""
+    """After resolving the name once, cp/exec/restart must hit the ID, so a name reused mid-run can't be hit.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
-    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    subprocess.run(
+        ["bash", str(kit / "site.sh"), "apply"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     calls = log.read_text().splitlines()
-    changing = [c for c in calls if c.split()[0] in ("cp", "restart") or c.startswith("exec -u 0")]
+    changing = [
+        c
+        for c in calls
+        if c.split()[0] in ("cp", "restart") or c.startswith("exec -u 0")
+    ]
     assert changing, calls
-    bad = [c for c in changing if " target:" in c or c.endswith(" target") or " target " in c]
+    bad = [
+        c
+        for c in changing
+        if " target:" in c or c.endswith(" target") or " target " in c
+    ]
     assert not bad, bad
     assert any("id-new:/app" in c for c in changing if c.startswith("cp "))
 
@@ -131,8 +197,29 @@ def _bare_path(tmp_path: pathlib.Path, bin_dir: pathlib.Path) -> str:
 
     bare = tmp_path / "bare"
     bare.mkdir()
-    for t in ("bash", "sh", "grep", "sed", "tee", "head", "tail", "cat", "date", "mkdir", "rm", "mv",
-              "sleep", "nohup", "kill", "cp", "dirname", "printf", "ls", "env", "tr"):
+    for t in (
+        "bash",
+        "sh",
+        "grep",
+        "sed",
+        "tee",
+        "head",
+        "tail",
+        "cat",
+        "date",
+        "mkdir",
+        "rm",
+        "mv",
+        "sleep",
+        "nohup",
+        "kill",
+        "cp",
+        "dirname",
+        "printf",
+        "ls",
+        "env",
+        "tr",
+    ):
         real = shutil.which(t)
         if real:
             (bare / t).symlink_to(real)
@@ -141,28 +228,54 @@ def _bare_path(tmp_path: pathlib.Path, bin_dir: pathlib.Path) -> str:
 
 
 def test_check_works_on_a_bare_host_and_still_catches_damage(tmp_path: pathlib.Path):
-    """No sha256sum/shasum/python/tar on the host: checksums are verified with the container's python."""
+    """No sha256sum/shasum/python/tar on the host: checksums are verified with the container's python.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
     for p in (kit / "backups").iterdir():  # no pending update for this test
         (p / "IN_PROGRESS").unlink()
     (kit / "SHA256SUMS").write_text("goodsum  code.tar\n")
     env = {**env, "PATH": _bare_path(tmp_path, tmp_path / "bin"), "STUB_SUM": "goodsum"}
     env.pop("SITE_DETACHED")
-    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh"), "check"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert "checked on the API container" in r.stdout, r.stdout + r.stderr
     assert ">>> READY" in r.stdout
     env["STUB_SUM"] = "badsum"
-    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh"), "check"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert "kit files are damaged" in r.stdout and r.returncode != 0
 
 
 def test_apply_refuses_a_container_started_with_rm(tmp_path: pathlib.Path):
-    """A --rm container is deleted when it stops, so an in-place update would vanish: refuse, change nothing."""
+    """A --rm container is deleted when it stops, so an in-place update would vanish: refuse, change nothing.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
     for p in (kit / "backups").iterdir():
         (p / "IN_PROGRESS").unlink()
     env["STUB_RM"] = "true"
-    r = subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh"), "apply"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
     assert r.returncode != 0 and "started with --rm" in text
     calls = log.read_text().splitlines()
@@ -175,7 +288,13 @@ def test_check_says_what_happens_after_a_reboot(tmp_path: pathlib.Path):
         (p / "IN_PROGRESS").unlink()
     env.pop("SITE_DETACHED")
     env["STUB_POLICY"] = "no"
-    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh"), "check"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert "no restart policy: after a reboot it stays down" in r.stdout, r.stdout
     assert "Started at boot by crontab" in r.stdout
 
@@ -183,12 +302,28 @@ def test_check_says_what_happens_after_a_reboot(tmp_path: pathlib.Path):
 def test_survey_masks_secrets_before_they_reach_the_logs():
     """Logs come back from the site: command lines and crontab lines must not carry secrets."""
     src = SITE.read_text()
-    fn = src[src.index("redact() ("): src.index("\n)\n", src.index("redact() (")) + 3]
-    line = ("python main.py --api-key abc123 DB_PASSWORD=hunter2 https://user:pw@host/x TOKEN=zz -p s3cr3t -pattached --token=yy positional_secret admin:hunter3\n"
-            "uvicorn SECRET=k1:app\nuvicorn a:k2:c\n"
-            ".venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8020")
-    out = subprocess.run(["bash", "-c", fn + "redact"], input=line, capture_output=True, text=True).stdout
-    for secret in ("abc123", "hunter2", "user:pw", "zz", "s3cr3t", "attached", "yy", "positional_secret", "hunter3", "k1", "k2"):
+    fn = src[src.index("redact() (") : src.index("\n)\n", src.index("redact() (")) + 3]
+    line = (
+        "python main.py --api-key abc123 DB_PASSWORD=hunter2 https://user:pw@host/x TOKEN=zz -p s3cr3t -pattached --token=yy positional_secret admin:hunter3\n"
+        "uvicorn SECRET=k1:app\nuvicorn a:k2:c\n"
+        ".venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8020"
+    )
+    out = subprocess.run(
+        ["bash", "-c", fn + "redact"], input=line, capture_output=True, text=True
+    ).stdout
+    for secret in (
+        "abc123",
+        "hunter2",
+        "user:pw",
+        "zz",
+        "s3cr3t",
+        "attached",
+        "yy",
+        "positional_secret",
+        "hunter3",
+        "k1",
+        "k2",
+    ):
         assert secret not in out, out
     assert "python main.py" in out and "-m uvicorn app.main:app" in out, out
 
@@ -203,18 +338,30 @@ def _plan(tmp_path: pathlib.Path, choice: str = "", **stub: str) -> tuple:
 
     Returns:
         (completed process, docker call log lines).
+
+    Raises:
+        subprocess.TimeoutExpired: site.sh did not finish in 60 s (its logs are printed first).
     """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
     for p in (kit / "backups").iterdir():
         (p / "IN_PROGRESS").unlink()
     env.pop("SITE_DETACHED")
-    env["SITE_FOREGROUND"] = "1"  # the update it starts runs in this process, so the test sees it
+    env["SITE_FOREGROUND"] = (
+        "1"  # the update it starts runs in this process, so the test sees it
+    )
     env.update(stub)
     if choice:
         env["CHOICE"] = choice
     try:
-        r = subprocess.run(["bash", str(kit / "site.sh")], env=env, capture_output=True, text=True, timeout=60,
-                           stdin=subprocess.DEVNULL, start_new_session=True)  # no terminal to ask on
+        r = subprocess.run(
+            ["bash", str(kit / "site.sh")],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )  # no terminal to ask on
     except subprocess.TimeoutExpired:
         for p in sorted((kit / "logs").iterdir()):
             print("==", p.name, p.read_text()[-800:])
@@ -229,38 +376,71 @@ def test_plan_recommends_the_update_and_runs_it_when_picked(tmp_path: pathlib.Pa
     assert "== traffic-ai site kit: apply" in r.stdout  # it went on to the update
 
 
-def test_plan_offers_reboot_safety_when_docker_would_not_restart_it(tmp_path: pathlib.Path):
+def test_plan_offers_reboot_safety_when_docker_would_not_restart_it(
+    tmp_path: pathlib.Path,
+):
     r, _ = _plan(tmp_path, STUB_POLICY="no")
-    assert "1) Update to" in r.stdout and "make Docker start it again after a reboot" in r.stdout and "<- recommended" in r.stdout
+    assert (
+        "1) Update to" in r.stdout
+        and "make Docker start it again after a reboot" in r.stdout
+        and "<- recommended" in r.stdout
+    )
     assert "no terminal to ask on; nothing done" in r.stdout
 
 
-def test_plan_with_no_safe_option_says_ask_claude_and_changes_nothing(tmp_path: pathlib.Path):
+def test_plan_with_no_safe_option_says_ask_claude_and_changes_nothing(
+    tmp_path: pathlib.Path,
+):
     r, calls = _plan(tmp_path, STUB_RM="true")
-    assert "NO OPTION I CAN RECOMMEND" in r.stdout and "ask Claude" in r.stdout, r.stdout
+    assert "NO OPTION I CAN RECOMMEND" in r.stdout and "ask Claude" in r.stdout, (
+        r.stdout
+    )
     assert not [c for c in calls if c.startswith(("cp ", "restart", "update"))], calls
 
 
 def test_plan_already_installed_recommends_doing_nothing(tmp_path: pathlib.Path):
     r, calls = _plan(tmp_path, choice="1", STUB_RUNNING="abc 2026-12-14 test")
-    assert "Do nothing: this version is already running" in r.stdout and "Nothing changed" in r.stdout, r.stdout
+    assert (
+        "Do nothing: this version is already running" in r.stdout
+        and "Nothing changed" in r.stdout
+    ), r.stdout
     assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls
 
 
 def test_plan_without_any_api_says_ask_claude(tmp_path: pathlib.Path):
     kit, env, log = _kit(tmp_path)
-    env.pop("SITE_DETACHED"); env.pop("CONTAINER")
+    env.pop("SITE_DETACHED")
+    env.pop("CONTAINER")
     env["PORT"] = "7999"
-    r = subprocess.run(["bash", str(kit / "site.sh")], env=env, capture_output=True, text=True, timeout=60,
-                       stdin=subprocess.DEVNULL, start_new_session=True)
-    assert r.returncode != 0 and "NO SAFE OPTION" in r.stdout and "ask Claude" in r.stdout, r.stdout
-    assert not [c for c in log.read_text().splitlines() if c.startswith(("cp ", "restart"))]
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    assert (
+        r.returncode != 0 and "NO SAFE OPTION" in r.stdout and "ask Claude" in r.stdout
+    ), r.stdout
+    assert not [
+        c for c in log.read_text().splitlines() if c.startswith(("cp ", "restart"))
+    ]
 
 
-def test_saved_launch_is_never_started_from_files_others_can_change(tmp_path: pathlib.Path):
-    """Rollback restarts the API from files in the backup: they must be ours, unwritable by others, same user."""
+def test_saved_launch_is_never_started_from_files_others_can_change(
+    tmp_path: pathlib.Path,
+):
+    """Rollback restarts the API from files in the backup: they must be ours, unwritable by others, same user.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     src = SITE.read_text()
-    fn = src[src.index("spec_ok() {"): src.index("\n}\n", src.index("spec_ok() {")) + 3]
+    fn = src[
+        src.index("spec_ok() {") : src.index("\n}\n", src.index("spec_ok() {")) + 3
+    ]
     d = tmp_path / "b"
     d.mkdir()
     for name in ("launch.argv", "launch.env", "launch.out", "launch.py"):
@@ -268,8 +448,17 @@ def test_saved_launch_is_never_started_from_files_others_can_change(tmp_path: pa
     (d / "launch.uid").write_text(str(os.getuid()))
 
     def check() -> subprocess.CompletedProcess:
-        return subprocess.run(["bash", "-c", fn + 'MODE=rollback; spec_ok "$1" && echo OK || echo "NO: $PROBLEM"', "x", str(d)],
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [
+                "bash",
+                "-c",
+                fn + 'MODE=rollback; spec_ok "$1" && echo OK || echo "NO: $PROBLEM"',
+                "x",
+                str(d),
+            ],
+            capture_output=True,
+            text=True,
+        )
 
     assert check().stdout.strip() == "OK"
     (d / "launch.argv").chmod(0o666)
@@ -279,69 +468,115 @@ def test_saved_launch_is_never_started_from_files_others_can_change(tmp_path: pa
     assert "Re-run as that user" in check().stdout
 
 
-def test_start_at_boot_adds_one_reboot_line_and_keeps_the_others(tmp_path: pathlib.Path):
-    """Run twice: exactly one kit @reboot line naming the API folder, the user's own lines untouched."""
+def test_start_at_boot_adds_one_reboot_line_and_keeps_the_others(
+    tmp_path: pathlib.Path,
+):
+    """Run twice: exactly one kit @reboot line naming the API folder, the user's own lines untouched.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     src = SITE.read_text()
     a = src.index("BOOT_DIR=")
-    fns = src[a: src.index("\n}\n", src.index("install_boot() {")) + 3]
+    fns = src[a : src.index("\n}\n", src.index("install_boot() {")) + 3]
     tab = tmp_path / "crontab.txt"
     tab.write_text("@reboot /home/u/other.sh\n0 3 * * * /home/u/nightly.sh\n")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "crontab").write_text(f'#!/bin/sh\nif [ "$1" = -l ]; then cat "{tab}"; else cat > "{tab}"; fi\n')
+    (bin_dir / "crontab").write_text(
+        f'#!/bin/sh\nif [ "$1" = -l ]; then cat "{tab}"; else cat > "{tab}"; fi\n'
+    )
     (bin_dir / "crontab").chmod(0o755)
     home = tmp_path / "home"
     home.mkdir()
     script = fns + (
         'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
-        'KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n'
-        'install_boot && install_boot && echo OK || echo "NO: $PROBLEM"\n')
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(home), "SITE_ASSUME_CRON": "1"}
+        "KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n"
+        'install_boot && install_boot && echo OK || echo "NO: $PROBLEM"\n'
+    )
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "SITE_ASSUME_CRON": "1",
+    }
     r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
     assert r.stdout.strip() == "OK", r.stdout + r.stderr
     lines = tab.read_text().splitlines()
-    assert "@reboot /home/u/other.sh" in lines and "0 3 * * * /home/u/nightly.sh" in lines
+    assert (
+        "@reboot /home/u/other.sh" in lines and "0 3 * * * /home/u/nightly.sh" in lines
+    )
     ours = [x for x in lines if "traffic-ai site kit autostart" in x]
-    assert ours == [f"@reboot bash {home}/.traffic-ai-boot/start.sh >/dev/null 2>&1 # traffic-ai site kit autostart /srv/api"], lines
+    assert ours == [
+        f"@reboot bash {home}/.traffic-ai-boot/start.sh >/dev/null 2>&1 # traffic-ai site kit autostart /srv/api"
+    ], lines
     boot = home / ".traffic-ai-boot"
     assert (boot / "start.sh").stat().st_mode & 0o777 == 0o700
-    assert (boot / "launch.out").read_text() == f"{boot}/api.log"  # not inside the kit folder, which may be deleted
-    assert (boot / "appdir").read_text() == "/srv/api" and (boot / "port").read_text() == "7862"
+    assert (
+        (boot / "launch.out").read_text() == f"{boot}/api.log"
+    )  # not inside the kit folder, which may be deleted
+    assert (boot / "appdir").read_text() == "/srv/api" and (
+        boot / "port"
+    ).read_text() == "7862"
 
 
-def test_systemd_service_falls_back_to_the_old_process_when_it_does_not_come_up(tmp_path: pathlib.Path):
-    """install_systemd writes a Restart=always unit for this user; if the service never answers, it removes the unit and restarts the API as before."""
+def test_systemd_service_falls_back_to_the_old_process_when_it_does_not_come_up(
+    tmp_path: pathlib.Path,
+):
+    """install_systemd writes a Restart=always unit for this user; if the service never answers, it removes the unit and restarts the API as before.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
     src = SITE.read_text()
     a = src.index("BOOT_DIR=")
-    fns = src[a: src.index("\n}\n", src.index("install_systemd() {")) + 3]
+    fns = src[a : src.index("\n}\n", src.index("install_systemd() {")) + 3]
     calls = tmp_path / "calls.txt"
     unitf = tmp_path / "traffic-ai-api.service"
     home = tmp_path / "home"
     home.mkdir()
     script = fns + (
         f'UNITF="{unitf}"; SUDO=""\n'
-        'say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }\n'
-        'listen_pids() { :; }; port_busy() { return 0; }\n'
+        "say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }\n"
+        "listen_pids() { :; }; port_busy() { return 0; }\n"
         f'systemctl() {{ echo "systemctl $*" >> "{calls}"; }}\n'
         f'restart_native() {{ echo "restart_native $1" >> "{calls}"; }}\n'
         'install() { cp "${@: -2:1}" "${@: -1}"; }\n'
         'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
-        'KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n'
-        'install_systemd && echo OK || echo "NO: $PROBLEM"\n')
-    r = subprocess.run(["bash", "-c", script], env={**os.environ, "HOME": str(home)}, capture_output=True, text=True)
-    assert r.stdout.strip().startswith("NO: the systemd service did not come up healthy"), r.stdout + r.stderr
+        "KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n"
+        'install_systemd && echo OK || echo "NO: $PROBLEM"\n'
+    )
+    r = subprocess.run(
+        ["bash", "-c", script],
+        env={**os.environ, "HOME": str(home)},
+        capture_output=True,
+        text=True,
+    )
+    assert r.stdout.strip().startswith(
+        "NO: the systemd service did not come up healthy"
+    ), r.stdout + r.stderr
     boot = home / ".traffic-ai-boot"
     unit = (boot / "unit.tmp").read_text()
-    for want in (f"User={os.environ.get('USER') or subprocess.check_output(['id', '-nu'], text=True).strip()}",
-                 "Restart=always", f"ExecStart={subprocess.check_output(['bash', '-c', 'command -v bash'], text=True).strip()} {boot}/run.sh",
-                 "WorkingDirectory=/srv/api", f"RequiresMountsFor=/srv/api {boot}", "WantedBy=multi-user.target", "traffic-ai site kit"):
+    for want in (
+        f"User={os.environ.get('USER') or subprocess.check_output(['id', '-nu'], text=True).strip()}",
+        "Restart=always",
+        f"ExecStart={subprocess.check_output(['bash', '-c', 'command -v bash'], text=True).strip()} {boot}/run.sh",
+        "WorkingDirectory=/srv/api",
+        f"RequiresMountsFor=/srv/api {boot}",
+        "WantedBy=multi-user.target",
+        "traffic-ai site kit",
+    ):
         assert want in unit, (want, unit)
     assert (boot / "run.sh").stat().st_mode & 0o777 == 0o700
     assert not unitf.exists()  # a unit that never came up is not left behind
     log = calls.read_text().splitlines()
-    assert log == ["systemctl daemon-reload", "systemctl enable --now traffic-ai-api.service",
-                   "systemctl disable --now traffic-ai-api.service", "systemctl daemon-reload",
-                   f"restart_native {boot}"], log
+    assert log == [
+        "systemctl daemon-reload",
+        "systemctl enable --now traffic-ai-api.service",
+        "systemctl disable --now traffic-ai-api.service",
+        "systemctl daemon-reload",
+        f"restart_native {boot}",
+    ], log
 
 
 def _check(tmp_path: pathlib.Path, **stub: str) -> str:
@@ -359,11 +594,19 @@ def _check(tmp_path: pathlib.Path, **stub: str) -> str:
         (p / "IN_PROGRESS").unlink()
     env.pop("SITE_DETACHED")
     env.update(stub)
-    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh"), "check"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     return r.stdout
 
 
-def test_check_says_when_the_gpu_lock_is_not_shared_with_the_host(tmp_path: pathlib.Path):
+def test_check_says_when_the_gpu_lock_is_not_shared_with_the_host(
+    tmp_path: pathlib.Path,
+):
     out = _check(tmp_path, STUB_MOUNTS=r"/srv/weights|/app/weights\n")
     assert "NOTE GPU lock: not shared with audio-api and chi-ban" in out, out
     assert "-v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock" in out
@@ -381,3 +624,173 @@ def test_check_sees_a_shared_lock_dir_named_by_gpu_lock_path(tmp_path: pathlib.P
         STUB_MOUNTS=r"/tmp|/host-tmp\n",
     )
     assert "GPU lock shared with the host: /tmp is mounted at /host-tmp" in out, out
+
+
+# ---------- carry kit additions: which code runs, image CUDA, probe, DONE line ----------
+
+KNOWN = "49a19ae main.py aaa\na29522e main.py bbb\n0844ed7 main.py ccc\n"
+
+
+def _carry(tmp_path: pathlib.Path, mode: str, **stub: str) -> tuple:
+    """Run site.sh `mode` in a carry kit (CARRY, BASE, known_code.txt) against the stub docker.
+
+    Args:
+        tmp_path: pytest temp dir.
+        mode: site.sh command.
+        **stub: STUB_* settings; STUB_CODE is what the code identification prints.
+
+    Returns:
+        (everything site.sh printed or logged, docker call log lines).
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    for p in (kit / "backups").iterdir():
+        (p / "IN_PROGRESS").unlink()
+    (kit / "CARRY").write_text("traffic-ai 6ec8b18 -> 49a19ae\n")
+    (kit / "BASE").write_text("6ec8b18 a29522e\n")
+    (kit / "known_code.txt").write_text(KNOWN)
+    smi = tmp_path / "bin" / "nvidia-smi"
+    smi.write_text(
+        "#!/bin/sh\ncase \"$*\" in *query*) exit 0 ;; esac\n"
+        'echo "| NVIDIA-SMI 550.1   Driver Version: 550.1   CUDA Version: ${STUB_DRIVER_CUDA:-13.2} |"\n'
+    )
+    smi.chmod(0o755)
+    if mode not in ("apply", "rollback"):
+        env.pop("SITE_DETACHED")
+    env["SITE_ME"] = "bash kit/run.sh"
+    env.update(stub)
+    r = subprocess.run(
+        ["bash", str(kit / "site.sh"), mode],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    text = r.stdout + "".join(p.read_text() for p in (kit / "logs").glob(f"{mode}-*.log"))
+    return text, log.read_text().splitlines() if log.exists() else []
+
+
+def test_check_names_the_base_when_the_running_code_is_the_base(tmp_path: pathlib.Path):
+    """6ec8b18 changed no runtime file after a29522e, so finding a29522e's files means the base runs.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "check", STUB_CODE="a29522e")
+    assert "running code: a29522e, the same code as 6ec8b18, which this update starts from" in out, out
+    assert ">>> READY. To do it: bash kit/run.sh" in out, out
+
+
+def test_check_warns_but_recommends_for_other_known_code(tmp_path: pathlib.Path):
+    """Code from another commit of this repo: say so, still recommend the update.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "check", STUB_CODE="0844ed7")
+    assert "[WARN] running code: 0844ed7, not 6ec8b18" in out, out
+    assert ">>> RECOMMENDED: 1" in out, out
+
+
+def test_check_recommends_nothing_for_unknown_code(tmp_path: pathlib.Path):
+    """Code that matches no commit: no recommendation, ask Claude.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "check", STUB_CODE="")
+    assert "running code: not 6ec8b18 and not any version in this repo's history" in out, out
+    assert "NO OPTION I CAN RECOMMEND" in out, out
+
+
+def test_apply_stops_on_unknown_code_before_any_change(tmp_path: pathlib.Path):
+    """Unknown running code: STOPPED before the backup, nothing copied or restarted.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "apply", STUB_CODE="")
+    assert ">>> STOPPED: the running code is not 6ec8b18" in out, out
+    assert "Nothing was changed" in out
+    assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls
+
+
+def test_apply_warns_and_goes_on_for_other_known_code(tmp_path: pathlib.Path):
+    """Known non-base code: a warning, then the normal update path (backup copied out).
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "apply", STUB_CODE="0844ed7")
+    assert "[WARN] running code: 0844ed7, not 6ec8b18" in out, out
+    assert [c for c in calls if c.startswith("cp id-new:/app/main.py")], calls
+
+
+def test_apply_stops_when_the_image_cuda_is_newer_than_the_driver(tmp_path: pathlib.Path):
+    """Image built for CUDA 13.0 on a driver that supports 12.4: stop before any change.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(
+        tmp_path, "apply", STUB_CODE="a29522e", STUB_ENV=r"CUDA_VERSION=13.0.1\n", STUB_DRIVER_CUDA="12.4"
+    )
+    assert ">>> STOPPED: the image needs CUDA 13.0, the driver supports up to 12.4" in out, out
+    assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls
+
+
+def test_check_reports_image_cuda_against_the_driver(tmp_path: pathlib.Path):
+    """Check says which CUDA the image needs and which the driver supports.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "check", STUB_CODE="a29522e", STUB_ENV=r"CUDA_VERSION=12.6.0\n")
+    assert "CUDA: image 12.6, driver supports up to 13.2" in out, out
+
+
+def test_already_installed_prints_the_carry_done_line(tmp_path: pathlib.Path):
+    """A rerun on an updated server ends with the contract's success line.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "apply", STUB_RUNNING="abc 2026-12-14 test")
+    assert ">>> ALREADY INSTALLED" in out and ">>> DONE: traffic-ai 6ec8b18 -> 49a19ae" in out, out
+
+
+def test_probe_lists_container_processes_and_host_gpu_use(tmp_path: pathlib.Path):
+    """Containers can hide GPU PIDs: probe records docker top and host nvidia-smi next to the report.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "probe")
+    assert "top id-new" in calls, calls
+    assert "GPU processes on the host (nvidia-smi)" in out, out
+
+
+def test_messages_name_the_command_the_operator_typed(tmp_path: pathlib.Path):
+    """Docker without permission: the advice names `sudo bash kit/run.sh`, not the inner site.sh.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    deny = tmp_path / "deny"
+    deny.mkdir()
+    d = deny / "docker"
+    d.write_text("#!/bin/sh\necho 'permission denied while trying to connect to the Docker daemon socket' >&2\nexit 1\n")
+    d.chmod(0o755)
+    out, _ = _carry(tmp_path, "check", PATH=f"{deny}:{os.environ['PATH']}", CONTAINER="")
+    assert "sudo bash kit/run.sh check" in out, out
+
+
+def test_check_names_the_lock_of_the_card_the_container_was_given(tmp_path: pathlib.Path):
+    """`--gpus device=1`: the container sees card 0, the host lock is gpu1; the mount maps one to the other.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out = _check(tmp_path, STUB_DEVICES="1 ")
+    assert "-v /tmp/tts-gpu1.lock:/tmp/tts-gpu0.lock" in out, out

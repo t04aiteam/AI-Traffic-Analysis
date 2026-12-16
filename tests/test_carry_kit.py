@@ -1,0 +1,382 @@
+"""deploy/carry: the builder, the packager and kit/run.sh hold the carry contract."""
+
+import hashlib
+import os
+import pathlib
+import re
+import subprocess
+import tarfile
+
+import pytest
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+BASE = "6ec8b18"
+
+
+def _git(*args: str) -> str:
+    """Run git in the repo.
+
+    Args:
+        *args: git arguments.
+
+    Returns:
+        Its stdout, stripped.
+    """
+    return subprocess.run(
+        ["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+HEAD = _git("rev-parse", "--short=7", "HEAD")
+NAME = f"traffic-ai-update-{BASE}-to-{HEAD}"
+
+
+def _build(tmp_path: pathlib.Path) -> subprocess.CompletedProcess:
+    """Run build.sh against this repo into tmp_path.
+
+    Args:
+        tmp_path: pytest temp dir (dist/ and logs/ go there).
+
+    Returns:
+        The completed build.
+    """
+    env = {
+        **os.environ,
+        "CARRY_DIST": str(tmp_path / "dist"),
+        "CARRY_LOGS": str(tmp_path / "logs"),
+        "CARRY_ALLOW_DIRTY": "1",
+    }
+    return subprocess.run(
+        ["bash", str(REPO / "deploy/carry/build.sh"), BASE],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> pathlib.Path:
+    """One build shared by the layout tests.
+
+    Args:
+        tmp_path_factory: pytest factory for a module-wide temp dir.
+
+    Returns:
+        The temp dir holding dist/ and logs/.
+
+    Raises:
+        AssertionError: the build failed.
+    """
+    tmp = tmp_path_factory.mktemp("carry")
+    r = _build(tmp)
+    if r.returncode != 0:
+        raise AssertionError(r.stdout + r.stderr)
+    return tmp
+
+
+def test_kit_holds_exactly_the_contract_files(built: pathlib.Path):
+    """kit/ has run.sh, the payload and SHA256SUMS covering every other file.
+
+    Args:
+        built: the shared build.
+    """
+    kit = built / "dist" / NAME / "kit"
+    files = sorted(p.name for p in kit.iterdir())
+    assert files == sorted(
+        [
+            "run.sh",
+            "site.sh",
+            "code.tar",
+            "VERSION",
+            "CARRY",
+            "BASE",
+            "known_code.txt",
+            "SHA256SUMS",
+        ]
+    ), files
+    listed = {}
+    for line in (kit / "SHA256SUMS").read_text().splitlines():
+        h, name = line.split(maxsplit=1)
+        listed[name.lstrip("*")] = h
+    assert set(listed) == set(files) - {"SHA256SUMS"}
+    for name, h in listed.items():
+        assert hashlib.sha256((kit / name).read_bytes()).hexdigest() == h, name
+    assert (kit / "CARRY").read_text() == f"traffic-ai {BASE} -> {HEAD}\n"
+    assert (kit / "VERSION").read_text().startswith(HEAD + " ")
+
+
+def test_code_tar_is_the_runtime_code_without_mac_junk(built: pathlib.Path):
+    """code.tar: main.py, utils/, the probe and runtime.env from HEAD; no ._* or .DS_Store.
+
+    Args:
+        built: the shared build.
+    """
+    with tarfile.open(built / "dist" / NAME / "kit" / "code.tar") as t:
+        names = [n.removeprefix("./") for n in t.getnames()]
+        main = t.extractfile("./main.py").read()
+    assert {
+        "main.py",
+        "runtime.env",
+        "scripts/gpu_residency_probe.py",
+        "utils/gpu_admission.py",
+    } <= set(names)
+    assert not [
+        n for n in names if "/._" in n or n.startswith("._") or n.endswith(".DS_Store")
+    ], names
+    head_main = subprocess.run(
+        ["git", "-C", str(REPO), "show", "HEAD:main.py"], capture_output=True, check=True
+    ).stdout
+    assert main == head_main
+
+
+def test_base_and_known_code_identify_the_base(built: pathlib.Path):
+    """BASE names 6ec8b18 and its code twin a29522e; known_code has a29522e's real file hashes.
+
+    Args:
+        built: the shared build.
+    """
+    kit = built / "dist" / NAME / "kit"
+    assert (kit / "BASE").read_text().split() == [BASE, "a29522e"]
+    rows = [line.split() for line in (kit / "known_code.txt").read_text().splitlines()]
+    twin = {p: h for c, p, h in rows if c == "a29522e"}
+    blob = subprocess.run(
+        ["git", "-C", str(REPO), "show", "a29522e:main.py"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    assert twin["main.py"] == hashlib.sha256(blob).hexdigest()
+    assert "utils/traffic_analysis.py" in twin and "utils/gpu_admission.py" not in twin
+    assert {c for c, _, _ in rows} >= {
+        "a29522e",
+        _git("log", "-1", "--format=%h", "--abbrev=7", "--", "main.py", "utils"),
+    }
+
+
+def test_build_log_says_packages_ok_and_why(built: pathlib.Path):
+    """httpx>=0.28.1 is new in requirements.txt, but 6ec8b18's uv.lock already pins httpx 0.28.1.
+
+    Args:
+        built: the shared build.
+    """
+    log = (built / "logs" / f"{NAME}.build.log").read_text()
+    assert "PACKAGES OK" in log.splitlines(), log
+    assert (
+        f"new in requirements.txt: httpx>=0.28.1; {BASE}'s uv.lock already pins httpx 0.28.1" in log
+    ), log
+
+
+def test_build_never_overwrites_a_carry(built: pathlib.Path):
+    """A second build of the same name stops and leaves the first kit as it was.
+
+    Args:
+        built: the shared build.
+    """
+    sums = (built / "dist" / NAME / "kit" / "SHA256SUMS").read_text()
+    r = _build(built)
+    assert r.returncode != 0 and "never overwriting" in r.stderr
+    assert (built / "dist" / NAME / "kit" / "SHA256SUMS").read_text() == sums
+
+
+def _rehearsal_log(built: pathlib.Path) -> pathlib.Path:
+    """A rehearsal log naming the built kit, as rehearse.sh writes it.
+
+    Args:
+        built: the shared build.
+
+    Returns:
+        Its path.
+    """
+    kit_id = hashlib.sha256(
+        (built / "dist" / NAME / "kit" / "SHA256SUMS").read_bytes()
+    ).hexdigest()
+    untested = (REPO / "deploy/carry/untested.txt").read_text().splitlines()
+    rl = built / "logs" / f"{NAME}.rehearsal.log"
+    rl.write_text(
+        "\n".join(
+            [f"KIT_ID {kit_id}", "BOX 222", "DATE 2026-12-16"]
+            + [f"PASS {s}" for s in ("install", "health", "rollback", "rerun")]
+            + [f"UNTESTED {u}" for u in untested]
+        )
+        + "\n"
+    )
+    return rl
+
+
+def _package(built: pathlib.Path) -> subprocess.CompletedProcess:
+    """Run package.sh on the shared build.
+
+    Args:
+        built: the shared build.
+
+    Returns:
+        The completed packaging.
+    """
+    env = {
+        **os.environ,
+        "CARRY_DIST": str(built / "dist"),
+        "CARRY_LOGS": str(built / "logs"),
+    }
+    return subprocess.run(
+        ["bash", str(REPO / "deploy/carry/package.sh"), NAME],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def test_package_refuses_an_unrehearsed_kit(built: pathlib.Path):
+    """No rehearsal log for this kit: no READMEs, no zip.
+
+    Args:
+        built: the shared build.
+    """
+    rl = built / "logs" / f"{NAME}.rehearsal.log"
+    rl.unlink(missing_ok=True)
+    r = _package(built)
+    assert r.returncode != 0 and "rehearse this kit first" in r.stderr
+    rl.write_text(
+        "KIT_ID 0000\nBOX 222\nPASS install\nPASS health\nPASS rollback\nPASS rerun\n"
+    )
+    r = _package(built)
+    assert r.returncode != 0 and "is for another kit" in r.stderr
+    assert not (built / "dist" / f"{NAME}.zip").exists()
+
+
+def test_package_writes_readmes_that_hold_the_contract(built: pathlib.Path):
+    """READMEs: both shas, the DONE line, STOP/DỪNG, the same commands, every untested item, <= 80 columns.
+
+    Args:
+        built: the shared build.
+    """
+    _rehearsal_log(built)
+    r = _package(built)
+    assert r.returncode == 0, r.stdout + r.stderr
+    out = built / "dist" / NAME
+    en = (out / "README.txt").read_text()
+    vi = (out / "README-vi.txt").read_text()
+    for text in (en, vi):
+        assert BASE in text and HEAD in text
+        assert f">>> DONE: traffic-ai {BASE} -> {HEAD}" in text
+        assert not re.search(r"@[A-Z_]+@", text)
+        assert max(len(line) for line in text.splitlines()) <= 80
+        assert "./kit" not in text
+    assert "STOP" in en and "DỪNG" in vi
+    pattern = r"bash kit/run\.sh(?: [a-z]+)?"
+    commands = set(re.findall(pattern, en))
+    assert commands == set(re.findall(pattern, vi)) and "bash kit/run.sh probe" in commands
+    for item in (REPO / "deploy/carry/untested.txt").read_text().splitlines():
+        assert item in en, item
+    assert (
+        "-v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock" in en
+        and "brings the old code back" in en
+    )
+    assert (built / "dist" / f"{NAME}.zip").exists()
+    line = (built / "dist" / f"{NAME}.zip.sha256").read_text().split()
+    assert line[1] == f"{NAME}.zip"
+    assert (
+        line[0]
+        == hashlib.sha256((built / "dist" / f"{NAME}.zip").read_bytes()).hexdigest()
+    )
+
+
+# ---------- kit/run.sh, with a stand-in site.sh ----------
+
+STUB_SITE = """#!/usr/bin/env bash
+echo "site.sh $* ME=$SITE_ME"
+mkdir -p "$(dirname "$0")/logs"; echo "log of $1" > "$(dirname "$0")/logs/$1-x.log"
+exit "${STUB_RC:-0}"
+"""
+
+
+def _run(tmp_path: pathlib.Path, *args: str, rc: str = "0") -> tuple:
+    """Run kit/run.sh from a carry folder whose site.sh only reports how it was called.
+
+    Args:
+        tmp_path: pytest temp dir.
+        *args: run.sh arguments.
+        rc: exit code the stand-in site.sh returns.
+
+    Returns:
+        (completed process, kit dir).
+    """
+    kit = tmp_path / "carry" / "kit"
+    kit.mkdir(parents=True, exist_ok=True)
+    (kit / "run.sh").write_text((REPO / "deploy/carry/run.sh").read_text())
+    (kit / "site.sh").write_text(STUB_SITE)
+    (kit / "CARRY").write_text("traffic-ai 6ec8b18 -> abc1234\n")
+    (kit / "SHA256SUMS").write_text("")
+    r = subprocess.run(
+        ["bash", "kit/run.sh", *args],
+        cwd=kit.parent,
+        env={**os.environ, "STUB_RC": rc},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return r, kit
+
+
+def test_run_sh_rejects_an_unknown_command(tmp_path: pathlib.Path):
+    """Only the six commands; anything else prints the usage and changes nothing.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    r, kit = _run(tmp_path, "install")
+    assert r.returncode == 2 and "bash kit/run.sh rollback" in r.stdout
+    assert not list(kit.glob("results-*"))
+
+
+def test_run_sh_defaults_to_plan_and_names_itself_in_advice(tmp_path: pathlib.Path):
+    """No argument = plan; site.sh's advice must name `bash kit/run.sh`, the command typed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    r, _ = _run(tmp_path)
+    assert "site.sh plan ME=bash kit/run.sh" in r.stdout, r.stdout
+
+
+def test_run_sh_writes_one_results_file_and_keeps_the_exit_code(tmp_path: pathlib.Path):
+    """Every command ends with kit/results-<host>-<time>.tar.gz holding logs and notes.txt.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit = tmp_path / "carry" / "kit"
+    kit.mkdir(parents=True)
+    (kit / "notes.txt").write_text("fan noise\n")
+    r, kit = _run(tmp_path, "status", rc="3")
+    assert r.returncode == 3
+    results = list(kit.glob("results-*.tar.gz"))
+    assert (
+        len(results) == 1 and f"Results file (bring it home): {results[0]}" in r.stdout
+    ), r.stdout
+    with tarfile.open(results[0]) as t:
+        names = t.getnames()
+        facts = [n for n in names if n.startswith("logs/facts-status-")]
+        text = t.extractfile(facts[0]).read().decode()
+    assert "notes.txt" in names and "logs/status-x.log" in names
+    assert (
+        "kit: traffic-ai 6ec8b18 -> abc1234" in text and "step status exit 3 in" in text
+    )
+
+
+def test_build_takes_the_code_from_an_explicit_head(tmp_path: pathlib.Path):
+    """`build.sh <base> <head>`: the name, VERSION and code.tar follow <head>, not the checkout.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    env = {**os.environ, "CARRY_DIST": str(tmp_path / "dist"), "CARRY_LOGS": str(tmp_path / "logs"),
+           "CARRY_ALLOW_DIRTY": "1"}
+    r = subprocess.run(["bash", str(REPO / "deploy/carry/build.sh"), BASE, "f534a0d"], env=env,
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+    kit = tmp_path / "dist" / f"traffic-ai-update-{BASE}-to-f534a0d" / "kit"
+    assert (kit / "VERSION").read_text().startswith("f534a0d ")
+    with tarfile.open(kit / "code.tar") as t:
+        names = [n.removeprefix("./") for n in t.getnames()]
+    assert "utils/idle_worker.py" in names and "utils/gpu_admission.py" not in names

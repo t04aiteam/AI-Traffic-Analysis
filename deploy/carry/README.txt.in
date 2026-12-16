@@ -1,0 +1,79 @@
+TRAFFIC-AI UPDATE @BASE@ -> @HEAD@ (built @DATE@)
+==========================================================
+
+STOP if the server does not run traffic-ai @BASE@. Then do not apply this.
+Run "bash kit/run.sh check" and bring home its output and kit/logs/.
+The check names the code it finds. "running code: a29522e" is fine:
+@BASE@ changed only documents, its code is a29522e's.
+
+WHAT TO BRING
+  @NAME@.zip        the update (@SIZE@), code only
+  @NAME@.zip.sha256 its checksum
+
+BEFORE YOU GO
+  - The server must run traffic-ai @BASE@ (site profile: 2026-12-16).
+  - Rehearsed on box @BOX@ on @REHEARSED@: install, health, rollback, rerun.
+  - Probe on site (the rehearsal box could not test these):
+@PROBE_ITEMS@
+
+ON SITE (about 15 minutes, no internet needed)
+  1. Unzip on the Mac or the Windows PC, not on the server. Copy the
+     whole folder to the server, unchanged (2 min):
+       scp -r @NAME@ <user>@<server>:~/
+  2. Log in as the admin user, directly (not with su or sudo -u). The
+     API runs in Docker: if the script says Docker needs root, run the
+     sudo command it prints. Never use sudo otherwise.
+  3. Run it. It shows what it found and recommends an option. Nothing
+     changes until you pick one (5 min):
+       cd ~/@NAME@
+       bash kit/run.sh
+  4. Success shows, near the end:
+       >>> DONE: traffic-ai @BASE@ -> @HEAD@
+  5. If the SSH session drops, log in again and run:
+       bash kit/run.sh status
+  6. Then measure GPU memory, with no other requests running (3 min):
+       bash kit/run.sh probe
+
+IF IT SAYS
+  "kit files are damaged"     copy the folder again (step 1)
+  ">>> STOPPED ... Nothing was changed"
+                              read the reason; do what it prints, then
+                              run step 3 again
+  "ROLLBACK" or "ROLLED BACK" the old version is back and serving;
+                              bring home the results file
+  "[WARN] running code: <commit>, not @BASE@"
+                              the server runs another version of this
+                              repo; the update still works. Write the
+                              commit in kit/notes.txt
+  "NO OPTION I CAN RECOMMEND" pick "Do nothing"; bring home the results
+  "ALREADY INSTALLED"         nothing to do; it also prints >>> DONE
+  "NOTE GPU lock: not shared" expected, see LIMITS below
+  Anything else: do not improvise. Bring home kit/logs/.
+
+UNDO LATER (if a problem shows up after you leave)
+  bash kit/run.sh rollback
+
+BRING HOME
+  The results file it prints at the end:
+    kit/results-<host>-<time>.tar.gz
+  Write anything odd you saw in kit/notes.txt; it goes in the results
+  file if you run "bash kit/run.sh status" afterwards.
+
+WHAT IT CHANGES
+  Replaces: main.py, utils/, scripts/gpu_residency_probe.py in the
+            container's /app; adds runtime.env and DEPLOYED_VERSION
+  Keeps:    the image, weights, volumes, run flags, container settings
+  After it: models leave the GPU after 60 idle seconds, so the first
+            request after a pause waits for a load (37 s on box 222)
+
+LIMITS
+  - Re-creating the container (docker rm + docker run, or compose up
+    with changes) brings the old code back: run "bash kit/run.sh" again.
+  - The GPU lock is not shared with audio-api and chi-ban until the
+    container is re-created with
+      -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock
+    (on card 1: -v /tmp/tts-gpu1.lock:<the path check prints>).
+    This update never re-creates the container. Until then each model
+    load still checks free GPU memory first, but can race another load.
+  - c09 has two L40s. The check lists both and names the lock flag for
+    the card the container uses.
