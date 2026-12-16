@@ -1,9 +1,11 @@
 """Progress beats from the inference worker to its supervisor (the hang watchdog).
 
-The supervisor creates an 8-byte file and passes its path in MODEL_BEAT_FILE. Every
-model load and call writes `time.monotonic()` into it through a shared mmap, so a beat
-costs one struct pack and no system call. CLOCK_MONOTONIC is system-wide, so the
-supervisor compares it with its own clock. Without MODEL_BEAT_FILE a beat does nothing.
+The supervisor creates a small file and passes its path in MODEL_BEAT_FILE. The worker
+writes two values into it through a shared mmap: the `time.monotonic()` of its last
+beat, and how many model calls are running now. The watchdog only counts silence while a
+model call runs, so a slow upload or download around the call is never taken for a hang.
+CLOCK_MONOTONIC is system-wide, so the supervisor compares the beat with its own clock.
+Without MODEL_BEAT_FILE, beats and calls do nothing.
 """
 
 import mmap
@@ -11,13 +13,16 @@ import os
 import struct
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Optional
 
-BEAT = struct.Struct("d")
+BEAT = struct.Struct("dq")  # last beat (monotonic seconds), model calls running
 
 _lock = threading.Lock()
 _map: Optional[mmap.mmap] = None
 _opened = False
+_calls = 0
 
 
 def _open() -> Optional[mmap.mmap]:
@@ -37,20 +42,49 @@ def _open() -> Optional[mmap.mmap]:
     return _map
 
 
+def _write(shared: mmap.mmap) -> None:
+    BEAT.pack_into(shared, 0, time.monotonic(), _calls)
+
+
 def beat() -> None:
     """Record that inference made progress now."""
     shared = _map if _opened else _open()
     if shared is not None:
-        BEAT.pack_into(shared, 0, time.monotonic())
+        with _lock:
+            _write(shared)
 
 
-def read(shared: mmap.mmap) -> float:
-    """Return the last beat time written into a beat map (0.0 before the first).
+@contextmanager
+def calling() -> Iterator[None]:
+    """Mark a model call as running, with a beat as it starts and as it ends.
+
+    Yields:
+        None.
+    """
+    global _calls
+    shared = _map if _opened else _open()
+    with _lock:
+        _calls += 1
+        if shared is not None:
+            _write(shared)
+    try:
+        yield
+    finally:
+        with _lock:
+            _calls -= 1
+            if shared is not None:
+                _write(shared)
+
+
+def read(shared: mmap.mmap) -> tuple[float, int]:
+    """Read a beat map.
 
     Args:
         shared: map of a beat file.
 
     Returns:
-        A `time.monotonic()` value.
+        The last beat as a `time.monotonic()` value (0.0 before the first), and the
+        number of model calls running.
     """
-    return BEAT.unpack_from(shared, 0)[0]
+    last, calls = BEAT.unpack_from(shared, 0)
+    return last, calls

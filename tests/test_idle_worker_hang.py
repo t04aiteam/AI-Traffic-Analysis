@@ -7,6 +7,7 @@ Failure modes covered:
 3. GPU_WORKER_TIMEOUT_SECONDS=0 never kills.
 4. Idle time before a request does not count: a worker that sat unused for longer than
    the timeout is not killed by the next short call (the clock starts with the call).
+5. Slow work outside a model call (uploads, decoding) is never taken for a hang.
 """
 
 import os
@@ -93,3 +94,10 @@ def test_zero_timeout_never_kills() -> None:
     for client in _client(0):
         response = client.post("/predict/hang", params={"seconds": 2.5})
         assert response.status_code == 200
+
+
+def test_slow_work_outside_a_model_call_is_not_a_hang(watched: TestClient) -> None:
+    first = watched.post("/predict/pid").json()["pid"]
+    response = watched.post("/predict/slow-io", params={"seconds": 2.5})
+    assert response.status_code == 200
+    assert response.json()["pid"] == first

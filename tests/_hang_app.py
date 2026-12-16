@@ -1,6 +1,7 @@
 """A stand-in inference worker for the hang watchdog tests (served by utils.idle_worker).
 
-Routes beat the way model calls do (utils.progress.beat), or stop beating to hang.
+Routes run model calls the way utils.idle_model does (utils.progress.calling), then
+beat, stop beating to hang, or do slow work outside any model call.
 """
 
 import os
@@ -8,7 +9,7 @@ import time
 
 from fastapi import FastAPI
 
-from utils.progress import beat
+from utils.progress import beat, calling
 
 app = FastAPI()
 
@@ -40,13 +41,14 @@ def pid() -> dict:
     Returns:
         The worker's pid.
     """
-    beat()
+    with calling():
+        pass
     return {"pid": os.getpid()}
 
 
 @app.post("/predict/hang")
 def hang(seconds: float = 3600) -> dict:
-    """A model call that stops making progress (one beat, then silence).
+    """A model call that stops making progress.
 
     Args:
         seconds: how long to stay silent.
@@ -54,14 +56,14 @@ def hang(seconds: float = 3600) -> dict:
     Returns:
         The worker's pid, if it survives.
     """
-    beat()
-    time.sleep(seconds)
+    with calling():
+        time.sleep(seconds)
     return {"pid": os.getpid()}
 
 
 @app.post("/predict/beat")
 def beating(seconds: float) -> dict:
-    """A long call that keeps making progress.
+    """A long model call that keeps making progress.
 
     Args:
         seconds: how long to run.
@@ -70,7 +72,24 @@ def beating(seconds: float) -> dict:
         The worker's pid.
     """
     end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        beat()
-        time.sleep(0.1)
+    with calling():
+        while time.monotonic() < end:
+            beat()
+            time.sleep(0.1)
+    return {"pid": os.getpid()}
+
+
+@app.post("/predict/slow-io")
+def slow_io(seconds: float) -> dict:
+    """Slow work outside any model call, like decoding a large upload.
+
+    Args:
+        seconds: how long it takes.
+
+    Returns:
+        The worker's pid.
+    """
+    with calling():
+        pass
+    time.sleep(seconds)
     return {"pid": os.getpid()}

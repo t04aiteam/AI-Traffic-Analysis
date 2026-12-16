@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -135,20 +136,29 @@ def _open_lock(path: str) -> int:
         An open file descriptor.
 
     Raises:
-        GpuBusy: when the file can be neither opened nor created.
+        GpuBusy: when the file can be neither opened nor created, or is a symlink or
+            anything but a regular file (another local user could plant one in /tmp).
     """
+    # No symlinks, no blocking open of a planted FIFO, not inherited by children.
+    flags = os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
-        # Read-only first: /tmp is sticky, and another user's file refuses O_CREAT.
-        return os.open(path, os.O_RDONLY)
-    except FileNotFoundError:
         try:
-            fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
-            os.fchmod(fd, 0o666)
-            return fd
-        except OSError as exc:
-            raise GpuBusy(f"GPU startup lock {path}: {exc}") from exc
+            # Read-only first: /tmp is sticky, and another user's file refuses O_CREAT.
+            fd = os.open(path, os.O_RDONLY | flags)
+        except FileNotFoundError:
+            try:
+                fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | flags, 0o666)
+            except FileExistsError:  # another service created it just now
+                fd = os.open(path, os.O_RDONLY | flags)
+            else:
+                os.fchmod(fd, 0o666)  # the other services run as other users
+        regular = stat.S_ISREG(os.fstat(fd).st_mode)
     except OSError as exc:
         raise GpuBusy(f"GPU startup lock {path}: {exc}") from exc
+    if not regular:
+        os.close(fd)
+        raise GpuBusy(f"GPU startup lock {path}: not a regular file")
+    return fd
 
 
 class GpuAdmission:
@@ -240,7 +250,13 @@ class GpuAdmission:
                     break
                 except BlockingIOError:
                     if time.monotonic() - t0 >= self.wait_s:
-                        self._log(name, None, self.need(name), time.monotonic() - t0, "refused")
+                        self._log(
+                            name,
+                            None,
+                            self.need(name),
+                            time.monotonic() - t0,
+                            "refused",
+                        )
                         raise GpuBusy(
                             f"another service is still loading onto GPU {self.gpu} "
                             f"after {self.wait_s:g} s ({self.lock_path})"
@@ -259,7 +275,11 @@ class GpuAdmission:
             with self._paid_lock:
                 self._context_paid = True
             self._log(
-                name, free, need, waited, "unknown" if need and free is None else "loaded"
+                name,
+                free,
+                need,
+                waited,
+                "unknown" if need and free is None else "loaded",
             )
         finally:
             os.close(fd)  # closing the descriptor releases the flock

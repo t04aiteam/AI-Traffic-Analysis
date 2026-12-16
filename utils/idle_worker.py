@@ -1,10 +1,12 @@
 """Keep CUDA in one disposable API worker behind a private Unix socket.
 
 The worker exits after `idle` seconds without requests, so its CUDA context leaves the
-GPU. With `hang_s` > 0 a watchdog also kills it (SIGKILL, then reap) when requests are
-in flight and its models made no progress for `hang_s` seconds: every model load and
-call beats through a shared file (utils/progress.py). The requests in flight get a 503
-with Retry-After, and the next request starts a fresh worker.
+GPU. With `hang_s` > 0 a watchdog also kills it (SIGKILL, then reap) while a model call
+runs and makes no progress for `hang_s` seconds: every model load and call beats
+through a shared file (utils/progress.py), which also counts the calls running, so
+time spent outside model calls (uploads, decoding, responses) never counts. The
+requests in flight get a 503 with Retry-After, and the next request starts a fresh
+worker.
 """
 
 import asyncio
@@ -90,9 +92,6 @@ class IdleWorker:
         self.watch_task: asyncio.Task | None = None
         self.lock = asyncio.Lock()
         self.active = 0
-        # When requests last went from none to some: a hang counts from here or
-        # from the last beat, whichever is later.
-        self.busy_since = 0.0
         self.last_health = {}
         self.config = None
 
@@ -209,8 +208,9 @@ class IdleWorker:
             await asyncio.sleep(period)
             if not self.active or proc is not self.process or not self.beats:
                 continue
-            stalled = time.monotonic() - max(progress.read(self.beats), self.busy_since)
-            if stalled <= self.hang_s:
+            last, calls = progress.read(self.beats)
+            stalled = time.monotonic() - last
+            if not calls or stalled <= self.hang_s:
                 continue
             async with self.lock:
                 if proc is self.process and proc.returncode is None:
@@ -293,8 +293,6 @@ class IdleWorker:
             RuntimeError: the same, from the transport.
             asyncio.TimeoutError: the same, on a timed-out read.
         """
-        if not self.active:
-            self.busy_since = time.monotonic()
         self.active += 1
         if self.timer:
             self.timer.cancel()

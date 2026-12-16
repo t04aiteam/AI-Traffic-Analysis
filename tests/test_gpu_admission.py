@@ -32,7 +32,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _gate(
-    path: Path, free: Callable[[str], Optional[int]] = lambda gpu: 100_000, wait_s: float = 5.0, **needs: int
+    path: Path,
+    free: Callable[[str], Optional[int]] = lambda gpu: 100_000,
+    wait_s: float = 5.0,
+    **needs: int,
 ) -> GpuAdmission:
     """Build an admission gate on a private lock file.
 
@@ -150,7 +153,10 @@ def test_log_line_names_gpu_free_need_and_result(
     with pytest.raises(GpuBusy):
         with _gate(tmp_path / "l", free=lambda gpu: 10, m=1000).admit("m"):
             pass
-    assert "gpu admission gpu=0 slot=m free=5000 need=1000 waited=0.0s result=loaded" in caplog.text
+    assert (
+        "gpu admission gpu=0 slot=m free=5000 need=1000 waited=0.0s result=loaded"
+        in caplog.text
+    )
     assert "result=loaded" in caplog.text and "result=refused" in caplog.text
 
 
@@ -163,6 +169,29 @@ def test_missing_lock_file_is_created_world_writable(tmp_path: Path) -> None:
     finally:
         os.umask(old)
     assert stat.S_IMODE(lock.stat().st_mode) == 0o666
+
+
+def test_a_symlink_at_the_lock_path_is_refused_and_its_target_untouched(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "victim"
+    lock = tmp_path / "tts-gpu0.lock"
+    lock.symlink_to(target)  # dangling: a plain O_CREAT would create the target 0666
+    with pytest.raises(GpuBusy), _gate(lock, m=0).admit("m"):
+        pass
+    assert not target.exists()
+    target.write_text("x")
+    target.chmod(0o600)
+    with pytest.raises(GpuBusy), _gate(lock, m=0).admit("m"):
+        pass
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+
+def test_a_fifo_at_the_lock_path_is_refused_without_blocking(tmp_path: Path) -> None:
+    lock = tmp_path / "tts-gpu0.lock"
+    os.mkfifo(lock)
+    with pytest.raises(GpuBusy), _gate(lock, m=0).admit("m"):
+        pass
 
 
 def test_free_mib_asks_nvidia_smi_for_that_gpu(

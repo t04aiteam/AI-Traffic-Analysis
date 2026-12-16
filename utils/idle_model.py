@@ -18,7 +18,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
 from typing import Any, Callable, Iterator, Optional, Set
 
-from utils.progress import beat
+from utils.progress import beat, calling
 
 log = logging.getLogger(__name__)
 
@@ -163,13 +163,11 @@ class IdleModel:
         Returns:
             Whatever the model returns.
         """
-        with self._lock:
-            beat()
+        with self._lock, calling():
             try:
                 return self._get()(*args, **kwargs)
             finally:
                 self._last_used = self._clock()
-                beat()
 
     def __getattr__(self, name: str) -> Any:
         """Forward attribute access; methods run under the lock against the live model.
@@ -200,13 +198,11 @@ class IdleModel:
             Returns:
                 Whatever the method returns.
             """
-            with self._lock:
-                beat()
+            with self._lock, calling():
                 try:
                     return getattr(self._get(), name)(*args, **kwargs)
                 finally:
                     self._last_used = self._clock()
-                    beat()
 
         return locked
 
