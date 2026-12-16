@@ -326,3 +326,30 @@ def test_request_scope_releases_on_error_and_counts_once():
             assert slot._holds == 1
             raise ValueError
     assert slot._holds == 0
+
+
+@pytest.mark.parametrize("start", ["call", "attribute", "warm"])
+def test_a_load_counts_as_model_work_for_the_hang_watchdog(start: str) -> None:
+    from utils import progress
+
+    seen = []
+
+    class Model:
+        size = 1
+
+        def __call__(self) -> None:
+            return None
+
+    def make() -> Model:
+        seen.append(progress._calls)
+        return Model()
+
+    slot = IdleModel("t", make, idle_s=0, release=lambda: None)
+    if start == "call":
+        slot()
+    elif start == "attribute":
+        assert slot.size == 1
+    else:
+        slot.warm()
+    assert seen and seen[0] >= 1
+    assert progress._calls == 0

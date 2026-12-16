@@ -18,7 +18,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
 from typing import Any, Callable, Iterator, Optional, Set
 
-from utils.progress import beat, calling
+from utils.progress import calling
 
 log = logging.getLogger(__name__)
 
@@ -133,10 +133,10 @@ class IdleModel:
             scope.add(self)
         if self._model is None:
             t0 = time.monotonic()
-            beat()
-            with self._admit(self.name):  # raises GpuBusy -> nothing loaded
+            # A load is model work for the hang watchdog wherever it starts
+            # (a call, an attribute lookup or the startup preload).
+            with calling(), self._admit(self.name):  # GpuBusy -> nothing loaded
                 model = self._factory()  # raises -> slot stays empty
-            beat()
             self._model = model
             self.loads += 1
             log.info(
