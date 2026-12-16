@@ -31,19 +31,23 @@ log = logging.getLogger("utils.idle_model")
 
 RETRY_AFTER_SECONDS = 30
 
-# Free MiB each slot's load needs: its weights plus the first inference's peak, measured
-# with nvidia-smi on box 222 (RTX 3090). See DEVLOG 2026-12-16 for how.
+# Free MiB each slot's load needs. Box 222 (RTX 3090), 2026-12-16, one process per slot,
+# peak nvidia-smi MiB of the process over load + first inference on a 1280x720 frame,
+# minus the CUDA context (torch + paddle: 300 MiB), then +50% because a real worker
+# with all four slots reached 1178 MiB against 918 MiB summed here (bigger images).
 NEED_MIB: Mapping[str, int] = {
-    "context": 400,
-    "vehicle_detector": 300,
-    "plate_detector": 300,
-    "ocr_paddle": 1200,
-    "ocr_ppv6": 1200,
-    "dual_ppocr": 1200,
+    "context": 300,  # measured 300
+    "vehicle_detector": 150,  # measured 100
+    "plate_detector": 200,  # measured 112
+    "ocr_ppv6": 650,  # measured 406
+    "ocr_paddle": 650,  # measured 406 (builds the same PP-OCRv6 pipeline)
+    "dual_ppocr": 650,  # the PP-OCRv6 pipeline again
+    # fast-plate-ocr on onnxruntime: ran on CPU on box 222 (no CUDA provider there), so
+    # its GPU arena is unmeasured; 300 is an estimate.
     "ocr_fpo": 300,
     "dual_fpo": 300,
 }
-DEFAULT_NEED_MIB = 1000  # a slot missing from the table (e.g. an SR engine)
+DEFAULT_NEED_MIB = 1000  # a slot missing from the table (an SR engine): unmeasured
 
 
 class GpuBusy(RuntimeError):
@@ -236,16 +240,17 @@ class GpuAdmission:
                     break
                 except BlockingIOError:
                     if time.monotonic() - t0 >= self.wait_s:
-                        self._log(name, None, self.need(name), t0, "refused")
+                        self._log(name, None, self.need(name), time.monotonic() - t0, "refused")
                         raise GpuBusy(
                             f"another service is still loading onto GPU {self.gpu} "
                             f"after {self.wait_s:g} s ({self.lock_path})"
                         ) from None
                     time.sleep(0.2)
+            waited = time.monotonic() - t0  # the lock wait only, not the load
             need = self.need(name)
             free = self._smi(self.gpu) if need else None
             if need and free is not None and free < need:
-                self._log(name, free, need, t0, "refused")
+                self._log(name, free, need, waited, "refused")
                 raise GpuBusy(
                     f"GPU {self.gpu} has {free} MiB free, this load needs {need} MiB "
                     f"({name}); try again later"
@@ -254,13 +259,13 @@ class GpuAdmission:
             with self._paid_lock:
                 self._context_paid = True
             self._log(
-                name, free, need, t0, "unknown" if need and free is None else "loaded"
+                name, free, need, waited, "unknown" if need and free is None else "loaded"
             )
         finally:
             os.close(fd)  # closing the descriptor releases the flock
 
     def _log(
-        self, name: str, free: Optional[int], need: int, t0: float, result: str
+        self, name: str, free: Optional[int], need: int, waited: float, result: str
     ) -> None:
         log.log(
             logging.WARNING if result != "loaded" else logging.INFO,
@@ -269,6 +274,6 @@ class GpuAdmission:
             name,
             "unknown" if free is None else free,
             need,
-            time.monotonic() - t0,
+            waited,
             result,
         )

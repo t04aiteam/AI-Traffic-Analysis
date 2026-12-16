@@ -146,11 +146,11 @@ def test_log_line_names_gpu_free_need_and_result(
 ) -> None:
     caplog.set_level("INFO", logger="utils.idle_model")
     with _gate(tmp_path / "l", free=lambda gpu: 5000, m=1000).admit("m"):
-        pass
+        time.sleep(0.5)  # a slow load is not lock wait
     with pytest.raises(GpuBusy):
         with _gate(tmp_path / "l", free=lambda gpu: 10, m=1000).admit("m"):
             pass
-    assert "gpu admission gpu=0 slot=m free=5000 need=1000" in caplog.text
+    assert "gpu admission gpu=0 slot=m free=5000 need=1000 waited=0.0s result=loaded" in caplog.text
     assert "result=loaded" in caplog.text and "result=refused" in caplog.text
 
 
