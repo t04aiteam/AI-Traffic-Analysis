@@ -119,4 +119,11 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   The inference worker exits after 60 idle seconds, releasing CUDA and clearing tracking.
   The next prediction starts a new worker and reloads models.
   An environment variable set on the container or program always wins over that file.
+- The GPU is shared with audio-api and chi-ban. Before a model goes onto the GPU, the API takes
+  the lock file `/tmp/tts-gpu0.lock` that the other two also use, and checks that the card has
+  enough free memory. If it does not, that request gets `503` with `Retry-After: 30` and nothing
+  is loaded. `bash site.sh check` says whether the container can see the host's lock file; if
+  it cannot, the memory check still works but a load can race the other services. A model
+  call stuck for 10 minutes (`GPU_WORKER_TIMEOUT_SECONDS=600`) kills the inference process,
+  which frees its GPU memory; that request gets `503` and the next one starts a new process.
 - Backups of the replaced code are in `backups/`, one folder per update.

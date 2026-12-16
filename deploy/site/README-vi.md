@@ -117,4 +117,11 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 - Cấu hình nằm trong `runtime.env` cạnh `main.py` (cần HTTPX). Sau 60 giây nghỉ, tiến trình con
   thoát, giải phóng CUDA và xóa trạng thái theo dõi xe. Yêu cầu tiếp theo sẽ tải lại mô hình. Biến môi trường đặt trực tiếp trên container hay chương trình luôn được ưu tiên hơn
   file này.
+- GPU dùng chung với audio-api và chi-ban. Trước khi nạp mô hình lên GPU, API lấy file khóa
+  `/tmp/tts-gpu0.lock` mà hai dịch vụ kia cũng dùng, rồi kiểm tra GPU còn đủ bộ nhớ trống. Nếu
+  không đủ, yêu cầu đó nhận `503` kèm `Retry-After: 30` và không nạp gì. `bash site.sh check` cho
+  biết container có thấy file khóa của máy chủ không; nếu không, việc kiểm tra bộ nhớ vẫn chạy
+  nhưng có thể nạp cùng lúc với dịch vụ khác. Một lần gọi mô hình bị treo 10 phút
+  (`GPU_WORKER_TIMEOUT_SECONDS=600`) sẽ làm tiến trình suy luận bị dừng hẳn, giải phóng bộ nhớ
+  GPU; yêu cầu đó nhận `503`, yêu cầu tiếp theo chạy tiến trình mới.
 - Bản sao lưu mã cũ nằm trong `backups/`, mỗi lần cập nhật một thư mục.
