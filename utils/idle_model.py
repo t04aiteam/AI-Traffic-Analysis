@@ -14,9 +14,11 @@ import gc
 import logging
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
 from typing import Any, Callable, Iterator, Optional, Set
+
+from utils.progress import calling
 
 log = logging.getLogger(__name__)
 
@@ -32,9 +34,6 @@ def request_scope() -> Iterator[None]:
 
     A slot joins the scope on its first call inside it, so overlapping requests only
     pin the models they run; a model nobody calls still idles out.
-
-    Yields:
-        None.
     """
     used: Set["IdleModel"] = set()
     token = _request_slots.set(used)
@@ -78,6 +77,7 @@ class IdleModel:
         idle_s: float,
         release: Callable[[], None] = release_gpu_caches,
         clock: Callable[[], float] = time.monotonic,
+        admit: Optional[Callable[[str], AbstractContextManager[None]]] = None,
     ) -> None:
         """Create an empty slot; nothing loads until first use.
 
@@ -87,12 +87,15 @@ class IdleModel:
             idle_s: seconds unused before unload; 0 or less keeps it loaded forever.
             release: called after a model is dropped, to return allocator caches.
             clock: monotonic time source (tests pass a fake).
+            admit: wraps each load (GPU lock + free-memory check, see
+                utils/gpu_admission.py); None loads without a gate (CPU).
         """
         self.name = name
         self._factory = factory
         self._idle_s = float(idle_s)
         self._release = release
         self._clock = clock
+        self._admit = admit or (lambda _name: nullcontext())
         self._lock = threading.RLock()
         self._model: Optional[Any] = None
         self._last_used = clock()
@@ -130,7 +133,10 @@ class IdleModel:
             scope.add(self)
         if self._model is None:
             t0 = time.monotonic()
-            model = self._factory()  # raises -> slot stays empty
+            # A load is model work for the hang watchdog wherever it starts
+            # (a call, an attribute lookup or the startup preload).
+            with calling(), self._admit(self.name):  # GpuBusy -> nothing loaded
+                model = self._factory()  # raises -> slot stays empty
             self._model = model
             self.loads += 1
             log.info(
@@ -157,7 +163,7 @@ class IdleModel:
         Returns:
             Whatever the model returns.
         """
-        with self._lock:
+        with self._lock, calling():
             try:
                 return self._get()(*args, **kwargs)
             finally:
@@ -192,7 +198,7 @@ class IdleModel:
             Returns:
                 Whatever the method returns.
             """
-            with self._lock:
+            with self._lock, calling():
                 try:
                     return getattr(self._get(), name)(*args, **kwargs)
                 finally:

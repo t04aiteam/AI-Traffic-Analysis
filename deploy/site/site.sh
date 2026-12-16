@@ -503,6 +503,28 @@ reboot_report() {
 
 BOOT_DIR="${HOME:-/nonexistent}/.traffic-ai-boot"
 BOOT_MARK="# traffic-ai site kit autostart"
+gpu_lock_report() {  # read-only: does the API's GPU load lock reach the host file audio-api and chi-ban use?
+  local host="/tmp/tts-gpu0.lock" lock src dst
+  if [ "$KIND" != docker ]; then
+    say "  GPU lock: $host on this host, shared with the other GPU services (audio-api, chi-ban)"; return 0
+  fi
+  lock="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | sed -n 's/^GPU_LOCK_PATH=//p' | tail -1)"
+  lock="${lock:-$host}"
+  while IFS='|' read -r src dst; do
+    [ -n "$dst" ] || continue
+    case "$lock" in
+      "$dst"|"$dst"/*) if [ "$src${lock#"$dst"}" = "$host" ]; then
+          ok "GPU lock shared with the host: $src is mounted at $dst (audio-api and chi-ban use $host)"; return 0
+        fi ;;
+    esac
+  done < <(docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{println}}{{end}}' "$C")
+  say "  NOTE GPU lock: not shared with audio-api and chi-ban (inside the container, $lock is its own file)."
+  say "       Each model load still checks free GPU memory first, but it can race another service's load."
+  say "       To share it the next time the container is re-created (this kit never re-creates it):"
+  say "         on the host, once: touch $host && chmod 666 $host"
+  say "         docker run ... -v $host:$host ..."
+}
+
 cron_ready() {  # 0 = an @reboot line would run here; else PROBLEM says why
   command -v crontab >/dev/null || { PROBLEM="there is no crontab command on this server"; return 1; }
   [ -n "${SITE_ASSUME_CRON:-}" ] && return 0   # tests: containers have no cron service
@@ -647,6 +669,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   fi
   say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
   reboot_report
+  gpu_lock_report
   last_backup="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; last_backup="${last_backup%/}"
   pending=""; for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && pending="${M%/IN_PROGRESS}"; done
 

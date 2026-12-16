@@ -20,6 +20,8 @@ case "$1" in
       *AutoRemove*) echo "${STUB_RM:-false}" ;;
       *WorkingDir*) echo /app ;;
       *Config.Image*) echo img ;;
+      *Mounts*) printf "%b" "${STUB_MOUNTS:-}" ;;
+      *Config.Env*) printf "%b" "${STUB_ENV:-}" ;;
     esac
     exit 0 ;;
   exec)
@@ -340,3 +342,42 @@ def test_systemd_service_falls_back_to_the_old_process_when_it_does_not_come_up(
     assert log == ["systemctl daemon-reload", "systemctl enable --now traffic-ai-api.service",
                    "systemctl disable --now traffic-ai-api.service", "systemctl daemon-reload",
                    f"restart_native {boot}"], log
+
+
+def _check(tmp_path: pathlib.Path, **stub: str) -> str:
+    """Run `site.sh check` against the stub docker with a healthy, idle container.
+
+    Args:
+        tmp_path: pytest temp dir.
+        **stub: extra STUB_* settings for the stub docker.
+
+    Returns:
+        What check printed.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    for p in (kit / "backups").iterdir():
+        (p / "IN_PROGRESS").unlink()
+    env.pop("SITE_DETACHED")
+    env.update(stub)
+    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60)
+    return r.stdout
+
+
+def test_check_says_when_the_gpu_lock_is_not_shared_with_the_host(tmp_path: pathlib.Path):
+    out = _check(tmp_path, STUB_MOUNTS=r"/srv/weights|/app/weights\n")
+    assert "NOTE GPU lock: not shared with audio-api and chi-ban" in out, out
+    assert "-v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock" in out
+
+
+def test_check_sees_a_shared_gpu_lock_file_mount(tmp_path: pathlib.Path):
+    out = _check(tmp_path, STUB_MOUNTS=r"/tmp/tts-gpu0.lock|/tmp/tts-gpu0.lock\n")
+    assert "GPU lock shared with the host" in out, out
+
+
+def test_check_sees_a_shared_lock_dir_named_by_gpu_lock_path(tmp_path: pathlib.Path):
+    out = _check(
+        tmp_path,
+        STUB_ENV=r"GPU_LOCK_PATH=/host-tmp/tts-gpu0.lock\n",
+        STUB_MOUNTS=r"/tmp|/host-tmp\n",
+    )
+    assert "GPU lock shared with the host: /tmp is mounted at /host-tmp" in out, out

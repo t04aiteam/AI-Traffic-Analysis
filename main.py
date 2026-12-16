@@ -48,13 +48,18 @@ if not _idle_log.handlers:
     _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     _idle_log.addHandler(_h)
 
+from utils.gpu_admission import GpuBusy
 from utils.idle_model import request_scope
 
 worker = None
 if os.getenv("MODEL_IDLE_WORKER") == "1" and float(os.getenv("MODEL_IDLE_UNLOAD_S", "0")) > 0:
     from utils.idle_worker import IdleWorker, WorkerRoutes
 
-    worker = IdleWorker(float(os.environ["MODEL_IDLE_UNLOAD_S"]))
+    worker = IdleWorker(
+        float(os.environ["MODEL_IDLE_UNLOAD_S"]),
+        # Kill a worker whose models made no progress for this long (0 = never).
+        hang_s=float(os.getenv("GPU_WORKER_TIMEOUT_SECONDS", "600")),
+    )
 else:
     from utils.traffic_analysis import TrafficAnalysisService
 
@@ -449,7 +454,7 @@ async def predict_frame(
 
         return PredictionResponse(detections=detections, frame_count=frame_number)
 
-    except (HTTPException, ImageTooLarge):
+    except (HTTPException, ImageTooLarge, GpuBusy):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
@@ -527,6 +532,24 @@ async def _image_too_large(request: Request, exc: ImageTooLarge) -> JSONResponse
         JSONResponse with status 413.
     """
     return JSONResponse(status_code=413, content={"detail": str(exc)})
+
+
+@app.exception_handler(GpuBusy)
+async def _gpu_busy(request: Request, exc: GpuBusy) -> JSONResponse:
+    """Answer a model load the GPU cannot take now with a 503 and Retry-After.
+
+    Args:
+        request: the request.
+        exc: the error.
+
+    Returns:
+        JSONResponse with status 503.
+    """
+    return JSONResponse(
+        status_code=503,
+        content={"detail": str(exc)},
+        headers={"Retry-After": str(exc.retry_after)},
+    )
 
 
 def _pixels_message() -> str:
@@ -948,6 +971,8 @@ def predict_batch(
                 outputs.append(
                     (f"{stem}_pred.mp4", _annotate_video(payload, stride), "video/mp4")
                 )
+        except GpuBusy:
+            raise
         except Exception as e:
             logger.warning("Skipping %s: %s", name, e)
 
@@ -1060,6 +1085,8 @@ def predict_plates_batch(files: List[UploadFile] = File(...)):
             if not ok:
                 continue
             results.append((raw_name, buf.tobytes()))
+        except GpuBusy:
+            raise
         except Exception as e:
             logger.warning("Skipping %s: %s", upload.filename, e)
             continue
@@ -1383,6 +1410,8 @@ def predict_plates_auto(
             continue
         try:
             results.append(_auto_one(name, img))
+        except GpuBusy:  # the GPU is full: the whole request is a 503, not per-image errors
+            raise
         except Exception:  # one bad image must not sink the batch
             logger.exception("plates/auto failed on %s", name)
             results.append(

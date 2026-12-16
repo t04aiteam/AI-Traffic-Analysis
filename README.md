@@ -273,6 +273,10 @@ export MODEL_IDLE_WORKER=0      # 1 with a positive timeout exits the GPU worker
 export MODEL_IDLE_UNLOAD_S=0    # Unload a model after N idle seconds, reload on next use (0 = never; GPU prod: 60)
 export MODEL_PRELOAD=true      # Load detectors + primary OCR at startup (false: first request pays the load)
 export YOLO_OFFLINE=true       # No ultralytics analytics/online checks (sites with spotty internet)
+export GPU_WORKER_TIMEOUT_SECONDS=600  # Kill the idle worker when a model call makes no progress this long (0 = never)
+export GPU_LOCK_PATH=           # GPU load lock shared with audio-api and chi-ban (default /tmp/tts-gpu<N>.lock)
+export GPU_LOCK_WAIT_SECONDS=120  # How long a load waits for another service's load before a 503
+export GPU_NEED_MIB_PLATE_DETECTOR=  # Free MiB a slot needs before it loads (defaults in utils/gpu_admission.py; 0 = no check)
 
 # Language
 export LANG=en                 # Options: en, vi, es, fr
