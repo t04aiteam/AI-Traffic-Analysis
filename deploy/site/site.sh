@@ -19,6 +19,10 @@
 set -uo pipefail
 
 KIT="$(cd "$(dirname "$0")" && pwd)"
+ME="${SITE_ME:-bash $0}"   # the command the operator types, for advice; a carry's kit/run.sh sets it
+# In a carry (deploy/carry/build.sh) this file is kit/site.sh, next to CARRY, BASE and
+# known_code.txt: check and apply then name the commit whose code runs, stop when it is no
+# commit of this repo, and end a successful apply with ">>> DONE: <CARRY>".
 # Only basic shell tools are needed on the host (no tar, unzip, python, seq or sha256sum):
 # the code is unpacked and checked by the API's own python.
 missing=""
@@ -40,7 +44,7 @@ if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-
   printf '(runs in the background; safe if this SSH session drops. Log: %s)\n' "$LOG"
   tail -n +1 -f "$LOG" & tailpid=$!
   i=0; while [ ! -f "$RC" ] && [ $i -lt 2400 ]; do sleep 1; i=$((i+1)); done
-  if [ ! -f "$RC" ]; then kill "$tailpid" 2>/dev/null; echo ">>> still running after 40 min; check later with: bash $0 status"; exit 1; fi
+  if [ ! -f "$RC" ]; then kill "$tailpid" 2>/dev/null; echo ">>> still running after 40 min; check later with: $ME status"; exit 1; fi
   sleep 1; kill "$tailpid" 2>/dev/null
   exit "$(cat "$RC")"
 fi
@@ -57,6 +61,8 @@ say()  { printf '%s\n' "$*"; }
 ok()   { printf '  [ OK ] %s\n' "$*"; }
 bad()  { printf '  [FAIL] %s\n' "$*"; }
 die()  { printf '\n>>> STOPPED: %s\n>>> Nothing was changed by this step. Log: %s\n' "$*" "$LOG"; exit 1; }
+carry_done() { [ -f "$KIT/CARRY" ] && say ">>> DONE: $(head -1 "$KIT/CARRY")"; return 0; }  # a carry's success line
+CODE=""; CODE_KIND=""; BASE_NAME=""; CUDA_PROBLEM=""
 
 usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 case "$MODE" in plan|check|apply|rollback|status|probe|boot) ;; *) usage ;; esac
@@ -121,7 +127,7 @@ KIND=""; PROBLEM=""; C=""; CID=""; NAME=""; APPDIR=""; PY=""; APP_PID=""; APP_UI
 docker_usable() {
   command -v docker >/dev/null || return 1
   local err; err="$(docker ps -q 2>&1 >/dev/null)" && return 0
-  case "$err" in *permission*|*denied*) PROBLEM="docker needs root here. Re-run with sudo: sudo bash $0 $*" ;; esac
+  case "$err" in *permission*|*denied*) PROBLEM="docker needs root here. Re-run with sudo: sudo $ME $*" ;; esac
   return 1
 }
 
@@ -140,7 +146,7 @@ find_docker() {  # 0 = found; 1 = no container on the port (PROBLEM empty) or a 
     local names n; names="$(docker ps --filter "publish=$PORT" --format '{{.Names}}')"
     n="$(printf '%s' "$names" | grep -c . || true)"
     [ "$n" = 0 ] && return 1
-    [ "$n" = 1 ] || { PROBLEM="several containers publish port $PORT ($names). Pick one: CONTAINER=<name> bash $0 $MODE"; return 1; }
+    [ "$n" = 1 ] || { PROBLEM="several containers publish port $PORT ($names). Pick one: CONTAINER=<name> $ME $MODE"; return 1; }
     C="$names"
   fi
   docker inspect "$C" >/dev/null 2>&1 || { PROBLEM="container '$C' does not exist"; return 1; }
@@ -198,7 +204,7 @@ find_native() {
   hex="$(printf '%04X' "$PORT")"
   port_busy || return 1
   pids="$(listen_pids)"
-  [ -n "$pids" ] || { PROBLEM="something listens on port $PORT but this user cannot see which program. Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  [ -n "$pids" ] || { PROBLEM="something listens on port $PORT but this user cannot see which program. Re-run with sudo: sudo $ME $MODE"; return 1; }
   for p in $pids; do  # uvicorn workers share the socket: keep the one whose parent is not in the set
     pp="$(sed -n 's/^PPid:[[:space:]]*//p' "/proc/$p/status" 2>/dev/null)"
     grep -qx "$pp" <<<"$pids" || top="$top $p"
@@ -206,11 +212,11 @@ find_native() {
   set -- $top
   [ $# = 1 ] || { PROBLEM="several programs listen on port $PORT (pids:$top)"; return 1; }
   APP_PID="$1"
-  grep -q docker "/proc/$APP_PID/cgroup" 2>/dev/null && { PROBLEM="port $PORT belongs to a Docker container this user cannot manage. Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  grep -q docker "/proc/$APP_PID/cgroup" 2>/dev/null && { PROBLEM="port $PORT belongs to a Docker container this user cannot manage. Re-run with sudo: sudo $ME $MODE"; return 1; }
   local cmd; cmd="$(tr '\0' ' ' < "/proc/$APP_PID/cmdline" 2>/dev/null)"
-  case "$cmd" in docker-proxy*|*/docker-proxy*) PROBLEM="port $PORT is published by Docker, but docker is not usable by this user. Re-run with sudo: sudo bash $0 $MODE"; return 1 ;; esac
+  case "$cmd" in docker-proxy*|*/docker-proxy*) PROBLEM="port $PORT is published by Docker, but docker is not usable by this user. Re-run with sudo: sudo $ME $MODE"; return 1 ;; esac
   APPDIR="$(readlink "/proc/$APP_PID/cwd" 2>/dev/null)"
-  [ -n "$APPDIR" ] || { PROBLEM="cannot see the folder of the program on port $PORT (pid $APP_PID). Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  [ -n "$APPDIR" ] || { PROBLEM="cannot see the folder of the program on port $PORT (pid $APP_PID). Re-run with sudo: sudo $ME $MODE"; return 1; }
   [ -f "$APPDIR/main.py" ] && [ -d "$APPDIR/utils" ] && grep -q 'predict/plates' "$APPDIR/main.py" \
     || { PROBLEM="the program on port $PORT (pid $APP_PID, folder $APPDIR) is not the traffic-ai API, or runs from a folder this kit does not understand: $(printf '%s' "$cmd" | redact)"; return 1; }
   APP_UID="$(awk '/^Uid:/ {print $2}' "/proc/$APP_PID/status" 2>/dev/null || sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$APP_PID/status")"
@@ -219,17 +225,17 @@ find_native() {
   # API folder. Then nothing runs as root on files or programs another user controls.
   local me uname; me="$(id -u)"; uname="$(id -nu "$APP_UID" 2>/dev/null || echo "#$APP_UID")"
   case "$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the API folder name has unusual characters ($APPDIR)"; return 1 ;; esac
-  if [ -n "$UNIT" ] && [ "$APP_UID" = 0 ] && [ "$me" != 0 ]; then PROBLEM="the API is the systemd service $UNIT running as root; restarting it needs root. Re-run with sudo: sudo bash $0 $MODE"; return 1; fi
+  if [ -n "$UNIT" ] && [ "$APP_UID" = 0 ] && [ "$me" != 0 ]; then PROBLEM="the API is the systemd service $UNIT running as root; restarting it needs root. Re-run with sudo: sudo $ME $MODE"; return 1; fi
   if [ -n "$UNIT" ] && [ "$APP_UID" != 0 ] && [ "$(unit_prop "$UNIT" Restart)" != always ]; then
     PROBLEM="the API is the systemd service $UNIT running as user $uname without Restart=always, so this kit cannot restart it without root"; return 1
   fi
   if [ "$me" != "$APP_UID" ]; then
-    PROBLEM="the API runs as user $uname, and the kit acts only as that same user. Re-run as that user: sudo -u $uname bash $0 $MODE"; return 1
+    PROBLEM="the API runs as user $uname, and the kit acts only as that same user. Re-run as that user: sudo -u $uname $ME $MODE"; return 1
   fi
   if [ ! -O "$APPDIR" ] || [ ! -w "$APPDIR" ] || [ ! -w "$APPDIR/main.py" ] || [ ! -w "$APPDIR/utils" ]; then
     PROBLEM="the API runs as user $uname, but its folder $APPDIR belongs to someone else, so updating it would need one user to change files that another user runs"; return 1
   fi
-  [ -r "/proc/$APP_PID/environ" ] || { PROBLEM="cannot read how the API was started (pid $APP_PID). Re-run with sudo: sudo bash $0 $MODE"; return 1; }
+  [ -r "/proc/$APP_PID/environ" ] || { PROBLEM="cannot read how the API was started (pid $APP_PID). Re-run with sudo: sudo $ME $MODE"; return 1; }
   # the venv python: argv0 if it is a python, else the shebang of the script it runs (uvicorn, main.py)
   local a0 a1 cand sb
   a0="$(tr '\0' '\n' < "/proc/$APP_PID/cmdline" | sed -n 1p)"; a1="$(tr '\0' '\n' < "/proc/$APP_PID/cmdline" | sed -n 2p)"
@@ -282,7 +288,7 @@ spec_ok() {  # $1 backup dir: its launch files are ours alone and record this sa
     m="$(ls -ld "$x" | cut -c1-10)"
     case "$m" in ?????w????|????????w?) PROBLEM="$x can be changed by other users"; return 1 ;; esac
   done
-  [ "$(id -u)" = "$(cat "$d/launch.uid")" ] || { PROBLEM="that backup was made by user $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || cat "$d/launch.uid"). Re-run as that user: sudo -u $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || echo "#$(cat "$d/launch.uid")") bash $0 $MODE"; return 1; }
+  [ "$(id -u)" = "$(cat "$d/launch.uid")" ] || { PROBLEM="that backup was made by user $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || cat "$d/launch.uid"). Re-run as that user: sudo -u $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || echo "#$(cat "$d/launch.uid")") $ME $MODE"; return 1; }
 }
 
 adopt_native_backup() {  # the native API is down (failed or cut-off update): act on the folder its backup names
@@ -302,7 +308,7 @@ need_api() { detect && return 0
     [ -z "$b" ] && [ "$MODE" = rollback ] && { b="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; b="${b%/}"; }
     [ -n "$b" ] && adopt_native_backup "$b" && return 0
   fi
-  [ -n "$PROBLEM" ] || { survey; PROBLEM="the API was not found on port $PORT (not a container, not a program on this host). If it uses another port: PORT=<port> bash $0 $MODE ; otherwise bring back this log and ask Claude."; }; die "$PROBLEM"; }
+  [ -n "$PROBLEM" ] || { survey; PROBLEM="the API was not found on port $PORT (not a container, not a program on this host). If it uses another port: PORT=<port> $ME $MODE ; otherwise bring back this log and ask Claude."; }; die "$PROBLEM"; }
 
 # ---------- running things next to the API (same calls for both kinds) ----------
 
@@ -499,17 +505,76 @@ reboot_report() {
   fi
 }
 
+# Which commit's code the API runs: kit/known_code.txt lists "<commit> <path> <sha256>" for every
+# file under main.py and utils/ of each commit that changed them. The match is the commit whose
+# files are all there with those exact contents (extra files are ignored), the one with the most
+# files when several match. Prints the commit, or nothing when no commit matches.
+IDENTIFY='
+import hashlib, os, sys
+d = sys.argv[1]
+known_code = {}
+for line in sys.stdin:
+    c, p, h = line.split()
+    known_code.setdefault(c, {})[p] = h
+seen = {}
+def sha(p):
+    if p not in seen:
+        try:
+            with open(os.path.join(d, p), "rb") as f:
+                seen[p] = hashlib.sha256(f.read()).hexdigest()
+        except OSError:
+            seen[p] = None
+    return seen[p]
+hits = [c for c, files in known_code.items() if all(sha(p) == h for p, h in files.items())]
+print(max(hits, key=lambda c: len(known_code[c])) if hits else "")'
+
+code_report() {  # carry kits only (kit/BASE + kit/known_code.txt): sets CODE and CODE_KIND base|known|unknown
+  CODE=""; CODE_KIND=""
+  [ -f "$KIT/BASE" ] && [ -f "$KIT/known_code.txt" ] || return 0
+  local same; read -r BASE_NAME same < "$KIT/BASE"   # "6ec8b18 a29522e": the base, then commits with the same code
+  CODE="$(inapp_in "$PY" -c "$IDENTIFY" "$APPDIR" < "$KIT/known_code.txt" 2>/dev/null)" || CODE=""
+  if [ -z "$CODE" ]; then CODE_KIND=unknown
+    bad "running code: not $BASE_NAME and not any version in this repo's history (edited on the server?)"
+  elif [ "$CODE" = "$BASE_NAME" ] || case " $same " in *" $CODE "*) true ;; *) false ;; esac; then CODE_KIND=base
+    if [ "$CODE" = "$BASE_NAME" ]; then ok "running code: $BASE_NAME, which this update starts from"
+    else ok "running code: $CODE, the same code as $BASE_NAME, which this update starts from"; fi
+  else CODE_KIND=known
+    say "  [WARN] running code: $CODE, not $BASE_NAME (another version of this repo); the update replaces it as a whole"
+  fi
+}
+
+ver_gt() { local a1="${1%%.*}" a2="${1#*.}" b1="${2%%.*}" b2="${2#*.}"; [ "$a1" -gt "$b1" ] || { [ "$a1" = "$b1" ] && [ "$a2" -gt "$b2" ]; }; }
+cuda_report() {  # Docker: the image's CUDA against what the driver supports; sets CUDA_PROBLEM when too new
+  CUDA_PROBLEM=""
+  [ "$KIND" = docker ] || return 0
+  local img drv
+  img="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | sed -n 's/^CUDA_VERSION=\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | tail -1)"
+  drv="$(nvidia-smi 2>/dev/null | sed -n 's/.*CUDA Version: *\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -1)"
+  if [ -z "$img" ]; then say "  CUDA: the image names no CUDA_VERSION (a CPU image?)${drv:+; the driver supports up to $drv}"
+  elif [ -z "$drv" ]; then say "  CUDA: image $img; nvidia-smi gave no driver CUDA version here"
+  elif ver_gt "$img" "$drv"; then CUDA_PROBLEM="the image needs CUDA $img, the driver supports up to $drv"; bad "CUDA: $CUDA_PROBLEM"
+  else ok "CUDA: image $img, driver supports up to $drv"; fi
+}
+
 # ---------- start at boot (plain program): one @reboot line in this user's crontab ----------
 
 BOOT_DIR="${HOME:-/nonexistent}/.traffic-ai-boot"
 BOOT_MARK="# traffic-ai site kit autostart"
 gpu_lock_report() {  # read-only: does the API's GPU load lock reach the host file audio-api and chi-ban use?
-  local host="/tmp/tts-gpu0.lock" lock src dst
+  local host="/tmp/tts-gpu0.lock" lock src dst env inner ids
   if [ "$KIND" != docker ]; then
-    say "  GPU lock: $host on this host, shared with the other GPU services (audio-api, chi-ban)"; return 0
+    say "  GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)"; return 0
   fi
-  lock="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C" | sed -n 's/^GPU_LOCK_PATH=//p' | tail -1)"
-  lock="${lock:-$host}"
+  # One lock file per card, named by its nvidia-smi index on the host. Inside the container the
+  # API names the card as it sees it (CUDA_VISIBLE_DEVICES, else 0); `--gpus device=N` shows
+  # host card N to the container as card 0.
+  env="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$C")"
+  inner="$(sed -n 's/^CUDA_VISIBLE_DEVICES=//p' <<<"$env" | tail -1)"; inner="${inner%%,*}"
+  case "$inner" in ''|*[!0-9]*) inner=0 ;; esac
+  ids="$(docker inspect -f '{{range .HostConfig.DeviceRequests}}{{range .DeviceIDs}}{{.}} {{end}}{{end}}' "$C" 2>/dev/null)"
+  case "$ids" in [0-9]" "|[0-9][0-9]" ") host="/tmp/tts-gpu${ids% }.lock" ;; *) host="/tmp/tts-gpu$inner.lock" ;; esac
+  lock="$(sed -n 's/^GPU_LOCK_PATH=//p' <<<"$env" | tail -1)"
+  lock="${lock:-/tmp/tts-gpu$inner.lock}"
   while IFS='|' read -r src dst; do
     [ -n "$dst" ] || continue
     case "$lock" in
@@ -522,7 +587,7 @@ gpu_lock_report() {  # read-only: does the API's GPU load lock reach the host fi
   say "       Each model load still checks free GPU memory first, but it can race another service's load."
   say "       To share it the next time the container is re-created (this kit never re-creates it):"
   say "         on the host, once: touch $host && chmod 666 $host"
-  say "         docker run ... -v $host:$host ..."
+  say "         docker run ... -v $host:$lock ..."
 }
 
 cron_ready() {  # 0 = an @reboot line would run here; else PROBLEM says why
@@ -660,6 +725,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   kit_ok=1; verify_kit && ok "kit files intact (checksums match, checked on $KIT_OK_HOW)" || { kit_ok=0; bad "$PROBLEM"; }
   running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
   say "  running version: ${running:-not installed by this kit before}"
+  [ "$running" = "$VERSION" ] || code_report
   healthy=0; if body="$(health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
   say "  GPUs:"; (nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader 2>/dev/null || say "    nvidia-smi not available") | sed 's/^/    /'
   if [ "$KIND" = docker ]; then
@@ -670,6 +736,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
   reboot_report
   gpu_lock_report
+  cuda_report
   last_backup="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; last_backup="${last_backup%/}"
   pending=""; for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && pending="${M%/IN_PROGRESS}"; done
 
@@ -698,6 +765,10 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   elif [ -n "$pending" ]; then
     add "Finish the interrupted update: put back the code it saved, then update again" "apply"; REC=1
     WHY="an earlier update was cut off midway ($pending); this repairs it first"
+  elif [ "$CODE_KIND" = unknown ]; then
+    WHY="the running code is not $BASE_NAME or any version in this repo's history, so this update was not made for it"
+  elif [ -n "$CUDA_PROBLEM" ]; then
+    WHY="$CUDA_PROBLEM"
   elif [ "$healthy" = 0 ]; then
     [ -n "$last_backup" ] && add "Roll back to the code from before the last update ($last_backup)" "rollback"
     add "$upd (not recommended: the API is already unhealthy, so a failed test can't tell why)" "apply FORCE_UNHEALTHY=1"
@@ -730,7 +801,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     say ">>> RECOMMENDED: $REC, because $WHY."
   fi
   if [ "$MODE" = check ]; then
-    [ "$REC" != 0 ] && say ">>> READY. To do it: bash $0   (then pick $REC)"
+    [ "$REC" != 0 ] && say ">>> READY. To do it: $ME   (then pick $REC)"
     [ "$REC" != 0 ]; exit $?
   fi
 
@@ -778,6 +849,10 @@ if [ "$MODE" = probe ]; then
   inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --api-port "$INNER_PORT" --out "/tmp/$out" || { bad "probe reported failures (see above)"; result=1; }
   get_file "/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
   asowner "rm -f '/tmp/$out'"
+  # A container often hides its GPU PIDs from nvidia-smi: list both sides so they can be matched.
+  if [ "$KIND" = docker ]; then say "  processes in container $NAME (docker top):"; docker top "$C" 2>&1 | sed 's/^/    /'; fi
+  say "  GPU processes on the host (nvidia-smi):"
+  (nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader 2>/dev/null || say "nvidia-smi not available") | sed 's/^/    /'
   exit "$result"
 fi
 
@@ -825,17 +900,21 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
   [ -f "$M" ] || continue
   P="${M%/IN_PROGRESS}"
   owner="$(cat "$P/container" 2>/dev/null)"
-  [ "$owner" = "$OWNER" ] || die "an interrupted update of container '$owner' is pending ($P). Finish it first: CONTAINER=$owner bash $0 apply"
+  [ "$owner" = "$OWNER" ] || die "an interrupted update of container '$owner' is pending ($P). Finish it first: CONTAINER=$owner $ME apply"
   if [ -f "$P/container_id" ] && [ "$(cat "$P/container_id")" != "$OWNER_ID" ]; then
     say "  $NAME was re-created since the interrupted update ($P); its backup no longer applies, skipping it"
     mv "$M" "$P/OBSOLETE_container_recreated"; continue
   fi
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
-  restore_backup "$P" && wait_healthy 300 || die "could not restore the interrupted update's backup; run: bash $0 rollback"
+  restore_backup "$P" && wait_healthy 300 || die "could not restore the interrupted update's backup; run: $ME rollback"
   rm -f "$M"; ok "old code restored and healthy"
 done
 running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
-if [ "$running" = "$VERSION" ]; then say ""; say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."; exit 0; fi
+if [ "$running" = "$VERSION" ]; then say ""; say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."; carry_done; exit 0; fi
+code_report
+[ "$CODE_KIND" = unknown ] && die "the running code is not $BASE_NAME or any version in this repo's history; this update was not made for it. Bring back this log and ask Claude"
+cuda_report
+[ -z "$CUDA_PROBLEM" ] || die "$CUDA_PROBLEM"
 reboot_report >/dev/null
 [ "$AUTOREMOVE" = true ] && [ -z "${ALLOW_RM:-}" ] && die "this container was started with --rm: Docker deletes it when it stops, so the update would not last. Re-create it without --rm (and with --restart unless-stopped) first."
 if ! health >/dev/null; then
@@ -885,7 +964,7 @@ fail() {
   bad "$1"
   say "  >>> putting the old code back automatically"
   restore_backup "$B" && wait_healthy 300 && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
-  say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: bash $0 rollback ; then bring back this log and ask Claude"; exit 1
+  say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: $ME rollback ; then bring back this log and ask Claude"; exit 1
 }
 asowner "cp -a .site_new/. ./ && rm -rf .site_new" || fail "copying files into place failed"
 fix_owner
@@ -904,4 +983,5 @@ if [ -n "${SET_RESTART:-}" ] && [ "$KIND" = docker ]; then
 fi
 say ""
 say ">>> DONE. Running: $VERSION"
-say "    Undo any time with: bash $0 rollback"
+carry_done
+say "    Undo any time with: $ME rollback"

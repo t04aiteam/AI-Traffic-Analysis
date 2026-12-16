@@ -1,0 +1,6 @@
+c09 chạy 6ec8b18: suy ra từ ngày commit; lệnh check xác nhận
+VRAM đỉnh của từng model trên L40 (box 222 chạy API bằng CPU)
+nhu cầu GPU của fast-plate-ocr: 300 MiB là ước lượng, chưa đo
+khóa GPU dùng chung với audio-api và chi-ban (cần mount -v)
+CUDA của image so với driver c09 (image trên box 222 chỉ có CPU)
+model rời GPU về 0 MiB trên L40: bash kit/run.sh probe

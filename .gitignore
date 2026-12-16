@@ -151,3 +151,8 @@ webapp/rtsp_url.json
 # Postman CLI workspace mirror (generated from api/*.postman_collection.json; api/ is the source of truth)
 /postman/
 /.postman/
+
+# Carry build and rehearsal logs are the record of what went to the site: keep them
+!deploy/carry/logs/*.log
+# Deploy scripts are source, unlike the stray *.sh ignored above
+!deploy/**/*.sh

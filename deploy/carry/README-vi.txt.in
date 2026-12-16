@@ -1,0 +1,82 @@
+CẬP NHẬT TRAFFIC-AI @BASE@ -> @HEAD@ (đóng gói @DATE@)
+==========================================================
+
+DỪNG (STOP) nếu máy chủ không chạy traffic-ai @BASE@. Khi đó không cài
+bản này. Chạy "bash kit/run.sh check" và mang về kết quả cùng kit/logs/.
+Lệnh check cho biết code đang chạy. "running code: a29522e" là đúng:
+@BASE@ chỉ sửa tài liệu, code của nó là code của a29522e.
+
+CẦN MANG THEO
+  @NAME@.zip        cập nhật (@SIZE@), chỉ code
+  @NAME@.zip.sha256 mã kiểm tra
+
+TRƯỚC KHI ĐI
+  - Máy chủ phải chạy traffic-ai @BASE@ (hồ sơ site: 2026-12-16).
+  - Đã chạy thử trên box @BOX@ ngày @REHEARSED@: cài, kiểm tra,
+    hoàn tác, chạy lại.
+  - Kiểm tra tại site (máy chạy thử không kiểm tra được):
+@PROBE_ITEMS@
+
+TẠI SITE (khoảng 15 phút, không cần internet)
+  1. Giải nén trên Mac hoặc máy Windows, không giải nén trên máy chủ.
+     Chép nguyên thư mục lên máy chủ (2 phút):
+       scp -r @NAME@ <user>@<server>:~/
+  2. Đăng nhập trực tiếp bằng user quản trị (không dùng su hay
+     sudo -u). API chạy trong Docker: nếu script báo Docker cần root,
+     chạy lệnh sudo mà nó in ra. Ngoài ra không dùng sudo.
+  3. Chạy lệnh. Script cho biết nó thấy gì và đề xuất một lựa chọn.
+     Chưa có gì thay đổi cho tới khi bạn chọn (5 phút):
+       cd ~/@NAME@
+       bash kit/run.sh
+  4. Thành công khi gần cuối có dòng:
+       >>> DONE: traffic-ai @BASE@ -> @HEAD@
+  5. Nếu mất kết nối SSH, đăng nhập lại và chạy:
+       bash kit/run.sh status
+  6. Sau đó đo bộ nhớ GPU, khi không có request nào khác (3 phút):
+       bash kit/run.sh probe
+
+NẾU THẤY
+  "kit files are damaged"     chép lại thư mục (bước 1)
+  ">>> STOPPED ... Nothing was changed"
+                              đọc lý do, làm theo lệnh được in ra, rồi
+                              chạy lại bước 3
+  "ROLLBACK" hoặc "ROLLED BACK"
+                              bản cũ đã được khôi phục và đang chạy;
+                              mang file kết quả về
+  "[WARN] running code: <commit>, not @BASE@"
+                              máy chủ chạy một phiên bản khác của repo;
+                              vẫn cập nhật được. Ghi commit đó vào
+                              kit/notes.txt
+  "NO OPTION I CAN RECOMMEND" chọn "Do nothing"; mang file kết quả về
+  "ALREADY INSTALLED"         không cần làm gì; nó cũng in >>> DONE
+  "NOTE GPU lock: not shared" bình thường, xem GIỚI HẠN bên dưới
+  Trường hợp khác: không tự xử lý. Mang kit/logs/ về.
+
+HOÀN TÁC SAU NÀY (nếu có lỗi sau khi bạn đã về)
+  bash kit/run.sh rollback
+
+MANG VỀ
+  File kết quả được in ở cuối:
+    kit/results-<host>-<time>.tar.gz
+  Ghi điều gì bất thường vào kit/notes.txt; chạy "bash kit/run.sh
+  status" sau đó để đưa nó vào file kết quả.
+
+THAY ĐỔI GÌ
+  Thay:  main.py, utils/, scripts/gpu_residency_probe.py trong /app
+         của container; thêm runtime.env và DEPLOYED_VERSION
+  Giữ:   image, weights, volume, tham số chạy, cấu hình container
+  Sau đó: model rời GPU sau 60 giây rảnh, nên request đầu tiên sau
+         khi nghỉ phải chờ nạp model (37 giây trên box 222)
+
+GIỚI HẠN
+  - Tạo lại container (docker rm + docker run, hoặc compose up có thay
+    đổi) sẽ đưa code cũ trở lại: chạy lại "bash kit/run.sh".
+  - Khóa GPU chưa dùng chung với audio-api và chi-ban cho tới khi
+    container được tạo lại với
+      -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock
+    (card 1: -v /tmp/tts-gpu1.lock:<đường dẫn lệnh check in ra>).
+    Bản cập nhật này không bao giờ tạo lại container. Trong lúc đó mỗi
+    lần nạp model vẫn kiểm tra bộ nhớ GPU trống trước, nhưng có thể
+    tranh với một lần nạp khác.
+  - c09 có hai card L40. Lệnh check liệt kê cả hai và in tham số khóa
+    cho card mà container dùng.
