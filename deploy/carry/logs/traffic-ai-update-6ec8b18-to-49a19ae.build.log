@@ -1,0 +1,27 @@
+build traffic-ai-update-6ec8b18-to-49a19ae (2026-12-16 14:24:49)
+new in requirements.txt: httpx>=0.28.1; 6ec8b18's uv.lock already pins httpx 0.28.1
+uv.lock: every package 49a19ae pins is pinned the same at 6ec8b18
+on site, apply also imports the new code with the API's own python before changing anything
+PACKAGES OK
+known code: 74 commits; base 6ec8b18 = a29522e
+kit id 40d5b191091085b648f16baf59e452169c4e75788562b941c090aaa83751eea8
+kit: dist/traffic-ai-update-6ec8b18-to-49a19ae/kit (324 KB)
+  ./main.py
+  ./runtime.env
+  ./scripts/gpu_residency_probe.py
+  ./utils/gpu_admission.py
+  ./utils/ppocr_configs.yaml
+  ./utils/__init__.py
+  ./utils/plate_router.py
+  ./utils/ocr.py
+  ./utils/runtime_env.py
+  ./utils/sr.py
+  ./utils/utils.py
+  ./utils/plate_burst.py
+  ./utils/traffic_analysis.py
+  ./utils/idle_worker.py
+  ./utils/fusion_client.py
+  ./utils/progress.py
+  ./utils/serialized.py
+  ./utils/idle_model.py
+  ./utils/plate_text.py
