@@ -14,7 +14,7 @@ vol=carry-rehearse-traffic-ai-models
 models=traffic-ai-7862-models   # prod's model cache, mounted read-only to copy it
 export CONTAINER="$ctr" PORT="$port"
 
-cleanup() { pkill -9 -f "$dir/kit/site.sh" 2>/dev/null; pkill -f "tail -n +1 -f $dir/kit/logs" 2>/dev/null; docker rm -f "$ctr" >/dev/null 2>&1; docker volume rm "$vol" >/dev/null 2>&1; true; }
+cleanup() { pkill -9 -f "$dir/kit/site.sh" 2>/dev/null; pkill -f "tail -n [+]1 -f $dir/kit/logs" 2>/dev/null; docker rm -f "$ctr" >/dev/null 2>&1; docker volume rm "$vol" >/dev/null 2>&1; true; }
 grep -qx "$ctr" < <(docker ps -a --format '{{.Names}}') && { echo "FAIL setup: $ctr exists (an earlier run?)"; exit 1; }
 trap cleanup EXIT
 fail() { echo "FAIL $1"; for f in $(ls -t "$dir"/kit/logs/*.log 2>/dev/null | head -2); do echo "--- $f"; tail -40 "$f"; done; exit 1; }
@@ -55,15 +55,17 @@ out="$(run check)"
 grep -q "running code: [0-9a-f]*, the same code as $base\|running code: $base," <<<"$out" && echo "PASS rollback" || fail "rollback left other code"
 
 # ---------- cut an apply off halfway, then run it again ----------
+touch "$dir/cut.mark"; sleep 1   # the earlier apply logs also hold the line waited for below
 bash "$dir/kit/run.sh" apply < /dev/null > "$dir/cut.txt" 2>&1 &
 runner=$!
 cut=""
-for _ in $(seq 1 300); do
-  log="$(ls -t "$dir"/kit/logs/apply-*.log 2>/dev/null | head -1)"
+for _ in $(seq 1 3000); do
+  log="$(find "$dir/kit/logs" -name 'apply-*.log' -newer "$dir/cut.mark" | head -1)"
   if [ -n "$log" ] && grep -q "installing and restarting the API" "$log"; then
     pids="$(pgrep -f "$dir/kit/site.sh apply")"
-    [ -n "$pids" ] && kill -9 $pids "$runner" 2>/dev/null && cut="$log"
-    pkill -f "tail -n +1 -f $dir/kit/logs" 2>/dev/null   # the killed apply's log follower
+    [ -n "$pids" ] || { ps -ef | grep -F "$dir/kit" | grep -v grep; fail "rerun: no site.sh apply process to cut off"; }
+    kill -9 $pids "$runner" 2>/dev/null; cut="$log"
+    pkill -f "tail -n [+]1 -f $dir/kit/logs" 2>/dev/null   # the killed apply's log follower
     break
   fi
   sleep 0.2
