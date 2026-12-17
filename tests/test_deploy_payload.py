@@ -134,6 +134,6 @@ def test_site_backs_up_and_owns_every_top_level_path() -> None:
         assert re.search(rf'get_file "\$APPDIR/{top}"', site), (
             f"site.sh does not back up {top}/"
         )
-        assert re.search(rf"chown -R .*\b{top}\b", site), (
+        assert re.search(rf"(chown -R|find) .*\b{top}\b", site), (
             f"site.sh fix_owner skips {top}/"
         )

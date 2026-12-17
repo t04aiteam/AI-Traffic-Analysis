@@ -292,8 +292,18 @@ def preflight(opts: SimpleNamespace) -> int:
     return 0 if ok else 1
 
 
-def probe_api(port: int, output: str) -> int:
-    """Check two live inference/exit cycles. Require positive GPU PID attribution."""
+def probe_api(port: int, output: str, gpu_from_host: bool = False) -> int:
+    """Check two live inference/exit cycles. Require positive GPU PID attribution.
+
+    Args:
+        port: API port.
+        output: report path.
+        gpu_from_host: skip GPU PID checks here; a container often hides its GPU PIDs, so
+            the caller measures the container's GPU memory with the host nvidia-smi.
+
+    Returns:
+        Process exit code.
+    """
     import cv2
     import httpx
 
@@ -307,6 +317,11 @@ def probe_api(port: int, output: str) -> int:
             return api.get("/health").raise_for_status().json()
 
         def sample(stage, state):
+            if gpu_from_host:
+                row = dict(stage=stage, health=state, at=time.time())
+                report["samples"].append(row)
+                print(row, flush=True)
+                return {}
             result = subprocess.run(
                 [
                     "nvidia-smi",
@@ -362,7 +377,7 @@ def probe_api(port: int, output: str) -> int:
                 idle = sample(f"idle {cycle}", state)
                 if state["api_pid"] != parent or any(state["models_resident"].values()):
                     raise RuntimeError("API restarted or still reports resident models")
-                if not active.get(pid):
+                if not gpu_from_host and not active.get(pid):
                     raise RuntimeError(
                         "GPU PID not visible. Check host nvidia-smi and container PID mapping."
                     )
@@ -397,9 +412,14 @@ def main() -> int:
     p.add_argument("--out", default="gpu_residency_probe.json")
     p.add_argument("--preflight", action="store_true")
     p.add_argument("--api-port", type=int, help="probe the running API instead of standalone slots")
+    p.add_argument(
+        "--gpu-from-host",
+        action="store_true",
+        help="with --api-port: check the worker cycle only; GPU memory is measured on the host",
+    )
     args = p.parse_args()
     if args.api_port:
-        return probe_api(args.api_port, args.out)
+        return probe_api(args.api_port, args.out, args.gpu_from_host)
     opts = build_opts(args)
     if args.preflight:
         return preflight(opts)

@@ -55,8 +55,10 @@ with the reason. Then pick "Do nothing", bring back `logs/`, and ask Claude. If 
 ends in "Re-run with sudo ..." or "Re-run as that user ...", run that exact command instead.
 
 After updating, run `bash site.sh probe` with no other requests for two idle periods.
-Check `verified` in `reports/`. If Docker hides GPU PIDs, compare `docker top` with host
-`nvidia-smi` during inference and after 60 idle seconds. Both API and worker should use 0 MiB after idle.
+For a container, the probe reads GPU memory on the host: every 2 s it sums the host
+`nvidia-smi` rows whose PID is one of the container's (`docker top`), while the probe inside
+drives two worker cycles. It must show a peak above 0 MiB while busy and 0 MiB when idle; the
+timeline is in `reports/probe-*.gpu.txt`. For a plain program, `verified` in `reports/` says it.
 
 The update keeps running in the background if the SSH connection drops; just reconnect and
 run `bash site.sh status`. If an update was cut off halfway, run `bash site.sh` again: it
@@ -89,6 +91,8 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 | `started with --rm` | Docker deletes that container when it stops, so an update would not last. Ask Claude |
 | `$'\r': command not found` | The file got Windows line endings: `sed -i 's/\r$//' site.sh` |
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, then bring back `logs/` and ask Claude |
+| `not enough disk space for the backup` | Free space on the disk that holds the kit, or copy the kit to a bigger disk. Nothing changed |
+| `This step HAD changed the API` | It stopped after it had started to write. Run `bash site.sh rollback`, then bring back `logs/` and ask Claude |
 | `the systemd service did not come up healthy` | The kit removed the service and the API runs as before. Bring back `logs/` and the output of `journalctl -u traffic-ai-api -n 100` |
 | `could not install ... (sudo refused?)` | Your user can't use sudo. Run `bash site.sh` again and pick the crontab option |
 | `already exists and was not written by this kit` | Someone else made a `traffic-ai-api.service`. Nothing changed; ask Claude |
@@ -126,4 +130,6 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   it cannot, the memory check still works but a load can race the other services. A model
   call stuck for 10 minutes (`GPU_WORKER_TIMEOUT_SECONDS=600`) kills the inference process,
   which frees its GPU memory; that request gets `503` and the next one starts a new process.
-- Backups of the replaced code (main.py, utils/, tracking/) are in `backups/`, one folder per update.
+- Backups of the replaced code (main.py, utils/, tracking/ with its weights, about 60 MB) are in
+  `backups/`, one folder per update; `COMPLETE` marks a finished one. A container that is stopped
+  can still be rolled back: the kit copies the backup in and starts it.

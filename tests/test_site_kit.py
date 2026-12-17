@@ -9,12 +9,16 @@ SITE = pathlib.Path(__file__).resolve().parents[1] / "deploy" / "site" / "site.s
 STUB_DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
 case "$1" in
-  ps) exit 0 ;;
+  ps) case "$*" in *publish=*) ;; *-q*) printf "a\nb\nc\n" ;; *) echo "audio-api  img  0.0.0.0:8000->8000/tcp" ;; esac; exit 0 ;;
+  start) : > "$STUB_LOG.started"; exit 0 ;;
+  top) printf "PID COMMAND\n4242 python\n"; exit 0 ;;
+  cp) case "$*" in ${STUB_CP_FAIL:-@none@}) exit 1 ;; esac
+      case "$2" in id-*:*) [ -e "$3" ] || echo x > "$3" ;; esac; exit 0 ;;
   port) exit 0 ;;
   inspect)
     case "$*" in
       *".Id"*) echo "$STUB_ID" ;;
-      *State.Running*) echo true ;;
+      *State.Running*) if [ -f "$STUB_LOG.started" ]; then echo true; else echo "${STUB_STATE:-true}"; fi ;;
       *RestartPolicy*) echo "${STUB_POLICY:-unless-stopped}" ;;
       *AutoRemove*) echo "${STUB_RM:-false}" ;;
       *WorkingDir*) echo /app ;;
@@ -30,6 +34,7 @@ case "$1" in
       *DEPLOYED_VERSION*) [ -n "${STUB_RUNNING:-}" ] && echo "$STUB_RUNNING" ;;
       *known_code*) cat >/dev/null; printf '%s' "${STUB_CODE:-}" ;;
       *hashlib*) cat >/dev/null; echo "$STUB_SUM" ;;
+      *--api-port*) echo "4242, 1500" > "$STUB_SMI"; sleep 3; [ -n "${STUB_IDLE_MIB:-}" ] || : > "$STUB_SMI"; exit "${STUB_PROBE_RC:-0}" ;;
       *urllib*) printf '{"status":"healthy","models_resident":{}}' ;;
     esac
     exit 0 ;;
@@ -82,6 +87,7 @@ def _kit(tmp_path: pathlib.Path, owner: str = "other", owner_id: str = "") -> tu
         "CONTAINER": "target",
         "SITE_DETACHED": "1",
         "STUB_ID": "id-new",
+        "STUB_SMI": str(tmp_path / "smi.txt"),
     }
     return kit, env, log
 
@@ -654,7 +660,7 @@ def _carry(
         (kit / "identify_commit.py").unlink()
     smi = tmp_path / "bin" / "nvidia-smi"
     smi.write_text(
-        "#!/bin/sh\ncase \"$*\" in *query*) exit 0 ;; esac\n"
+        "#!/bin/sh\ncase \"$*\" in *query-compute-apps=pid,used_memory*) cat \"$STUB_SMI\" 2>/dev/null; exit 0 ;; *query*) exit 0 ;; esac\n"
         'echo "| NVIDIA-SMI 550.1   Driver Version: 550.1   CUDA Version: ${STUB_DRIVER_CUDA:-13.2} |"\n'
     )
     smi.chmod(0o755)
@@ -771,7 +777,7 @@ def test_probe_lists_container_processes_and_host_gpu_use(tmp_path: pathlib.Path
         tmp_path: pytest temp dir.
     """
     out, calls = _carry(tmp_path, "probe")
-    assert "top id-new" in calls, calls
+    assert [c for c in calls if c.startswith("top id-new")], calls
     assert "GPU processes on the host (nvidia-smi)" in out, out
 
 
@@ -837,3 +843,178 @@ def test_kit_without_identify_commit_stops_before_any_change(tmp_path: pathlib.P
     assert "kit is incomplete (identify_commit.py missing)" in out, out
     assert "edited on the server" not in out
     assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls
+
+
+def _no_disk(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A `df` that reports 0 KB free, in a folder to put first on PATH.
+
+    Args:
+        tmp_path: pytest temp dir.
+
+    Returns:
+        The folder holding the fake df.
+    """
+    d = tmp_path / "nodisk"
+    d.mkdir()
+    df = d / "df"
+    df.write_text(
+        "#!/bin/sh\necho 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n"
+        "echo '/dev/x 100 100 0 100% /'\n"
+    )
+    df.chmod(0o755)
+    return d
+
+
+def test_apply_stops_before_the_backup_when_the_disk_is_full(tmp_path: pathlib.Path):
+    """0 KB free: STOPPED before anything is copied out or in, and no backup folder is left.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    d = _no_disk(tmp_path)
+    out, calls = _carry(tmp_path, "apply", STUB_CODE="a29522e", PATH=f"{d}:{tmp_path / 'bin'}:{os.environ['PATH']}")
+    assert ">>> STOPPED: not enough disk space for the backup" in out, out
+    assert "Nothing was changed" in out
+    assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls
+    assert [p.name for p in (tmp_path / "kit" / "backups").iterdir()] == ["20261214-000000"]
+
+
+def test_a_backup_cut_off_halfway_is_removed_and_says_nothing_changed(tmp_path: pathlib.Path):
+    """Copying utils/ out fails (disk filled up meanwhile): the partial backup is deleted.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "apply", STUB_CODE="a29522e", STUB_CP_FAIL="*/app/utils*")
+    assert ">>> STOPPED: could not back up the running code" in out, out
+    assert "Nothing was changed" in out
+    assert not [c for c in calls if c.startswith("cp ") and c.split()[-1].startswith("id-new:")], calls
+    assert [p.name for p in (tmp_path / "kit" / "backups").iterdir()] == ["20261214-000000"]
+
+
+def test_rollback_skips_a_backup_that_never_finished(tmp_path: pathlib.Path):
+    """A newer backup without COMPLETE (cut off) is never restored; the last complete one is.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    good = kit / "backups" / "20261214-000000"
+    (good / "IN_PROGRESS").unlink()
+    (good / "COMPLETE").write_text("")
+    partial = kit / "backups" / "20261215-000000"
+    (partial / "code").mkdir(parents=True)
+    (partial / "code" / "main.py").write_text("half")
+    (partial / "container").write_text("target")
+    (partial / "container_id").write_text("id-new")
+    subprocess.run(["bash", str(kit / "site.sh"), "rollback"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("rollback-*.log"))
+    assert f"restoring {good}" in text, text
+    assert not [c for c in log.read_text().splitlines() if "20261215-000000" in c]
+
+
+def test_rollback_of_a_stopped_container_copies_the_backup_back_and_starts_it(tmp_path: pathlib.Path):
+    """New code died at start (container stopped): rollback still restores and starts it.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    b = kit / "backups" / "20261214-000000"
+    (b / "IN_PROGRESS").unlink()
+    (b / "COMPLETE").write_text("")
+    env["STUB_STATE"] = "false"
+    r = subprocess.run(["bash", str(kit / "site.sh"), "rollback"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("rollback-*.log"))
+    calls = log.read_text().splitlines()
+    assert f"cp {b}/code/. id-new:/app/" in calls, calls
+    assert "start id-new" in calls, calls
+    assert "old code is back and healthy" in text, text
+    assert r.returncode == 0, text
+
+
+def test_apply_cut_off_then_stopped_resumes_from_its_backup(tmp_path: pathlib.Path):
+    """Apply cut off and the container stopped (reboot): apply puts the backup back, not STOPPED.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    env["STUB_STATE"] = "false"
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    calls = log.read_text().splitlines()
+    assert "is stopped and" in text and "was not finished" in text, text
+    assert "start id-new" in calls, calls
+    assert "is not running" not in text, text
+
+
+def test_a_failed_restore_says_the_api_was_changed(tmp_path: pathlib.Path):
+    """Restore copy fails during rollback: never claim "Nothing was changed".
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    b = kit / "backups" / "20261214-000000"
+    (b / "COMPLETE").write_text("")
+    env["STUB_CP_FAIL"] = "* id-new:*"
+    subprocess.run(["bash", str(kit / "site.sh"), "rollback"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("rollback-*.log"))
+    assert "HAD changed the API" in text, text
+    assert "Nothing was changed" not in text, text
+
+
+def test_survey_never_names_other_containers(tmp_path: pathlib.Path):
+    """No API found: the survey counts the host's other containers but does not name them.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "check", CONTAINER="")
+    assert "other containers running: 3 in total" in out, out
+    assert "audio-api" not in out, out
+
+
+def test_apply_on_another_known_commit_names_it_in_the_done_line(tmp_path: pathlib.Path):
+    """Running code is 0844ed7, not the base: DONE says 0844ed7 ->, never the kit's base.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "apply", STUB_CODE="0844ed7")
+    assert ">>> DONE: traffic-ai 0844ed7 -> 49a19ae (this kit was made for 6ec8b18)" in out, out
+    assert ">>> DONE: traffic-ai 6ec8b18" not in out, out
+
+
+def test_probe_measures_the_container_gpu_memory_on_the_host(tmp_path: pathlib.Path):
+    """Docker: busy and idle MiB come from host nvidia-smi rows of the container's PIDs.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "probe")
+    assert "peak 1500 MiB while busy, 0 MiB when idle" in out, out
+    assert [c for c in calls if "--gpu-from-host" in c], calls
+    assert "top id-new -eo pid,comm" in calls, calls
+
+
+def test_probe_fails_when_the_container_keeps_gpu_memory_when_idle(tmp_path: pathlib.Path):
+    """The container still holds 1500 MiB after the worker exits: probe fails.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "probe", STUB_IDLE_MIB="1")
+    assert "still 1500 MiB when idle (must be 0)" in out, out
+
+
+def test_check_masks_secret_values_in_the_container_env(tmp_path: pathlib.Path):
+    """MODEL_API_KEY=... is listed by name only.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, _ = _carry(tmp_path, "check", STUB_CODE="a29522e", STUB_ENV=r"MODEL_API_KEY=s3cr3t\nMODEL_IDLE_UNLOAD_S=60\n")
+    assert "MODEL_API_KEY=***" in out and "s3cr3t" not in out, out
+    assert "MODEL_IDLE_UNLOAD_S=60" in out, out

@@ -12,7 +12,7 @@ base="$(git rev-parse --short=7 "$base_in^{commit}")"
 head_in="${2:-HEAD}"
 git rev-parse -q --verify "$head_in^{commit}" >/dev/null || die "unknown commit $head_in"
 head="$(git rev-parse --short=7 "$head_in^{commit}")"
-runtime=(main.py utils)
+runtime=(main.py utils tracking)   # identifies the site's code; tracking/ counts by its .py files only
 code_paths=(); while IFS= read -r p; do case "$p" in ""|"#"*) ;; *) code_paths+=("$p") ;; esac; done < deploy/code_paths.txt
 payload=("${code_paths[@]}" scripts/gpu_residency_probe.py)
 if [ -z "${CARRY_ALLOW_DIRTY:-}" ] && [ -n "$(git status --porcelain -- "${payload[@]}" deploy)" ]; then
@@ -76,7 +76,7 @@ for c in $(git log --format=%h --abbrev=7 "$head" -- "${runtime[@]}"); do
     [ "$type" = blob ] || continue
     [ -f "$stage/sha-$obj" ] || git cat-file blob "$obj" | shasum -a 256 | cut -d' ' -f1 > "$stage/sha-$obj"
     printf '%s %s %s\n' "$c" "$path" "$(cat "$stage/sha-$obj")"
-  done < <(git ls-tree -r "$c" -- "${runtime[@]}")
+  done < <(git ls-tree -r "$c" -- "${runtime[@]}" | awk '$4 !~ /^tracking\// || $4 ~ /\.py$/')
 done > "$kit/known_code.txt"
 log "known code: $(cut -d' ' -f1 "$kit/known_code.txt" | uniq | wc -l | tr -d ' ') commits; base $base = $twin"
 
