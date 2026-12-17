@@ -64,7 +64,6 @@ def test_traffic_service():
             pconf=0.25,
             ocr_thres=0.9,
             device="cpu",
-            deepsort=False,
             read_plate=True,
             lang="en",
         )
@@ -76,7 +75,7 @@ def test_traffic_service():
         
         print(f"✓ ALPR Core initialized in {elapsed:.2f}s")
         print(f"  - Device: {core.opts.device}")
-        print(f"  - Tracking: {'DeepSORT' if core.deepsort else 'SORT'}")
+        print(f"  - Tracking: {core.tracker_kind.value}")
         print(f"  - Read plates: {core.read_plate}")
         
         return True

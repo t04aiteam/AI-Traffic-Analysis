@@ -14,6 +14,7 @@ FAKE_SSH = r"""#!/bin/bash
 cmd="${@: -1}"
 echo "$cmd" >> "$FAKE_LOG"
 case "$cmd" in
+  *"docker stop traffic-ai-7862"*) exit "${FAKE_STOP_RC:-0}" ;;
   *"docker image inspect"*) echo "$FAKE_BASE_ID" ;;
   *"Labels"*) echo "$FAKE_RUNNING_BASE_ID" ;;
   *"docker build"*) exit "${FAKE_BUILD_RC:-0}" ;;
@@ -32,6 +33,9 @@ def workdir(tmp_path: pathlib.Path) -> pathlib.Path:
     (repo / "utils").mkdir()
     (repo / "main.py").write_text("x")
     (repo / "utils" / "a.py").write_text("x")
+    (repo / "tracking").mkdir()
+    (repo / "tracking" / "t.py").write_text("x")
+    shutil.copy(REPO / "deploy" / "code_paths.txt", repo / "deploy" / "code_paths.txt")
     for name in ("deploy.sh", "Dockerfile"):
         shutil.copy(BOX222 / name, repo / "deploy" / "box222" / name)
     bin_dir = tmp_path / "bin"
@@ -145,3 +149,37 @@ def test_promote_without_a_recorded_base_goes_ahead_and_records_it(
 def test_dockerfile_labels_the_image_with_its_base():
     text = (BOX222 / "Dockerfile").read_text()
     assert "ARG BASE_ID" in text and "LABEL traffic-ai.base-id=${BASE_ID}" in text
+
+
+@pytest.mark.parametrize("value", ["0", "false", "yes"])
+def test_promote_refuses_a_changed_base_unless_told_exactly_1(
+    workdir: pathlib.Path, value: str
+):
+    r, calls = _deploy(
+        workdir,
+        "promote",
+        FAKE_RUNNING_BASE_ID="sha256:old",
+        DEPLOY_ACCEPT_NEW_BASE=value,
+    )
+    assert r.returncode == 1
+    assert "built on sha256:old" in r.stderr
+    assert not [c for c in calls if "docker build" in c or "docker stop" in c], calls
+
+
+def test_failed_stop_or_rename_restarts_the_running_container(workdir: pathlib.Path):
+    r, calls = _deploy(workdir, "promote", FAKE_STOP_RC="1")
+    assert r.returncode == 1
+    assert "rolling back" in r.stderr
+    restore = calls[-1]
+    assert "docker inspect traffic-ai-7862-prev" in restore
+    assert restore.endswith("docker start traffic-ai-7862")
+    assert not [c for c in calls if "docker run" in c], calls
+
+
+def test_promote_ships_the_tracking_package(workdir: pathlib.Path):
+    import zipfile
+
+    r, _ = _deploy(workdir, "promote")
+    assert r.returncode == 0, r.stderr
+    (archive,) = workdir.glob("traffic-ai-*.zip")
+    assert "tracking/t.py" in zipfile.ZipFile(archive).namelist()

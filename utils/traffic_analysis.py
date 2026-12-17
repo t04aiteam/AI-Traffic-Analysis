@@ -78,6 +78,8 @@ class TrafficAnalysisService:
                 model_idle_s, preload).
         """
         self.opts = opts
+        if hasattr(opts, "deepsort"):
+            raise TypeError("opts.deepsort was replaced by opts.tracker (a TrackerKind)")
 
         requested_device = getattr(self.opts, "device", "auto")
         self.opts.device = self._resolve_device(requested_device)

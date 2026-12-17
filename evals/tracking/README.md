@@ -1,11 +1,11 @@
 # Tracker benchmark: SORT, DeepSORT, ByteTrack
 
-This benchmark answers two questions about `TRACKER=sort|deepsort|bytetrack` (commit 3c7203c):
+This benchmark answers two questions about `TRACKER=sort|deepsort|bytetrack` (commit 7a57abb):
 
 - **Q1.** Is the scipy + numpy port of ByteTrack's matching (`tracking/bytetrack/matching.py`) slower than the original lap + cython_bbox code, and does it change the tracks?
 - **Q2.** Which tracker tracks vehicles best on this repo's data, and at what cost?
 
-Every number is in `results.json`, with the CPU, library versions and load average of its run. The `commit` field there is the base commit (3c7203c). The scripts that produced the numbers are the ones committed with this README. The tables below are printed by `scripts/tracking_tables.py`.
+Every number is in `results.json`, with the CPU, library versions and load average of its run. The `commit` field there is 7a57abb, the main commit that holds the tracker code and these scripts. The runs were made on the feature branch before its squash (3c7203c plus the then-uncommitted scripts); `git diff 3c7203c 7a57abb -- tracking utils/traffic_analysis.py main.py` is empty, and rerunning steps 2 and 3 at 7a57abb reproduced every non-timing value (2026-12-17). The tables below are printed by `scripts/tracking_tables.py`.
 
 ## Answers
 

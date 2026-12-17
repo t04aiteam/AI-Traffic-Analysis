@@ -43,7 +43,8 @@
           "path": [
             "health"
           ]
-        }
+        },
+        "description": "Liveness and setup: status, device, models_resident, and tracker (sort, deepsort or bytetrack; env TRACKER)."
       },
       "id": "5e30e700-f6f8-4d23-a7f0-78395765851f"
     },
@@ -60,7 +61,8 @@
           "path": [
             "config"
           ]
-        }
+        },
+        "description": "Resolved weights, confidences, OCR/SR engine and tracker (sort, deepsort or bytetrack)."
       },
       "id": "e7aa821c-4b03-4400-a0b8-439152f79191"
     },
@@ -292,7 +294,7 @@
             }
           ]
         },
-        "description": "Crops of ONE plate (a burst) -> fused, then read by both OCR engines. Returns {engine, frames_used, fast, ppocr, plate}. scale outside 1-4 or max_frames outside 1-64 -> 422; more crops than max_frames are subsampled evenly; mflpr2 output over 1,000,000 px (largest crop HxWxscale^2) -> 400. Up to ~47 s at the limits (64 crops near 1 MP)."
+        "description": "Crops of ONE plate (a burst) -> fused, then read by both OCR engines. Returns {engine, frames_used, fast, ppocr, plate}. scale outside 1-4 or max_frames outside 1-64 -> 422; more crops than max_frames are subsampled evenly; mflpr2 output over 1,000,000 px (largest crop HxWxscale^2) -> 400; fusion engines not installed -> 503. Up to ~47 s at the limits (64 crops near 1 MP)."
       },
       "id": "5dc5b822-fe09-4066-9b49-ed34b1d4afd0"
     },
@@ -395,7 +397,7 @@
             }
           ]
         },
-        "description": "Crops of ONE plate -> restored plate image (image/png), no OCR. mflpr2 keeps the input size (x scale); eott returns a 264x88 black-and-white plate. scale outside 1-4 -> 422; mflpr2 output over 1,000,000 px or more than 64 crops -> 400."
+        "description": "Crops of ONE plate -> restored plate image (image/png), no OCR. mflpr2 keeps the input size (x scale); eott returns a 264x88 black-and-white plate. scale outside 1-4 -> 422; mflpr2 output over 1,000,000 px or more than 64 crops -> 400.; fusion engines not installed on this server -> 503."
       },
       "id": "5f0ed043-1618-43c7-a769-817d668e2d2a"
     }

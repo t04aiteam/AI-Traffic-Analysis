@@ -215,3 +215,24 @@ def test_server_error_items_count_as_errors():
     s = mod.summarise(rows, {})["scene"]
     assert s["server_errors"] == 1
     assert s["route_median_sec"] == {"error": 1.0, "scene": 1.0}
+
+
+def test_old_at_n_cap_form_fails_loudly(tmp_path: pathlib.Path) -> None:
+    """Interrogate 2026-12-17: review_plates' 'folder@60' silently collected 0 images.
+
+    Args:
+        tmp_path: pytest temporary folder.
+    """
+    mod = _eval_module()
+    for i in range(5):
+        (tmp_path / f"{i}.png").write_bytes(b"x")
+    with pytest.raises(NotADirectoryError, match="--cap x=N"):
+        mod.collect([f"x={tmp_path}@2"], 0)
+    assert len(mod.collect([f"x={tmp_path}"], 0, mod.parse_caps(["x=2"]))) == 2
+
+
+def test_review_plates_takes_cap_options() -> None:
+    """review_plates shares collect(), so it must pass --cap the same way."""
+    text = (pathlib.Path(__file__).resolve().parents[1] / "scripts/review_plates.py").read_text()
+    assert "collect(a.set, 0, parse_caps(a.cap))" in text
+    assert "@60" not in text

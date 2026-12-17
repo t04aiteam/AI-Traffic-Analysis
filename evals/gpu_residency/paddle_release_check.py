@@ -16,7 +16,7 @@ opts = SimpleNamespace(
     vehicle_weight="weights/vehicle/vehicle_yolov9s_640_30oct2025.pt",
     plate_weight="weights/plate/plate_yolo12n_640_2025.pt",
     vconf=0.6, pconf=0.25, plate_imgsz=1280, ocr_thres=0.9, ocr_engine="ppv6",
-    sr_engine="none", device="cuda:0", deepsort=False, read_plate=False, lang="en",
+    sr_engine="none", device="cuda:0", read_plate=False, lang="en",
     model_idle_s=None, preload=False,
 )
 _free = 24576 - (gpu_used_mib(0) or 24576)

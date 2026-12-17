@@ -83,13 +83,23 @@ def request_scope() -> Iterator[None]:
 
 
 def release_gpu_caches() -> None:
-    """Return cached, unreferenced allocator blocks to the driver (torch and paddle)."""
+    """Return cached, unreferenced allocator blocks to the driver (torch and paddle).
+
+    Best effort: a CUDA error here is logged, never raised, because the caller has already
+    dropped the model and an unload must not fail after the swap.
+    """
     torch = sys.modules.get("torch")
-    if torch is not None and torch.cuda.is_available():
-        torch.cuda.empty_cache()
     paddle = sys.modules.get("paddle")
-    if paddle is not None and paddle.device.is_compiled_with_cuda():
-        paddle.device.cuda.empty_cache()
+    try:
+        if torch is not None and torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        log.warning("torch.cuda.empty_cache failed; the model is unloaded anyway", exc_info=True)
+    try:
+        if paddle is not None and paddle.device.is_compiled_with_cuda():
+            paddle.device.cuda.empty_cache()
+    except Exception:
+        log.warning("paddle empty_cache failed; the model is unloaded anyway", exc_info=True)
 
 
 class IdleModel:

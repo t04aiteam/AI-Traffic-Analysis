@@ -393,3 +393,36 @@ def test_release_gpu_caches_empties_loaded_cuda_frameworks(monkeypatch: pytest.M
     monkeypatch.setitem(sys.modules, "paddle", paddle)
     release_gpu_caches()
     assert calls == ["torch"]
+
+
+def test_release_gpu_caches_logs_a_cuda_error_instead_of_raising(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Interrogate 2026-12-17: a CUDA error in empty_cache made unload() raise after the swap.
+
+    Args:
+        monkeypatch: pytest monkeypatch fixture.
+        caplog: pytest log capture fixture.
+    """
+    import sys
+
+    def boom() -> None:
+        raise RuntimeError("CUDA error: an illegal memory access was encountered")
+
+    calls: list[str] = []
+    torch = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: True, empty_cache=boom))
+    paddle = SimpleNamespace(
+        device=SimpleNamespace(
+            is_compiled_with_cuda=lambda: True,
+            cuda=SimpleNamespace(empty_cache=lambda: calls.append("paddle")),
+        )
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "paddle", paddle)
+    slot = IdleModel("t", lambda: object(), 60, release=release_gpu_caches)
+    slot._stop.set()
+    slot.warm()
+    slot.unload()
+    assert calls == ["paddle"]
+    assert "empty_cache failed" in caplog.text
+    assert slot._model is None

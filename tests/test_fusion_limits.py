@@ -28,6 +28,7 @@ from utils.fusion_client import (
     MAX_FUSION_FRAMES,
     MAX_SCALE,
     FusionInputError,
+    FusionUnavailable,
     fuse,
 )
 
@@ -268,6 +269,21 @@ def test_fusion_input_error_maps_to_400(api: tuple, path: str) -> None:
     r = client.post(f"{path}?scale=2", files=_crops())
     assert r.status_code == 400
     assert "pixels" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("path", ["/fuse", "/predict/plates/multiframe"])
+def test_missing_fusion_engine_maps_to_503(api: tuple, path: str) -> None:
+    """A server without the fusion engines answers 503 on every fusion endpoint, not 500.
+
+    Args:
+        api: (client, fusion mock).
+        path: endpoint path.
+    """
+    client, ff = api
+    ff.side_effect = FusionUnavailable("fusion engine mflpr2 is not installed")
+    r = client.post(f"{path}?scale=2", files=_crops())
+    assert r.status_code == 503
+    assert "not installed" in r.json()["detail"]
 
 
 def test_legal_scale_still_works(api: tuple) -> None:

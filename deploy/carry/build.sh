@@ -13,7 +13,8 @@ head_in="${2:-HEAD}"
 git rev-parse -q --verify "$head_in^{commit}" >/dev/null || die "unknown commit $head_in"
 head="$(git rev-parse --short=7 "$head_in^{commit}")"
 runtime=(main.py utils)
-payload=(main.py utils scripts/gpu_residency_probe.py)
+code_paths=(); while IFS= read -r p; do case "$p" in ""|"#"*) ;; *) code_paths+=("$p") ;; esac; done < deploy/code_paths.txt
+payload=("${code_paths[@]}" scripts/gpu_residency_probe.py)
 if [ -z "${CARRY_ALLOW_DIRTY:-}" ] && [ -n "$(git status --porcelain -- "${payload[@]}" deploy)" ]; then
   die "commit your changes to ${payload[*]} deploy first: the kit scripts come from the working tree"
 fi

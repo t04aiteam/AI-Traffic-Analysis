@@ -11,8 +11,8 @@ Unsure (type the true plate when wrong), then press "Download CSV". Grade the CS
 
 Usage (same 120 images as the 2026-12-07 staging eval):
   uv run scripts/review_plates.py --url http://192.168.103.222:7862 \
-      --set andan=/Volumes/Crucial/AI/DATASETS/LIPLA/data/adnl/andan@60 \
-      --set ninhloc=/Volumes/Crucial/AI/DATASETS/LIPLA/data/adnl/ninhloc@60 \
+      --set andan=/Volumes/Crucial/AI/DATASETS/LIPLA/data/adnl/andan --cap andan=60 \
+      --set ninhloc=/Volumes/Crucial/AI/DATASETS/LIPLA/data/adnl/ninhloc --cap ninhloc=60 \
       --out ~/Downloads/plate-review
   open ~/Downloads/plate-review/review.html
 """
@@ -28,7 +28,7 @@ import cv2
 import httpx
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from eval_plates_auto import collect, nfc  # noqa: E402
+from eval_plates_auto import collect, nfc, parse_caps  # noqa: E402
 
 _PAGE = """<!doctype html><meta charset="utf-8"><title>Plate review</title>
 <style>
@@ -184,13 +184,14 @@ def main() -> None:
     """Read every image, write review.html + readings.json into --out, print counts only."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", required=True)
-    ap.add_argument("--set", action="append", required=True, help="name=folder[@N]")
+    ap.add_argument("--set", action="append", required=True, help="name=folder")
+    ap.add_argument("--cap", action="append", default=[], help="name=N: sample N images of that set")
     ap.add_argument("--out", required=True, type=pathlib.Path)
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     out = a.out.expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    todo = collect(a.set, 0)
+    todo = collect(a.set, 0, parse_caps(a.cap))
     print(f"{len(todo)} images -> {a.url}", flush=True)
     with httpx.Client(timeout=600) as client, ThreadPoolExecutor(a.workers) as pool:
         items = list(pool.map(lambda t: read_one(client, a.url, t[2]), todo))

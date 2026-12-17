@@ -247,7 +247,6 @@ def build_opts(args: argparse.Namespace) -> SimpleNamespace:
         sr_scale=int(env("SR_SCALE", "2")),
         realesrgan_weight=env("REALESRGAN_WEIGHT", None),
         device=args.device,
-        deepsort=False,
         read_plate=True,
         lang="en",
         model_idle_s=args.idle,

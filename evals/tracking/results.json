@@ -9,7 +9,7 @@
       "scipy": "1.17.1",
       "torch": "2.12.0",
       "torch_threads": 1,
-      "commit": "3c7203c9e72a7e55d551422fae05c517743f131e",
+      "commit": "7a57abbf8f582d68ce17c46b400bcd2ea7606d2f",
       "load_average_at_start": [
         8.55,
         29.15,
@@ -1360,7 +1360,7 @@
       "scipy": "1.17.1",
       "torch": "2.12.0",
       "torch_threads": 1,
-      "commit": "3c7203c9e72a7e55d551422fae05c517743f131e",
+      "commit": "7a57abbf8f582d68ce17c46b400bcd2ea7606d2f",
       "load_average_at_start": [
         5.73,
         7.69,
@@ -3294,7 +3294,7 @@
       "scipy": "1.17.1",
       "torch": "2.12.0",
       "torch_threads": 1,
-      "commit": "3c7203c9e72a7e55d551422fae05c517743f131e",
+      "commit": "7a57abbf8f582d68ce17c46b400bcd2ea7606d2f",
       "load_average_at_start": [
         4.55,
         4.51,
@@ -3633,7 +3633,7 @@
       "scipy": "1.17.1",
       "torch": "2.12.0",
       "torch_threads": 1,
-      "commit": "3c7203c9e72a7e55d551422fae05c517743f131e",
+      "commit": "7a57abbf8f582d68ce17c46b400bcd2ea7606d2f",
       "load_average_at_start": [
         3.86,
         4.52,
@@ -5567,7 +5567,7 @@
       "scipy": "1.17.1",
       "torch": "2.12.0",
       "torch_threads": 1,
-      "commit": "3c7203c9e72a7e55d551422fae05c517743f131e",
+      "commit": "7a57abbf8f582d68ce17c46b400bcd2ea7606d2f",
       "load_average_at_start": [
         5.73,
         7.69,

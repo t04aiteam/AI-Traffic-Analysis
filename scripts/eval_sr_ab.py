@@ -34,7 +34,6 @@ def build_service(sr_engine: str) -> TrafficAnalysisService:
         ocr_engine="fpo",
         fpo_model="cct-s-v2-global-model",
         device="cpu",
-        deepsort=False,
         read_plate=True,
         lang="en",
         sr_engine=sr_engine,

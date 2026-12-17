@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-paths=(main.py utils scripts/gpu_residency_probe.py)
+code_paths=(); while IFS= read -r p; do case "$p" in ""|"#"*) ;; *) code_paths+=("$p") ;; esac; done < deploy/code_paths.txt
+paths=("${code_paths[@]}" scripts/gpu_residency_probe.py)
 [ -z "$(git status --porcelain -- "${paths[@]}" deploy/site)" ] || { echo "commit your changes to ${paths[*]} deploy/site first" >&2; exit 1; }
 
 sha="$(git rev-parse --short HEAD)"

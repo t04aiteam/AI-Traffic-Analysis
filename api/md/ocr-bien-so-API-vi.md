@@ -301,7 +301,8 @@ curl -X POST 'http://10.8.0.16:7862/fuse?engine=mflpr2&scale=2' \
 **Lỗi riêng của endpoint này:** `engine` không phải `mflpr2`/`eott` → `400`;
 không file nào giải mã được → `400 {"detail":"no decodable frames"}`; engine
 lỗi (vd crop kích thước không khớp) → `500 {"detail":"<engine> failed:
-..."}`.
+..."}`; server chưa cài engine gộp ảnh → `503 {"detail":"fusion engine <engine> is
+not installed on this server: ..."}`.
 
 `scale` ngoài 1–4 → `422`; output `mflpr2` quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc quá 64 crop → `400`.
 

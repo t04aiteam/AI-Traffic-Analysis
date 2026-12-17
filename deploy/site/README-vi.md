@@ -124,4 +124,4 @@ trong dòng lệnh được che (`***`) trước khi ghi.
   nhưng có thể nạp cùng lúc với dịch vụ khác. Một lần gọi mô hình bị treo 10 phút
   (`GPU_WORKER_TIMEOUT_SECONDS=600`) sẽ làm tiến trình suy luận bị dừng hẳn, giải phóng bộ nhớ
   GPU; yêu cầu đó nhận `503`, yêu cầu tiếp theo chạy tiến trình mới.
-- Bản sao lưu mã cũ nằm trong `backups/`, mỗi lần cập nhật một thư mục.
+- Bản sao lưu mã cũ (main.py, utils/, tracking/) nằm trong `backups/`, mỗi lần cập nhật một thư mục.

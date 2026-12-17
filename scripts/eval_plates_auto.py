@@ -66,18 +66,35 @@ def collect(sets: list, limit: int, caps: dict | None = None) -> list:
 
     Returns:
         (label, root folder, image Path) tuples, sorted per folder.
+
+    Raises:
+        NotADirectoryError: a folder does not exist, e.g. the old `folder@N` form.
     """
     out = []
     for spec in sets:
         label, folder = spec.split("=", 1)
         cap = (caps or {}).get(label, limit)
         root = pathlib.Path(folder).expanduser()
+        if not root.is_dir():
+            raise NotADirectoryError(f"--set {spec}: {root} is not a folder (caps go in --cap {label}=N)")
         files = sorted(p for p in root.rglob("*") if p.suffix.lower() in _IMG)
         if cap and len(files) > cap:
             step = len(files) / cap
             files = [files[int(i * step)] for i in range(cap)]
         out += [(label, root, p) for p in files]
     return out
+
+
+def parse_caps(specs: list) -> dict:
+    """Parse `--cap label=N` options.
+
+    Args:
+        specs: 'label=N' strings.
+
+    Returns:
+        Cap per label.
+    """
+    return {k: int(v) for k, v in (c.split("=", 1) for c in specs)}
 
 
 def keep_gt_only(todo: list, gt: dict) -> list:
@@ -330,7 +347,7 @@ def main() -> int:
     todo = collect(
         a.set,
         a.limit,
-        {k: int(v) for k, v in (c.split("=", 1) for c in a.cap)},
+        parse_caps(a.cap),
     )
     if a.gt_only:
         todo = keep_gt_only(todo, gt)

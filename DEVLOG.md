@@ -4,7 +4,7 @@
 - [ ] Real street-scene set with hand-labelled plates for `/predict/plates/auto` (the andan/ninhloc set is customer data: only plate-found rates are measured, not correctness)
 - [ ] `/predict/plates/auto` on the 3090 (box 222 CPU: large close-up 8.8 s, street 2.4 s, ~3x more at 3 concurrent); needs a CUDA base image and shares the GPU with the Techainer stack
 - [ ] `reason` on empty reads (`no_plate_box` / `plate_too_small` below ~40 px wide / `unreadable`) so the app can ask for a closer photo
-- [ ] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead
+- [x] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead (wrong since eaf46fb: a server without the engines raises it; `/fuse` now maps it to 503 too, 2026-12-17)
 - [ ] Rest of the 2026-12-08 security review (`~/audits/AI-Traffic-Analysis/SECURITY-REVIEW.md`): shared tracker state across requests (M2, under discussion), M3-M7 and Lows
 
 ## Rejected
@@ -19,6 +19,13 @@
 - 2026-12-08: oneDNN for PP-OCRv6 · still crashes on paddlepaddle 3.3.1, the latest release, PIR off included; recheck on the next release
 
 ## Log
+
+### 2026-12-17 · Interrogate of 7a57abb: 9 confirmed breaks fixed [done]
+- **Goal:** fix what a 4-model adversarial review (opus, fable, sonnet, haiku) proved broken in 7a57abb, each with a regression test that fails on 7a57abb
+- **Deploy payload (high):** box 222 thin image, c09 carry and site kit shipped `main.py` + `utils/` only, but `main.py` now imports `tracking.tracker_kind` and `utils/traffic_analysis.py` imports `tracking.bytetrack.adapter`, so the new code could not start on any of them (`ModuleNotFoundError`; site.sh import gate would stop apply). One list now, `deploy/code_paths.txt` (main.py, utils, `tracking/**/*.py`; weights stay on the server), read by `deploy.sh`, `carry/build.sh`, `site/make_kit.sh`; Dockerfile copies `tracking`; site.sh backs up and chowns `tracking/`. `tests/test_deploy_payload.py` walks main.py's import graph and fails if any first-party module is not shipped
+- **deploy.sh:** `DEPLOY_ACCEPT_NEW_BASE=0`/`false` skipped the base check (any non-empty value did); now only `1`. The rollback trap is armed before `docker stop`, and a failed stop or rename restarts the running container (was: prod left stopped; existed before this session)
+- **Smaller:** `release_gpu_caches` best-effort again (a CUDA error in `empty_cache` made `unload()` raise after the swap; logged now). `review_plates.py` used the removed `folder@N` form and collected 0 images; it takes `--cap name=N`, and `collect()` raises on a missing folder. `TrafficAnalysisService` rejects the removed `opts.deepsort`; api_test.py and 3 scripts updated (api_test 2/4 -> back to its old 3/4). Compose files set `TRACKER=${TRACKER:-sort}` instead of `USE_DEEPSORT=false`, which made `TRACKER=deepsort` fail. `/fuse` answers 503 when the engines are missing (was 500). `evals/tracking` cites 7a57abb instead of the lost branch commit 3c7203c; bench `git_commit()` counts untracked code as dirty. `docs/agent-notes.md` no longer documents the removed `SITE_FOREGROUND`/`SITE_ASSUME_CRON`
+- **Result:** 454 passed, 1 skipped + 7 idle-worker passed (unsandboxed); 24 new tests. API html/pdf/docx rebuilt
 
 ### 2026-12-17 · Tracker benchmark: ByteTrack port speed, SORT vs DeepSORT vs ByteTrack [done]
 - **Goal:** settle two questions with rerunnable numbers. Do the ByteTrack matching port's speed and output differ from lap + cython_bbox? Which tracker should be the default? Outcome: `evals/tracking/README.md` + `results.json`. Scripts: `cache_vehicle_detections.py`, `bench_trackers.py`, `synth_tracking.py`, `bench_bytetrack_matching.py`, `tracking_tables.py`

@@ -332,7 +332,7 @@ put_tree() {
 }
 fix_owner() {
   if [ "$INSTALL_KIND" = docker ]; then
-    asowner "o=\$(stat -c %u:%g '$APPDIR'); chown -R \$o main.py utils scripts runtime.env DEPLOYED_VERSION 2>/dev/null; true"
+    asowner "o=\$(stat -c %u:%g '$APPDIR'); chown -R \$o main.py utils tracking scripts runtime.env DEPLOYED_VERSION 2>/dev/null; true"
   fi
 }
 unpack_new() {
@@ -893,6 +893,7 @@ printf '%s' "$INSTALL_OWNER" > "$B/container"
 printf '%s' "$INSTALL_OWNER_ID" > "$B/container_id"
 save_launch "$B" || die "could not record how the API was started"
 get_file "$APPDIR/main.py" "$B/code/main.py" && get_file "$APPDIR/utils" "$B/code/utils" \
+  && { inapp test ! -d tracking || get_file "$APPDIR/tracking" "$B/code/tracking"; } \
   || die "could not back up the running code"
 if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runtime.env"
 else : > "$B/no_runtime_env"; fi

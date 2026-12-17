@@ -115,8 +115,7 @@ h2, h3, h4 {
 page-break-after: avoid;
 }
 } </style>
-  <style type="text/css">
-body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
+  <style type="text/css">body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
 h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
 h1 { font-size: 1.8rem; margin-top: 0; }
 h2 { border-bottom: 1px solid #d0d7de; padding-bottom: .3em; }
@@ -384,6 +383,12 @@ first response)</td>
 <td>model_idle_unload_s</td>
 <td>number</td>
 <td>idle seconds before a model unloads; <code>0</code> = never</td>
+</tr>
+<tr>
+<td>tracker</td>
+<td>str</td>
+<td>active tracker: <code>sort</code>, <code>deepsort</code> or
+<code>bytetrack</code> (env <code>TRACKER</code>)</td>
 </tr>
 </tbody>
 </table>
@@ -653,7 +658,9 @@ route of the standalone fusion sidecar, served in-process here.</p>
 <code>400</code>; no decodable file →
 <code>400 {&quot;detail&quot;:&quot;no decodable frames&quot;}</code>; engine failure
 (e.g. mismatched crop sizes) →
-<code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>.</p>
+<code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>; fusion engines
+not installed on this server →
+<code>503 {&quot;detail&quot;:&quot;fusion engine &lt;engine&gt; is not installed on this server: ...&quot;}</code>.</p>
 <p><code>scale</code> outside 1–4 → <code>422</code>; an
 <code>mflpr2</code> output over 1,000,000 pixels (largest crop
 H×W×scale²) or more than 64 crops → <code>400</code>.</p>
@@ -1132,9 +1139,18 @@ in wide frames need this above the weight’s native 640</td>
 <td>optional super-resolution pre-OCR</td>
 </tr>
 <tr>
+<td><code>TRACKER</code></td>
+<td><code>sort</code></td>
+<td><code>sort</code>, <code>deepsort</code> or <code>bytetrack</code>;
+ByteTrack needs no extra install or weights; it starts a track on a
+detection of confidence 0.6 or more and reports it from its second
+frame</td>
+</tr>
+<tr>
 <td><code>USE_DEEPSORT</code></td>
 <td><code>false</code></td>
-<td>use DeepSORT (else lighter tracker)</td>
+<td>legacy alias: <code>true</code> means <code>TRACKER=deepsort</code>;
+startup fails if it contradicts <code>TRACKER</code></td>
 </tr>
 <tr>
 <td><code>LANG</code></td>
