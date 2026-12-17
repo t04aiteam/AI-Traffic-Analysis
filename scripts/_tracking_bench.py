@@ -188,12 +188,12 @@ def iou_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def git_commit() -> str:
-    """HEAD commit of the repo, with -dirty when the tree has changes."""
+    """HEAD commit, with -dirty when the code a benchmark runs has changes, untracked files included."""
     sha = subprocess.run(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
     dirty = subprocess.run(
-        ["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"],
+        ["git", "-C", str(ROOT), "status", "--porcelain", "--", "main.py", "utils", "tracking", "scripts"],
         capture_output=True,
         text=True,
     ).stdout.strip()

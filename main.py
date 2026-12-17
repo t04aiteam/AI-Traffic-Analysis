@@ -1501,6 +1501,8 @@ def fuse_plates(
         out = fusion_fuse(crops, engine=engine, scale=scale)
     except FusionInputError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except FusionUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"{engine} failed: {e}")
     ok, buf = cv2.imencode(".png", out)

@@ -126,4 +126,4 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   it cannot, the memory check still works but a load can race the other services. A model
   call stuck for 10 minutes (`GPU_WORKER_TIMEOUT_SECONDS=600`) kills the inference process,
   which frees its GPU memory; that request gets `503` and the next one starts a new process.
-- Backups of the replaced code are in `backups/`, one folder per update.
+- Backups of the replaced code (main.py, utils/, tracking/) are in `backups/`, one folder per update.

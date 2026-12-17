@@ -297,7 +297,8 @@ curl -X POST 'http://10.8.0.16:7862/fuse?engine=mflpr2&scale=2' \
 
 **Errors specific to this endpoint:** `engine` not `mflpr2`/`eott` → `400`; no
 decodable file → `400 {"detail":"no decodable frames"}`; engine failure
-(e.g. mismatched crop sizes) → `500 {"detail":"<engine> failed: ..."}`.
+(e.g. mismatched crop sizes) → `500 {"detail":"<engine> failed: ..."}`; fusion engines
+not installed on this server → `503 {"detail":"fusion engine <engine> is not installed on this server: ..."}`.
 
 `scale` outside 1–4 → `422`; an `mflpr2` output over 1,000,000 pixels (largest crop H×W×scale²) or more than 64 crops → `400`.
 

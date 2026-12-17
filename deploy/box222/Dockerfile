@@ -4,3 +4,4 @@ ARG BASE_ID
 LABEL traffic-ai.base-id=${BASE_ID}
 COPY main.py ./main.py
 COPY utils ./utils
+COPY tracking ./tracking

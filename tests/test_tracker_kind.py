@@ -88,3 +88,48 @@ def test_unknown_tracker_lists_choices() -> None:
     """A typo names the valid values."""
     with pytest.raises(ValueError, match="sort.*deepsort.*bytetrack"):
         parse_tracker_kind("bytetrak", None)
+
+
+def test_service_rejects_the_removed_deepsort_option() -> None:
+    """Interrogate 2026-12-17: api_test.py read core.deepsort and passed deepsort=False, now ignored."""
+    from types import SimpleNamespace
+
+    from utils.traffic_analysis import TrafficAnalysisService
+
+    with pytest.raises(TypeError, match="opts.tracker"):
+        TrafficAnalysisService(SimpleNamespace(deepsort=False))
+
+
+def test_no_caller_still_passes_or_reads_deepsort() -> None:
+    """No script builds the service with deepsort= or reads .deepsort."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    stale = [
+        f"{p.relative_to(root)}:{n}"
+        for d in ("scripts", "evals", "utils", "webapp")
+        for p in sorted((root / d).rglob("*.py"))
+        for n, line in enumerate(p.read_text().splitlines(), 1)
+        if re.search(r"\bdeepsort=|\b(core|self|svc)\.deepsort\b", line)
+    ]
+    stale += [
+        f"{name}:{n}"
+        for name in ("main.py", "api_test.py")
+        for n, line in enumerate((root / name).read_text().splitlines(), 1)
+        if re.search(r"\bdeepsort=|\b(core|self|svc)\.deepsort\b", line)
+    ]
+    assert stale == []
+
+
+@pytest.mark.parametrize("compose", ["docker-compose.yml", "docker-compose.dev.yml"])
+@pytest.mark.parametrize("chosen", ["sort", "deepsort", "bytetrack"])
+def test_compose_files_let_any_tracker_start(compose: str, chosen: str) -> None:
+    """Interrogate 2026-12-17: compose set USE_DEEPSORT=false, so TRACKER=deepsort failed at startup."""
+    import pathlib
+    import re
+
+    text = (pathlib.Path(__file__).resolve().parents[1] / compose).read_text()
+    env = dict(re.findall(r"^\s+- (\w+)=(.*?)\s*$", text, re.M))
+    tracker = re.sub(r"\$\{TRACKER:-[^}]*\}", chosen, env.get("TRACKER", ""))
+    assert parse_tracker_kind(tracker, env.get("USE_DEEPSORT")).value == chosen

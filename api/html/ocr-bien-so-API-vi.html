@@ -115,8 +115,7 @@ h2, h3, h4 {
 page-break-after: avoid;
 }
 } </style>
-  <style type="text/css">
-body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
+  <style type="text/css">body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
 h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
 h1 { font-size: 1.8rem; margin-top: 0; }
 h2 { border-bottom: 1px solid #d0d7de; padding-bottom: .3em; }
@@ -386,6 +385,12 @@ giây đó sẽ được giải phóng, request kế tiếp cần nó sẽ nạp
 <td>số giây rảnh trước khi giải phóng model; <code>0</code> = không bao
 giờ</td>
 </tr>
+<tr>
+<td>tracker</td>
+<td>str</td>
+<td>tracker đang chạy: <code>sort</code>, <code>deepsort</code> hoặc
+<code>bytetrack</code> (biến <code>TRACKER</code>)</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Postman:</strong> GET <code>{{base_url}}/health</code></p>
@@ -651,7 +656,9 @@ không phải <code>mflpr2</code>/<code>eott</code> → <code>400</code>;
 không file nào giải mã được →
 <code>400 {&quot;detail&quot;:&quot;no decodable frames&quot;}</code>; engine lỗi (vd crop
 kích thước không khớp) →
-<code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>.</p>
+<code>500 {&quot;detail&quot;:&quot;&lt;engine&gt; failed: ...&quot;}</code>; server chưa
+cài engine gộp ảnh →
+<code>503 {&quot;detail&quot;:&quot;fusion engine &lt;engine&gt; is not installed on this server: ...&quot;}</code>.</p>
 <p><code>scale</code> ngoài 1–4 → <code>422</code>; output
 <code>mflpr2</code> quá 1.000.000 pixel (crop lớn nhất H×W×scale²) hoặc
 quá 64 crop → <code>400</code>.</p>
@@ -1137,9 +1144,18 @@ nhỏ/xa trong frame rộng cần giá trị này cao hơn 640 gốc của weigh
 <td>super-resolution tùy chọn trước OCR</td>
 </tr>
 <tr>
+<td><code>TRACKER</code></td>
+<td><code>sort</code></td>
+<td><code>sort</code>, <code>deepsort</code> hoặc
+<code>bytetrack</code>; ByteTrack không cần cài thêm hay weights; track
+mới bắt đầu từ detection có độ tin cậy 0.6 trở lên và được báo từ frame
+thứ hai</td>
+</tr>
+<tr>
 <td><code>USE_DEEPSORT</code></td>
 <td><code>false</code></td>
-<td>dùng DeepSORT (không thì tracker nhẹ hơn)</td>
+<td>alias cũ: <code>true</code> nghĩa là <code>TRACKER=deepsort</code>;
+khởi động lỗi nếu mâu thuẫn với <code>TRACKER</code></td>
 </tr>
 <tr>
 <td><code>LANG</code></td>

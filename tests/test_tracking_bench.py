@@ -53,3 +53,30 @@ def test_bytetrack_keeps_one_id_per_vehicle_on_clean_data():
     assert ids_per_vehicle
     assert all(len(ids) == 1 for ids in ids_per_vehicle.values())
     assert log.errors == 0
+
+
+def test_results_cite_commits_reachable_from_head() -> None:
+    """Interrogate 2026-12-17: results.json cited a feature-branch commit lost after the squash."""
+    import json
+    import pathlib
+    import subprocess
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    text = (root / "evals/tracking/results.json").read_text()
+    commits = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            if isinstance(node.get("commit"), str):
+                commits.add(node["commit"].removesuffix("-dirty"))
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(json.loads(text))
+    assert commits
+    for c in commits:
+        r = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", c, "HEAD"])
+        assert r.returncode == 0, f"{c} is not in HEAD's history"

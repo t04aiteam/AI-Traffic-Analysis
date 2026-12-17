@@ -21,7 +21,7 @@ services:
       - VEHICLE_CONF=0.6 
       - PLATE_CONF=0.25
       - OCR_THRESHOLD=0.9
-      - USE_DEEPSORT=false
+      - TRACKER=${TRACKER:-sort}
       - LANG=en
     command: python main.py
     restart: unless-stopped

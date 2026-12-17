@@ -1,0 +1,6 @@
+# The API's runtime code: what every code-only deploy (box 222 thin image, c09 carry,
+# site kit) copies onto a server that already holds an older tree. git pathspecs, one per
+# line. tracking/ ships its .py files only: the server keeps its own weights there.
+main.py
+utils
+:(glob)tracking/**/*.py

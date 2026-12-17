@@ -268,7 +268,7 @@ export OCR_THRESHOLD=0.9       # OCR confidence threshold (0.0-1.0)
 
 # Tracking
 export TRACKER=sort            # sort (mặc định), deepsort hoặc bytetrack. ByteTrack không cần cài thêm (chỉ scipy + numpy) và không cần weights
-export USE_DEEPSORT=false      # Alias cũ: true nghĩa là TRACKER=deepsort; khởi động lỗi nếu mâu thuẫn với TRACKER
+# USE_DEEPSORT=true là alias cũ của TRACKER=deepsort; để trống (khởi động lỗi nếu mâu thuẫn với TRACKER)
 
 # Super-resolution (plate crop, applied before OCR)
 export SR_ENGINE=none          # Options: none (default), bicubic (zero-dep baseline), realesrgan (needs `uv pip install realesrgan basicsr`), lcofl (stub, needs VN retrain). Cascade: only runs on low-confidence plates.
