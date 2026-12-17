@@ -12,6 +12,7 @@ Usage:
 
 import argparse
 import csv
+import json
 import os
 import pathlib
 import statistics
@@ -20,7 +21,6 @@ import time
 from typing import Callable
 
 import cv2
-import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -29,8 +29,15 @@ os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 from eval_plates_auto import graded_images, load_gt  # noqa: E402
 from paddleocr import PaddleOCR, TextDetection  # noqa: E402
 from utils.plate_router import read_plate  # noqa: E402
+from utils.traffic_analysis import (  # noqa: E402
+    PPOCR_DET_LONG_SIDE_PX,
+    fpo_text_and_confidence,
+    ppocr_text_and_confidence,
+)
 
 DET = "PP-OCRv6_medium_det"
+CSV_PATH = ROOT / "evals" / "plates_auto" / "time_det_cap.csv"
+JSON_PATH = CSV_PATH.with_suffix(".json")
 
 
 def best_of(fn: Callable[[], object], n: int = 2) -> tuple:
@@ -51,16 +58,94 @@ def best_of(fn: Callable[[], object], n: int = 2) -> tuple:
     return out, best
 
 
+def summarize(rows: list) -> dict:
+    """Per-cap accuracy and timing, with the cap the service ships.
+
+    Args:
+        rows: one dict per image and cap, as written to the CSV.
+
+    Returns:
+        The benchmark artifact: shipped cap and, per cap, exact count, timing medians
+        and the images read wrongly.
+    """
+    caps = {}
+    for cap in sorted({int(r["cap"]) for r in rows}):
+        rs = [r for r in rows if int(r["cap"]) == cap]
+        caps[str(cap)] = {
+            "images": len(rs),
+            "exact": sum(r["exact"] for r in rs),
+            "det_median_s": round(statistics.median(r["det_sec"] for r in rs), 3),
+            "full_median_s": round(statistics.median(r["full_sec"] for r in rs), 3),
+            "full_total_s": round(sum(r["full_sec"] for r in rs), 1),
+            "wrong": [r["image"] for r in rs if not r["exact"]],
+        }
+    return {"shipped_cap_px": PPOCR_DET_LONG_SIDE_PX, "caps": caps}
+
+
+def load_rows(path: pathlib.Path) -> list:
+    """Read a CSV this script wrote.
+
+    Args:
+        path: the CSV.
+
+    Returns:
+        Rows with numeric and boolean fields converted.
+    """
+    with open(path, newline="") as fh:
+        return [
+            {
+                **r,
+                "cap": int(r["cap"]),
+                "det_sec": float(r["det_sec"]),
+                "full_sec": float(r["full_sec"]),
+                "exact": r["exact"] == "True",
+            }
+            for r in csv.DictReader(fh)
+        ]
+
+
+def write_summary(rows: list) -> int:
+    """Print and save the per-cap summary next to the CSV.
+
+    Args:
+        rows: one dict per image and cap.
+
+    Returns:
+        Exit code 0.
+    """
+    summary = summarize(rows)
+    for cap, s in summary["caps"].items():
+        print(
+            f"cap={cap}: exact={s['exact']}/{s['images']} "
+            f"det_median={s['det_median_s']:.2f}s full_median={s['full_median_s']:.2f}s "
+            f"full_total={s['full_total_s']:.0f}s"
+        )
+    JSON_PATH.write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"json: {JSON_PATH}")
+    return 0
+
+
 def main() -> int:
-    """Print per-cap timing and accuracy, write a CSV.
+    """Print per-cap timing and accuracy, write a CSV and a JSON summary.
 
     Returns:
         Exit code 0, or 1 when no graded image was found.
     """
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder")
-    ap.add_argument("--caps", type=int, nargs="+", default=[960, 640])
+    ap.add_argument("folder", nargs="?")
+    ap.add_argument(
+        "--caps", type=int, nargs="+", default=[PPOCR_DET_LONG_SIDE_PX, 640, 480]
+    )
+    ap.add_argument(
+        "--summarize-csv",
+        action="store_true",
+        help="rebuild the JSON from the existing CSV without timing anything",
+    )
     a = ap.parse_args()
+    if a.summarize_csv:
+        return write_summary(load_rows(CSV_PATH))
+    if not a.folder:
+        ap.error("folder is required unless --summarize-csv")
     root = pathlib.Path(a.folder).expanduser()
     gt = load_gt(str(ROOT / "scripts" / "eval_data" / "plate_text_front45.csv"))
 
@@ -82,14 +167,8 @@ def main() -> int:
     for key, truth, path in graded_images(root, gt):
         img = cv2.imread(str(path))
         preds = fpo.run(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), return_confidence=True)
-        text = (getattr(preds[0], "plate", "") or "") if preds else ""
-        probs = getattr(preds[0], "char_probs", None) if preds else None
-        fast = {  # same confidence rule as TrafficAnalysisService._ocr_plates_fpo
-            "text": text,
-            "confidence": float(np.mean(probs[: len(text)]))
-            if probs is not None and len(probs) and text
-            else 0.0,
-        }
+        fast_text, fast_conf = fpo_text_and_confidence(preds)
+        fast = {"text": fast_text, "confidence": fast_conf}
         for cap in a.caps:
             _, det_sec = best_of(
                 lambda: det.predict(img, limit_side_len=cap, limit_type="max")
@@ -99,12 +178,8 @@ def main() -> int:
                     img, text_det_limit_side_len=cap, text_det_limit_type="max"
                 )
             )
-            texts = res[0].get("rec_texts", []) if res else []
-            scores = res[0].get("rec_scores", []) if res else []
-            ppocr = {
-                "text": " ".join(texts),
-                "confidence": float(sum(scores) / len(scores)) if scores else 0.0,
-            }
+            ppocr_text, ppocr_conf = ppocr_text_and_confidence(res)
+            ppocr = {"text": ppocr_text, "confidence": ppocr_conf}
             plate = read_plate(fast, ppocr)
             rows.append(
                 {
@@ -125,21 +200,12 @@ def main() -> int:
     if not rows:
         print("no graded image found")
         return 1
-    out = ROOT / "evals" / "plates_auto" / "time_det_cap.csv"
-    with open(out, "w", newline="") as fh:
+    with open(CSV_PATH, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    for cap in a.caps:
-        rs = [r for r in rows if r["cap"] == cap]
-        print(
-            f"cap={cap}: exact={sum(r['exact'] for r in rs)}/{len(rs)} "
-            f"det_median={statistics.median(r['det_sec'] for r in rs):.2f}s "
-            f"full_median={statistics.median(r['full_sec'] for r in rs):.2f}s "
-            f"full_total={sum(r['full_sec'] for r in rs):.0f}s"
-        )
-    print(f"csv: {out}")
-    return 0
+    print(f"csv: {CSV_PATH}")
+    return write_summary(rows)
 
 
 if __name__ == "__main__":

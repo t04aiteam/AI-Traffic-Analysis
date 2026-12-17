@@ -12,6 +12,7 @@ Failure modes covered:
 
 import os
 import time
+from typing import Optional
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from fastapi.testclient import TestClient
 from utils.idle_worker import IdleWorker, WorkerRoutes
 
 
-def _client(hang_s: float) -> Iterator[TestClient]:
+def _client(hang_s: Optional[float]) -> Iterator[TestClient]:
     """Serve tests/_hang_app.py behind a supervisor.
 
     Args:
@@ -84,14 +85,14 @@ def test_long_call_that_keeps_beating_survives(watched: TestClient) -> None:
 
 def test_idle_time_before_a_call_does_not_count(watched: TestClient) -> None:
     first = watched.post("/predict/pid").json()["pid"]
-    time.sleep(2.5)  # idle, longer than the timeout
+    time.sleep(2.5)
     response = watched.post("/predict/hang", params={"seconds": 0.5})
     assert response.status_code == 200
     assert response.json()["pid"] == first
 
 
 def test_zero_timeout_never_kills() -> None:
-    for client in _client(0):
+    for client in _client(None):
         response = client.post("/predict/hang", params={"seconds": 2.5})
         assert response.status_code == 200
 

@@ -52,7 +52,6 @@ def main() -> None:
     data_path = _resolve_path(args.data, repo_root) if args.data else None
 
     if not data_path:
-        # Attempt to auto-detect if a single candidate exists at data/*/data.yaml
         candidates = list((repo_root / "data").glob("*/data.yaml"))
         if len(candidates) == 1:
             data_path = str(candidates[0])
@@ -61,7 +60,6 @@ def main() -> None:
                 "--data is required (found %d candidates under data/*/data.yaml)." % len(candidates)
             )
 
-    # Import lazily so `-h/--help` works even if ultralytics is not installed yet
     from ultralytics import YOLO
     model = YOLO(model_path)
 

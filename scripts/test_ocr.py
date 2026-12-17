@@ -35,6 +35,21 @@ def get_ocr(use_mobile: bool = False) -> PaddleOCR:
         )
 
 
+def fix_series_letter_c(plate_info: str) -> str:
+    """Replace a 'C' read in the third position with '0'.
+
+    Args:
+        plate_info: Cleaned OCR text.
+
+    Returns:
+        The text with the misread digit corrected, or unchanged.
+    """
+    if plate_info and plate_info[0].isalpha() and len(plate_info) > 2:
+        if plate_info[2] == "C":
+            return plate_info[:2] + "0" + plate_info[3:]
+    return plate_info
+
+
 def extract_plate_info(
     plate_image: np.ndarray,
     conf_thres: float = 0.5,
@@ -59,7 +74,6 @@ def extract_plate_info(
     try:
         results = engine.predict(input=plate_image)
     except Exception:
-        # If OCR fails for any reason, treat as no result
         return "", 0.0
 
     if not results:
@@ -70,13 +84,9 @@ def extract_plate_info(
 
     plate_info = " ".join(rec_texts) if rec_texts else ""
 
-    # Sanitize: keep only alphanumerics, dash, dot
     plate_info = re.sub(r"[^A-Za-z0-9\-.]", "", plate_info)
 
-    # Heuristic: if starts with a letter and the 3rd char equals 'C', replace with '0'
-    if plate_info and plate_info[0].isalpha() and len(plate_info) > 2:
-        if plate_info[2] == "C":
-            plate_info = plate_info[:2] + "0" + plate_info[3:]
+    plate_info = fix_series_letter_c(plate_info)
 
     conf = float(sum(rec_scores) / len(rec_scores)) if rec_scores else 0.0
 

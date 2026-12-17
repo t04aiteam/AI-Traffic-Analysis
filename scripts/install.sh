@@ -1,5 +1,4 @@
 #!/bin/bash
-# Installation Script for Traffic AI Service
 
 set -e
 
@@ -8,7 +7,6 @@ echo "Traffic AI Service - Installation"
 echo "=================================================="
 echo ""
 
-# Check if Python is available
 if ! command -v python3 &> /dev/null && ! command -v python &> /dev/null; then
     echo "❌ Python is not installed or not in PATH"
     exit 1
@@ -23,7 +21,6 @@ echo "Installing Dependencies"
 echo "=================================================="
 echo ""
 
-# Install dependencies
 if [ -f "requirements.txt" ]; then
     echo "Installing from requirements.txt..."
     $PYTHON_CMD -m pip install -r requirements.txt

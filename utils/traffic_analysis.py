@@ -6,9 +6,12 @@ import numpy as np
 import torch
 from ultralytics import YOLO
 
+from tracking.bytetrack.adapter import ByteTrackAdapter
 from tracking.deep_sort import DeepSort
 from tracking.sort import Sort
-from utils.idle_model import IdleModel
+from tracking.tracker_kind import TrackerKind
+from utils.defaults import DEFAULT_PLATE_IMGSZ
+from utils.idle_model import IdleModel, optional_seconds
 from utils.gpu_admission import GpuAdmission
 from utils.utils import (
     BGR_COLORS,
@@ -23,10 +26,32 @@ from utils.utils import (
     map_label,
 )
 
-# PP-OCR text detection works on a copy shrunk to a 960 px longest side; recognition
-# still crops the original. Uncapped, detection ran at full resolution: 16-240 s per
-# photo on CPU vs ~8.6 s capped (168 lipla-ocr images, box 222).
-PPOCR_DET_CAP = dict(text_det_limit_type="max", text_det_limit_side_len=960)
+PPOCR_DET_LONG_SIDE_PX = 960
+PPOCR_DET_CAP = dict(
+    text_det_limit_type="max", text_det_limit_side_len=PPOCR_DET_LONG_SIDE_PX
+)
+
+
+def ppocr_text_and_confidence(results: list) -> tuple[str, float]:
+    """Join a PP-OCR result's texts; confidence is the mean recognition score."""
+    if not results:
+        return "", 0.0
+    texts = results[0].get("rec_texts", [])
+    scores = results[0].get("rec_scores", [])
+    return " ".join(texts), float(sum(scores) / len(scores)) if scores else 0.0
+
+
+def fpo_text_and_confidence(predictions: list) -> tuple[str, float]:
+    """Text and mean per-character probability of fast-plate-ocr's first prediction."""
+    if not predictions:
+        return "", 0.0
+    first = predictions[0]
+    text = getattr(first, "plate", "") or ""
+    probs = getattr(first, "char_probs", None)
+    if probs is None or len(probs) == 0 or not text:
+        return text, 0.0
+    return text, float(np.mean(probs[: len(text)]))
+
 
 FPO_NAMES = ("fpo", "fast-plate-ocr", "fastplateocr")
 PPV6_NAMES = ("ppv6", "ppocr-v6", "ppocrv6", "ppocr_v6")
@@ -57,16 +82,11 @@ class TrafficAnalysisService:
         requested_device = getattr(self.opts, "device", "auto")
         self.opts.device = self._resolve_device(requested_device)
         self._is_cuda = str(self.opts.device).lower().startswith("cuda")
-        # GPU loads take the lock shared with the other services on this card and
-        # check its free memory first (utils/gpu_admission.py); CPU loads skip both.
         self._gpu_admit = (
             GpuAdmission.from_env(self._cuda_index()).admit if self._is_cuda else None
         )
-        # Seconds a model may sit unused before it is dropped from (GPU) memory; 0 = never.
-        self._idle_s = float(getattr(self.opts, "model_idle_s", 0) or 0)
+        self._idle_s = optional_seconds(getattr(self.opts, "model_idle_s", None))
 
-        # Detectors. Every model is shared by all request threads and runs one
-        # inference at a time: see utils/serialized.py and utils/idle_model.py.
         self.vehicle_detector = self._create_vehicle_detector(self.opts.vehicle_weight)
         self.plate_detector = IdleModel(
             "plate_detector",
@@ -75,7 +95,6 @@ class TrafficAnalysisService:
             admit=self._gpu_admit,
         )
 
-        # OCR
         self.read_plate = bool(getattr(self.opts, "read_plate", True))
         self.ocr_engine_name = (
             str(getattr(self.opts, "ocr_engine", "paddle")).strip().lower()
@@ -83,44 +102,46 @@ class TrafficAnalysisService:
         self._init_ocr_engine()
         self.ocr_thres: float = float(getattr(self.opts, "ocr_thres", 0.9))
 
-        # Super-resolution (optional, applied to plate crop before OCR)
         self.sr_engine_name = (
             str(getattr(self.opts, "sr_engine", "none")).strip().lower()
         )
         self.sr_scale = int(getattr(self.opts, "sr_scale", 2))
         self._init_sr_engine()
 
-        # Dual OCR engines for the plate endpoints. Each is its own slot, so a failed
-        # load leaves nothing half-built; the primary engine's slot is reused when it
-        # is the same model.
         self._dual_fpo = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in FPO_NAMES
-            else IdleModel("dual_fpo", self._build_fpo, self._idle_s, admit=self._gpu_admit)
+            else IdleModel(
+                "dual_fpo", self._build_fpo, self._idle_s, admit=self._gpu_admit
+            )
         )
         self._dual_ppocr = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in PPV6_NAMES
-            else IdleModel("dual_ppocr", self._build_ppv6, self._idle_s, admit=self._gpu_admit)
+            else IdleModel(
+                "dual_ppocr", self._build_ppv6, self._idle_s, admit=self._gpu_admit
+            )
         )
 
-        # Tracking
-        self.deepsort: bool = bool(getattr(self.opts, "deepsort", False))
+        self.tracker_kind: TrackerKind = getattr(self.opts, "tracker", TrackerKind.SORT)
         self.dsort_weight: str = str(
             getattr(self.opts, "dsort_weight", "weights/tracking/deepsort/ckpt.t7")
         )
         self.vehicles: Dict[int, Vehicle] = {}
         self._init_tracker()
 
-        # Misc
         self.color = BGR_COLORS
         self.lang = getattr(self.opts, "lang", "en")
 
         if getattr(self.opts, "preload", True):
-            primary = getattr(self, "ocr", None)
-            for slot in (self.vehicle_detector, self.plate_detector, primary):
-                if slot is not None:
-                    slot.warm()
+            self.preload_models()
+
+    def preload_models(self) -> None:
+        """Load the detectors and the primary OCR now (startup preload)."""
+        primary = getattr(self, "ocr", None)
+        for slot in (self.vehicle_detector, self.plate_detector, primary):
+            if slot is not None:
+                slot.warm()
 
     def model_slots(self) -> Dict[str, IdleModel]:
         """All model slots, for /health and the GPU probe.
@@ -141,6 +162,11 @@ class TrafficAnalysisService:
             if isinstance(s, IdleModel) and all(s is not o for o in out.values()):
                 out[s.name] = s
         return out
+
+    @property
+    def idle_s(self) -> Optional[float]:
+        """Seconds a model may sit unused before unloading; None means never."""
+        return self._idle_s
 
     def unload_models(self) -> None:
         """Drop every resident model now (waits for in-flight inferences)."""
@@ -166,15 +192,17 @@ class TrafficAnalysisService:
             The detector.
         """
         detector = YOLO(weight_path, task="detect")
-        # No silent fallback: a detector that failed to reach its GPU (OOM, bad
-        # ordinal) must fail the load, so a weight swap keeps the working detector.
-        if str(weight_path).endswith(".pt"):  # exported formats (onnx, engine) have no .to()
+        if str(weight_path).endswith(
+            ".pt"
+        ):  # exported formats (onnx, engine) have no .to()
             detector.to(self.opts.device)
         return detector
 
     def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
         return IdleModel(
-            "vehicle_detector", lambda: self._load_yolo(weight_path), self._idle_s,
+            "vehicle_detector",
+            lambda: self._load_yolo(weight_path),
+            self._idle_s,
             admit=getattr(self, "_gpu_admit", None),
         )
 
@@ -193,7 +221,7 @@ class TrafficAnalysisService:
         return requested
 
     def _init_tracker(self) -> None:
-        if self.deepsort:
+        if self.tracker_kind is TrackerKind.DEEPSORT:
             self.tracker = DeepSort(
                 self.dsort_weight,
                 max_dist=0.2,
@@ -205,6 +233,8 @@ class TrafficAnalysisService:
                 nn_budget=100,
                 use_cuda=self._is_cuda,
             )
+        elif self.tracker_kind is TrackerKind.BYTETRACK:
+            self.tracker = ByteTrackAdapter()
         else:
             self.tracker = Sort()
         self.vehicles = {}
@@ -212,11 +242,21 @@ class TrafficAnalysisService:
     def reset(self) -> None:
         self._init_tracker()
 
+    def _update_tracker(self, boxes: object, frame: np.ndarray) -> np.ndarray:
+        """Feed one frame of ultralytics boxes to the tracker as its kind expects.
+
+        Returns rows of x1, y1, x2, y2, track_id for the tracks seen in this frame.
+        """
+        cpu_boxes = boxes.cpu()
+        if self.tracker_kind is TrackerKind.DEEPSORT:
+            return self.tracker.update(cpu_boxes.xywh, cpu_boxes.conf, frame)
+        if self.tracker_kind is TrackerKind.BYTETRACK:
+            return self.tracker.update(cpu_boxes.xyxy, cpu_boxes.conf, frame.shape)
+        return self.tracker.update(cpu_boxes.xyxy).astype(int)
+
     def set_vehicle_weight(self, weight_path: str) -> None:
         if not weight_path:
             raise ValueError("Vehicle weight path must be provided")
-        # Load the new weights before swapping: bad weights must leave the working
-        # detector in place.
         candidate = self._create_vehicle_detector(weight_path)
         try:
             candidate.warm()
@@ -226,7 +266,6 @@ class TrafficAnalysisService:
         old, self.vehicle_detector = self.vehicle_detector, candidate
         self.opts.vehicle_weight = weight_path
         old.close()
-        # reset tracker state so IDs restart for the new model
         self.reset()
 
     def _build_fpo(self) -> object:
@@ -293,15 +332,30 @@ class TrafficAnalysisService:
 
     def _init_ocr_engine(self) -> None:
         engine = self.ocr_engine_name
-        idle_s = getattr(self, "_idle_s", 0.0)
+        idle_s = getattr(self, "_idle_s", None)
         if engine == "paddle":
-            self.ocr = IdleModel("ocr_paddle", self._build_paddle, idle_s, admit=getattr(self, "_gpu_admit", None))
+            self.ocr = IdleModel(
+                "ocr_paddle",
+                self._build_paddle,
+                idle_s,
+                admit=getattr(self, "_gpu_admit", None),
+            )
             self._ocr_predict = self._ocr_predict_paddle
         elif engine in FPO_NAMES:
-            self.ocr = IdleModel("ocr_fpo", self._build_fpo, idle_s, admit=getattr(self, "_gpu_admit", None))
+            self.ocr = IdleModel(
+                "ocr_fpo",
+                self._build_fpo,
+                idle_s,
+                admit=getattr(self, "_gpu_admit", None),
+            )
             self._ocr_predict = self._ocr_predict_fpo
         elif engine in PPV6_NAMES:
-            self.ocr = IdleModel("ocr_ppv6", self._build_ppv6, idle_s, admit=getattr(self, "_gpu_admit", None))
+            self.ocr = IdleModel(
+                "ocr_ppv6",
+                self._build_ppv6,
+                idle_s,
+                admit=getattr(self, "_gpu_admit", None),
+            )
             self._ocr_predict = self._ocr_predict_paddle
         elif engine == "none":
             self.ocr = None
@@ -312,13 +366,7 @@ class TrafficAnalysisService:
             )
 
     def _ocr_predict_paddle(self, plate_image):
-        results = self.ocr.predict(input=plate_image)
-        if len(results) > 0:
-            plate_info = " ".join(results[0].get("rec_texts", []))
-            rec_scores = results[0].get("rec_scores", [])
-            conf_val = sum(rec_scores) / len(rec_scores) if rec_scores else 0.0
-            return plate_info, conf_val
-        return "", 0.0
+        return ppocr_text_and_confidence(self.ocr.predict(input=plate_image))
 
     def _ocr_predict_fpo(self, plate_image):
         if plate_image is None or plate_image.size == 0:
@@ -328,17 +376,11 @@ class TrafficAnalysisService:
             img = cv2.cvtColor(plate_image, cv2.COLOR_BGR2RGB)
         else:
             img = plate_image
-        preds = self.ocr.run(img, return_confidence=True)
-        if not preds:
-            return "", 0.0
-        first = preds[0]
-        text = getattr(first, "plate", "") or ""
-        probs = getattr(first, "char_probs", None)
-        if probs is not None and len(probs) > 0 and len(text) > 0:
-            conf = float(np.mean(probs[: len(text)]))
-        else:
-            conf = 0.0
-        return text, conf
+        return fpo_text_and_confidence(self.ocr.run(img, return_confidence=True))
+
+    def read_primary_ocr(self, plate_image: np.ndarray) -> tuple[str, float]:
+        """Raw text and confidence of a BGR plate crop from the primary OCR engine."""
+        return self._ocr_predict(plate_image)
 
     def _init_sr_engine(self) -> None:
         from utils.sr import create_sr_engine
@@ -379,7 +421,6 @@ class TrafficAnalysisService:
         displayed_frame = frame.copy()
         t0 = gettime()
 
-        # Vehicle detection
         detection = self.vehicle_detector(
             frame,
             verbose=False,
@@ -404,12 +445,8 @@ class TrafficAnalysisService:
             except Exception:
                 return str(cls_idx)
 
-        # Tracking
         try:
-            if self.deepsort:
-                outputs = self.tracker.update(boxes.cpu().xywh, boxes.cpu().conf, frame)
-            else:
-                outputs = self.tracker.update(boxes.cpu().xyxy).astype(int)
+            outputs = self._update_tracker(boxes, frame)
         except Exception:
             outputs = np.empty((0, 5), dtype=int)
 
@@ -488,7 +525,6 @@ class TrafficAnalysisService:
                     )
                 except Exception:
                     continue
-        # Plate recognition
         if self.read_plate and in_frame_ids:
             active: List[Vehicle] = []
             crops: List[np.ndarray] = []
@@ -561,7 +597,6 @@ class TrafficAnalysisService:
                         v.plate_number = text
                         v.ocr_conf = conf
 
-        # FPS overlay
         dt = gettime() - t0
         fps = int(round(1.0 / dt, 0)) if dt > 0 else 0
         draw_text(
@@ -621,27 +656,10 @@ class TrafficAnalysisService:
             img = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
         else:
             img = crop
-        preds = self._dual_fpo.run(img, return_confidence=True)
-        if not preds:
-            return "", 0.0
-        first = preds[0]
-        text = getattr(first, "plate", "") or ""
-        probs = getattr(first, "char_probs", None)
-        if probs is not None and len(probs) > 0 and len(text) > 0:
-            conf = float(np.mean(probs[: len(text)]))
-        else:
-            conf = 0.0
-        return text, conf
+        return fpo_text_and_confidence(self._dual_fpo.run(img, return_confidence=True))
 
     def _ocr_plates_ppocr(self, crop: np.ndarray) -> tuple:
-        results = self._dual_ppocr.predict(input=crop)
-        if results:
-            texts = results[0].get("rec_texts", [])
-            scores = results[0].get("rec_scores", [])
-            text = " ".join(texts)
-            conf = float(sum(scores) / len(scores)) if scores else 0.0
-            return text, conf
-        return "", 0.0
+        return ppocr_text_and_confidence(self._dual_ppocr.predict(input=crop))
 
     def collect_plate_bursts(
         self, frames: list, min_frames: int = 8, max_frames: int = 32
@@ -673,18 +691,12 @@ class TrafficAnalysisService:
             if len(boxes) == 0:
                 continue
             try:
-                if self.deepsort:
-                    outputs = self.tracker.update(
-                        boxes.cpu().xywh, boxes.cpu().conf, frame
-                    )
-                else:
-                    outputs = self.tracker.update(boxes.cpu().xyxy).astype(int)
+                outputs = self._update_tracker(boxes, frame)
             except Exception:
                 continue
             if len(outputs) == 0:
                 continue
 
-            # crop each tracked vehicle, batch-detect plates
             tids, vcrops = [], []
             for i in range(len(outputs)):
                 tid = int(outputs[i, -1])
@@ -758,7 +770,7 @@ class TrafficAnalysisService:
         detection = self.plate_detector(
             frame,
             verbose=False,
-            imgsz=getattr(self.opts, "plate_imgsz", 1280),
+            imgsz=getattr(self.opts, "plate_imgsz", DEFAULT_PLATE_IMGSZ),
             device=self.opts.device,
             conf=self.opts.pconf,
         )[0]

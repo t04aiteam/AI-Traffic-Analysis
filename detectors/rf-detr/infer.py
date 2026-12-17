@@ -35,7 +35,6 @@ def parse_args():
         epilog=__doc__
     )
     
-    # Input parameters
     parser.add_argument(
         "--source",
         type=str,
@@ -55,7 +54,6 @@ def parse_args():
         help="Path to custom model weights (overrides --model)"
     )
     
-    # Inference parameters
     parser.add_argument(
         "--conf",
         type=float,
@@ -75,7 +73,6 @@ def parse_args():
         help="Input image size"
     )
     
-    # Output parameters
     parser.add_argument(
         "--output",
         type=str,
@@ -103,7 +100,6 @@ def parse_args():
         help="Don't display results"
     )
     
-    # Other parameters
     parser.add_argument(
         "--device",
         type=str,
@@ -142,7 +138,6 @@ def load_model(args):
 
 def process_image(image_path: Union[str, Path], model, args):
     """Process a single image."""
-    # Load image
     if isinstance(image_path, str) and image_path.startswith("http"):
         import requests
         from io import BytesIO
@@ -150,17 +145,14 @@ def process_image(image_path: Union[str, Path], model, args):
     else:
         image = Image.open(image_path)
     
-    # Run inference
     predictions = model.infer(image, confidence=args.conf)[0]
     detections = sv.Detections.from_inference(predictions)
     
-    # Extract labels
     labels = [
         f"{pred.class_name} {pred.confidence:.2f}"
         for pred in predictions.predictions
     ]
     
-    # Annotate image
     annotated_image = image.copy()
     annotated_image = sv.BoxAnnotator(
         color=sv.ColorPalette.ROBOFLOW
@@ -176,13 +168,11 @@ def save_results(image, detections, labels, output_path: Path, save_img, save_tx
     """Save inference results."""
     output_path.mkdir(parents=True, exist_ok=True)
     
-    # Save annotated image
     if save_img:
         img_path = output_path / "annotated.jpg"
         image.save(img_path)
         print(f"Saved annotated image to: {img_path}")
     
-    # Save detection results as text
     if save_txt:
         txt_path = output_path / "detections.txt"
         with open(txt_path, "w") as f:
@@ -196,31 +186,25 @@ def main():
     """Main inference function."""
     args = parse_args()
     
-    # Create output directory
     output_path = Path(args.output)
     output_path.mkdir(parents=True, exist_ok=True)
     
-    # Load model
     if args.verbose:
         print("Loading model...")
     model = load_model(args)
     
-    # Process source
     source_path = Path(args.source)
     
     if source_path.is_file():
-        # Single image or video
         if args.verbose:
             print(f"Processing: {source_path}")
         
         annotated_image, detections, labels = process_image(source_path, model, args)
         
-        # Print results
         print(f"\nDetected {len(labels)} objects:")
         for label in labels:
             print(f"  - {label}")
         
-        # Save results
         save_results(
             annotated_image,
             detections,
@@ -230,7 +214,6 @@ def main():
             args.save_txt
         )
         
-        # Display results
         if not args.no_show:
             try:
                 annotated_image.show()
@@ -238,7 +221,6 @@ def main():
                 print(f"Could not display image: {e}")
     
     elif source_path.is_dir():
-        # Directory of images
         image_extensions = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
         image_files = [
             f for f in source_path.iterdir()
@@ -257,7 +239,6 @@ def main():
             
             annotated_image, detections, labels = process_image(img_path, model, args)
             
-            # Save results for each image
             img_output = output_path / img_path.stem
             save_results(
                 annotated_image,

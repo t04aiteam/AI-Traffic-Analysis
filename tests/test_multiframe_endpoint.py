@@ -37,7 +37,6 @@ def client():
     ):
         import main
 
-        # restored image returned by the (mocked) fusion client
         restored = np.full((64, 192, 3), 90, dtype=np.uint8)
         main.traffic_service._ocr_plates_fpo = lambda crop: ("51A12345", 0.91)
         main.traffic_service._ocr_plates_ppocr = lambda crop: ("51A12345", 0.88)
@@ -67,7 +66,7 @@ def test_multiframe_plate_drops_dimension_labels(client):
     )
     files = [("files", ("c0.png", _png(), "image/png"))]
     body = client.post("/predict/plates/multiframe", files=files).json()
-    assert body["ppocr"]["text"] == "330mm 51A 165mm 012.34"  # raw text kept
+    assert body["ppocr"]["text"] == "330mm 51A 165mm 012.34"
     assert body["plate"] == "51A01234"
 
 

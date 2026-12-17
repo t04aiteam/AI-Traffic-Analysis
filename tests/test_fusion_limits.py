@@ -151,9 +151,6 @@ def test_fusion_input_error_is_value_error() -> None:
     assert issubclass(FusionInputError, ValueError)
 
 
-# ---------------------------------------------------------------- endpoints
-
-
 def _png(h: int = 32, w: int = 96) -> bytes:
     """Encode a flat PNG.
 
@@ -285,9 +282,6 @@ def test_legal_scale_still_works(api: tuple) -> None:
     assert ff.call_args.kwargs["scale"] == 2
 
 
-# ------------------------------------------------- end to end, real engine
-
-
 @pytest.fixture()
 def api_real_fusion() -> Iterator[TestClient]:
     """Import main with detection/OCR models mocked but the real fusion engines.
@@ -340,9 +334,6 @@ def test_e2e_fuse_real_mflpr2_limits(api_real_fusion: TestClient) -> None:
     r = client.post("/fuse?engine=eott", files=many)
     assert r.status_code == 400
     assert time.perf_counter() - t < 5, "rejections must not run the engine"
-
-
-# ------------------------------------------------- review follow-ups (PR #5)
 
 
 def test_same_plate_downscales_large_frames_to_budget(api: tuple) -> None:

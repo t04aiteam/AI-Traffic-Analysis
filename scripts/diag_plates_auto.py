@@ -98,7 +98,7 @@ def main() -> None:
         )
         for i, p in enumerate(res["plates"]):
             print("   ", describe(p))
-            if args.crops and p.get("bbox"):  # whole-image reads have no box
+            if args.crops and p.get("bbox"):
                 save_crop(img, p["bbox"], args.crops / f"{img.stem}_box{i}.png")
 
 

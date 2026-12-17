@@ -19,7 +19,6 @@ from eott.stages import tracking, registration, reconstruction, postprocessing
 
 
 def _full_rect(h: int, w: int) -> np.ndarray:
-    # TL, TR, BR, BL
     return order_corners(
         np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], np.float32)
     )
@@ -34,7 +33,7 @@ def fuse_eott(frames: list[np.ndarray], scale: int = 1) -> np.ndarray:
     """
     if not frames:
         raise ValueError("fuse_eott requires at least one frame")
-    cfg = Config()  # native defaults: gsr4 / hr_size (300,98) / otsu / max_frames 5
+    cfg = Config()
     cfg.validate()
 
     frames = frames[:: max(1, cfg.frame_step)][: cfg.max_frames]
@@ -43,8 +42,8 @@ def fuse_eott(frames: list[np.ndarray], scale: int = 1) -> np.ndarray:
 
     corners = tracking.track(frames, corners0, cfg)
     corners = registration.register(frames, corners, cfg)
-    sr = reconstruction.reconstruct(frames, corners, cfg)   # BGR uint8
-    binr = postprocessing.postprocess(sr, cfg)              # 2D uint8 (0/255)
+    sr = reconstruction.reconstruct(frames, corners, cfg)
+    binr = postprocessing.postprocess(sr, cfg)
 
     if binr.ndim == 2:
         binr = cv2.cvtColor(binr, cv2.COLOR_GRAY2BGR)

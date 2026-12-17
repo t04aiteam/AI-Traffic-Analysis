@@ -80,7 +80,6 @@ def rec() -> Iterator[_Rec]:
     r = _Rec()
     with (
         mock.patch.dict(sys.modules, r.modules()),
-        # Patch the globals the class really uses: other tests re-import the module.
         mock.patch.dict(
             TrafficAnalysisService._load_yolo.__globals__,
             {"YOLO": mock.MagicMock(), "Sort": mock.MagicMock()},
@@ -109,7 +108,7 @@ def _svc(
         device=device,
         ocr_engine=engine,
         sr_engine="none",
-        **{"preload": False, "model_idle_s": 0, **kw},
+        **{"preload": False, "model_idle_s": None, **kw},
     )
     return TrafficAnalysisService(opts)
 
@@ -141,11 +140,11 @@ def test_dual_fpo_reuses_primary_fpo_slot(rec):
 def test_failed_ppocr_load_leaves_nothing_half_built(rec):
     svc = _svc(engine="paddle")
     rec.paddle_fails = 1
-    svc._ocr_plates_fpo(_crop())  # FPO loads on its own slot
+    svc._ocr_plates_fpo(_crop())
     with pytest.raises(RuntimeError):
         svc._ocr_plates_ppocr(_crop())
     assert svc._dual_fpo.loaded and not svc._dual_ppocr.loaded
-    svc._ocr_plates_ppocr(_crop())  # retry builds once, cleanly
+    svc._ocr_plates_ppocr(_crop())
     assert svc._dual_ppocr.loads == 1 and len(rec.paddle) == 1
 
 
@@ -256,7 +255,7 @@ def test_only_model_endpoints_hold_models():
         seen = []
         slots = list(main.traffic_service.model_slots().values())
         svc = main.traffic_service
-        snap = lambda *a, **k: seen.append([s._holds for s in slots]) or []  # noqa: E731
+        snap = lambda *a, **k: seen.append([s.holds for s in slots]) or []  # noqa: E731
 
         def uses_plate_detector(img: np.ndarray) -> list:
             """Run one model, then record holds (like the real endpoint mid-request).
@@ -273,14 +272,14 @@ def test_only_model_endpoints_hold_models():
         svc.reset = snap
         svc.detect_plates_dual_ocr = uses_plate_detector
         client = TestClient(main.app)
-        assert client.post("/reset").status_code == 200  # no model: no hold
+        assert client.post("/reset").status_code == 200
         png = cv2.imencode(".png", np.zeros((64, 64, 3), np.uint8))[1].tobytes()
         r = client.post(
             "/predict/plates/batch", files={"files": ("a.png", png, "image/png")}
         )
         assert r.status_code == 200, r.text
         client.get("/health")
-        after = [s._holds for s in slots]
+        after = [s.holds for s in slots]
     sys.modules.pop("main", None)
     names = [s.name for s in slots]
     only_plate = [int(n == "plate_detector") for n in names]

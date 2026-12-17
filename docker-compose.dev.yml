@@ -1,5 +1,4 @@
 services:
-  # Traffic Analysis Service (Main API) - Development
   analysis-service:
     build: .
     container_name: traffic-analysis-service-dev
@@ -28,7 +27,6 @@ services:
               count: all
               capabilities: [gpu]
 
-  # WebApp (Visualization Interface) - Development
   webapp:
     build: .
     container_name: traffic-webapp-dev

@@ -7,9 +7,6 @@
 #   bash kit/run.sh rollback   put back the code from the last backup
 #   bash kit/run.sh status     running version and health
 #   bash kit/run.sh probe      GPU memory while busy and after idle (about 2 min)
-#
-# Every command ends by writing one results file, kit/results-<host>-<time>.tar.gz: bring it
-# home. The work itself is kit/site.sh's; this adds the facts the results file needs.
 set -uo pipefail
 
 KITDIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,13 +15,13 @@ case "$CMD" in
   plan|check|apply|rollback|status|probe) ;;
   *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
-export SITE_ME="bash $0"   # site.sh's advice names this command, not itself
+export SITE_ME="bash $0"
 
 TS="$(date +%Y%m%d-%H%M%S)"
 HOST="$(hostname 2>/dev/null || uname -n)"
 mkdir -p "$KITDIR/logs"
 FACTS="$KITDIR/logs/facts-$CMD-$TS.txt"
-facts() {  # $1 = before|after; no secrets: none of these print environments or command lines
+facts() {
   {
     echo "== $1 $CMD $(date '+%F %T')"
     echo "kit: $(head -1 "$KITDIR/CARRY" 2>/dev/null)"
@@ -52,7 +49,6 @@ rc=$?
 echo "step $CMD exit $rc in $(( $(date +%s) - start )) s" >> "$FACTS"
 facts after
 
-# One results file: logs, probe reports, notes. Backups stay here (they are the site's code).
 OUT="$KITDIR/results-$HOST-$TS.tar.gz"
 items=(logs); for f in reports notes.txt; do [ -e "$KITDIR/$f" ] && items+=("$f"); done
 if command -v tar >/dev/null && (cd "$KITDIR" && tar -czf "$OUT" "${items[@]}") 2>/dev/null; then

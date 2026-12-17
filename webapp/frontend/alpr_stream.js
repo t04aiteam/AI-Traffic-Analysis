@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
         peerConnection.oniceconnectionstatechange = null;
         peerConnection.close();
       } catch (error) {
-        // ignore teardown errors
+        console.debug("peerConnection.close failed during teardown", error);
       }
     }
     peerConnection = null;
@@ -232,7 +232,6 @@ document.addEventListener('DOMContentLoaded', () => {
     streamStartTime = Date.now();
     startFPSCounter();
     
-    // Update stream resolution if possible
     streamImg.onload = () => {
       const resolutionEl = document.getElementById('stream-resolution');
       if (resolutionEl) {
@@ -453,10 +452,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       }
       
-      // Start FPS tracking
       startFPSCounter();
       
-      // Track video metadata
       webrtcVideo.onloadedmetadata = () => {
         const resolutionEl = document.getElementById('stream-resolution');
         if (resolutionEl) {
@@ -464,7 +461,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       };
       
-      // Count frames for FPS
       const trackFrames = () => {
         if (webrtcVideo.readyState >= 2) {
           frameCount++;
@@ -578,14 +574,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Update stream duration periodically
   setInterval(() => {
     if (streamStartTime) {
       updateStreamDuration();
     }
   }, 1000);
 
-  // Track MJPEG frames for FPS
   streamImg.addEventListener('load', () => {
     if (currentTransport === TRANSPORT_MJPEG && streamImg.style.display === 'block') {
       frameCount++;
@@ -756,7 +750,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!preset || typeof preset.label !== 'string') {
           return;
         }
-        // The server maps the label to its RTSP URL; the URL never reaches the browser.
         const option = document.createElement('option');
         option.value = preset.label;
         option.textContent = preset.label;

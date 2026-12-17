@@ -1,9 +1,7 @@
-// Dashboard State
 let currentJobId = null;
 let jobRefreshInterval = null;
 let logEventSource = null;
 
-// Initialize dashboard
 document.addEventListener('DOMContentLoaded', () => {
     initTabs();
     loadModels();
@@ -13,8 +11,6 @@ document.addEventListener('DOMContentLoaded', () => {
     startStatsRefresh();
     setupFilters();
 });
-
-// ==================== TAB MANAGEMENT ====================
 
 function initTabs() {
     const tabButtons = document.querySelectorAll('.tab-btn');
@@ -27,17 +23,14 @@ function initTabs() {
 }
 
 function switchTab(tabName) {
-    // Update buttons
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
 
-    // Update content
     document.querySelectorAll('.tab-content').forEach(content => {
         content.classList.toggle('active', content.id === `${tabName}-tab`);
     });
 
-    // Load data for the tab
     if (tabName === 'models') {
         loadModels();
     } else if (tabName === 'jobs') {
@@ -53,11 +46,9 @@ function initDatasetTabs() {
         btn.addEventListener('click', () => {
             const source = btn.dataset.source;
             
-            // Update buttons
             datasetBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             
-            // Update content
             document.querySelectorAll('.dataset-content').forEach(content => {
                 content.classList.remove('active');
             });
@@ -65,8 +56,6 @@ function initDatasetTabs() {
         });
     });
 }
-
-// ==================== MODEL LIBRARY ====================
 
 async function loadModels() {
     const grid = document.getElementById('models-grid');
@@ -135,13 +124,14 @@ function refreshModels() {
     loadModels();
 }
 
-// ==================== TRAINING ====================
+let jobNamePattern = null;
 
 async function loadAvailableModels() {
     try {
         const response = await fetch('/api/dashboard/training/models');
         const data = await response.json();
 
+        jobNamePattern = new RegExp(data.job_name_pattern);
         const select = document.getElementById('model-type');
         select.innerHTML = '<option value="">Select model...</option>' +
             data.models.map(m => `<option value="${m.value}">${m.name}</option>`).join('');
@@ -151,7 +141,6 @@ async function loadAvailableModels() {
 }
 
 async function startTraining() {
-    // Collect form data
     const jobName = document.getElementById('job-name').value.trim();
     const modelType = document.getElementById('model-type').value;
     const epochs = parseInt(document.getElementById('epochs').value);
@@ -160,13 +149,11 @@ async function startTraining() {
     const device = document.getElementById('device').value;
     const workers = parseInt(document.getElementById('workers').value);
 
-    // Validate basic fields
     if (!jobName) {
         alert('Please enter a job name');
         return;
     }
-    // Same rule as JOB_NAME_PATTERN in webapp/backend/dashboard_api.py.
-    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(jobName)) {
+    if (jobNamePattern && !jobNamePattern.test(jobName)) {
         alert('Job name: letters, digits, _ and - only, up to 64 characters, starting with a letter or digit');
         return;
     }
@@ -175,7 +162,6 @@ async function startTraining() {
         return;
     }
 
-    // Collect Roboflow dataset info
     const apiKey = document.getElementById('rf-api-key').value.trim();
     const workspace = document.getElementById('rf-workspace').value.trim();
     const project = document.getElementById('rf-project').value.trim();
@@ -186,7 +172,6 @@ async function startTraining() {
         return;
     }
 
-    // Build request
     const config = {
         job_name: jobName,
         model_type: modelType,
@@ -222,10 +207,8 @@ async function startTraining() {
 
         alert(`Training started successfully! Job ID: ${result.job_id}`);
         
-        // Switch to jobs tab
         switchTab('jobs');
         
-        // Open job modal
         setTimeout(() => {
             openJobModal(result.job_id);
         }, 500);
@@ -248,8 +231,6 @@ function resetTrainingForm() {
     document.getElementById('rf-project').value = '';
     document.getElementById('rf-version').value = '';
 }
-
-// ==================== TRAINING JOBS ====================
 
 async function loadJobs() {
     const list = document.getElementById('jobs-list');
@@ -303,11 +284,9 @@ async function openJobModal(jobId) {
     const modal = document.getElementById('job-modal');
     modal.style.display = 'flex';
 
-    // Start refresh interval
     refreshJobDetails();
     jobRefreshInterval = setInterval(refreshJobDetails, 2000);
 
-    // Start streaming logs
     streamJobLogs(jobId);
 }
 
@@ -326,7 +305,6 @@ async function refreshJobDetails() {
         document.getElementById('modal-epoch').textContent = job.epoch;
         document.getElementById('modal-total-epochs').textContent = job.total_epochs;
 
-        // Update buttons based on status
         const cancelBtn = document.getElementById('cancel-job-btn');
         const closeBtn = document.getElementById('close-modal-btn');
         
@@ -334,7 +312,6 @@ async function refreshJobDetails() {
             cancelBtn.style.display = 'none';
             closeBtn.style.display = 'inline-flex';
             
-            // Stop refresh
             if (jobRefreshInterval) {
                 clearInterval(jobRefreshInterval);
                 jobRefreshInterval = null;
@@ -347,7 +324,6 @@ async function refreshJobDetails() {
 }
 
 function streamJobLogs(jobId) {
-    // Close existing stream
     if (logEventSource) {
         logEventSource.close();
     }
@@ -396,7 +372,6 @@ function closeJobModal() {
         logEventSource = null;
     }
 
-    // Refresh jobs list
     loadJobs();
 }
 
@@ -439,8 +414,6 @@ function downloadJobLogs() {
     a.click();
     URL.revokeObjectURL(url);
 }
-
-// ==================== SYSTEM INFO ====================
 
 async function loadSystemInfo() {
     loadGPUInfo();
@@ -596,11 +569,8 @@ function refreshSystemInfo() {
     loadSystemInfo();
 }
 
-// ==================== STATS BAR ====================
-
 async function updateStatsBar() {
     try {
-        // GPU Status
         const gpuResponse = await fetch('/api/dashboard/system/gpu');
         const gpuData = await gpuResponse.json();
         const gpuStatus = document.getElementById('gpu-status');
@@ -612,14 +582,12 @@ async function updateStatsBar() {
             gpuStatus.textContent = 'N/A';
         }
 
-        // Metrics
         const metricsResponse = await fetch('/api/dashboard/system/metrics');
         const metricsData = await metricsResponse.json();
         
         document.getElementById('cpu-usage').textContent = `${metricsData.cpu.usage_percent}%`;
         document.getElementById('ram-usage').textContent = `${metricsData.memory.usage_percent}%`;
 
-        // Storage
         const storageResponse = await fetch('/api/dashboard/system/storage');
         const storageData = await storageResponse.json();
         const workspace = storageData.storage.find(s => s.location === 'Workspace');
@@ -633,10 +601,8 @@ async function updateStatsBar() {
 
 function startStatsRefresh() {
     updateStatsBar();
-    setInterval(updateStatsBar, 5000); // Update every 5 seconds
+    setInterval(updateStatsBar, 5000);
 }
-
-// ==================== FILTERS ====================
 
 function setupFilters() {
     const searchInput = document.getElementById('model-search');
@@ -663,8 +629,6 @@ function filterModels() {
     });
 }
 
-// ==================== UTILITIES ====================
-
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
@@ -676,7 +640,6 @@ function formatDate(isoString) {
     return date.toLocaleString();
 }
 
-// Close modal on backdrop click
 document.getElementById('job-modal')?.addEventListener('click', (e) => {
     if (e.target.id === 'job-modal') {
         closeJobModal();

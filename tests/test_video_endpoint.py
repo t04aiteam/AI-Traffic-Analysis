@@ -31,14 +31,12 @@ def client():
     ):
         import main
 
-        # one track (id=3) with 12 crops
         crops = [np.full((32, 96, 3), 100, dtype=np.uint8) for _ in range(12)]
         main.traffic_service.collect_plate_bursts = (
             lambda frames, min_frames, max_frames: {3: crops}
         )
         main.traffic_service._ocr_plates_fpo = lambda crop: ("51A12345", 0.9)
         main.traffic_service._ocr_plates_ppocr = lambda crop: ("51A12345", 0.87)
-        # decode the uploaded video into 12 dummy frames
         main._video_reader = lambda src: contextlib.nullcontext(
             [np.zeros((200, 200, 3), np.uint8) for _ in range(12)]
         )

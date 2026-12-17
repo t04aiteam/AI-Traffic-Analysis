@@ -1,11 +1,9 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Create floating action button (FAB)
   const fab = document.createElement('button');
   fab.className = 'chatbot-fab';
   fab.setAttribute('aria-label', 'Open chatbot');
   fab.innerHTML = '<i class="fas fa-comment"></i>';
 
-  // Create chat panel
   const panel = document.createElement('div');
   panel.className = 'chatbot-panel glass hidden';
 
@@ -29,7 +27,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const sendBtn = panel.querySelector('#chatbot-send');
   const closeBtn = panel.querySelector('.chatbot-close');
 
-  // Persist chat history while the chat is open; clear on close
   const HISTORY_KEY = 'chatbot_history_v1';
   function loadHistory() {
     try { const raw = localStorage.getItem(HISTORY_KEY); return raw ? JSON.parse(raw) : []; } catch (_) { return []; }
@@ -56,7 +53,6 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (show === false) {
       panel.classList.add('hidden');
       fab.classList.remove('hidden');
-      // Clear history on close per requirement
       history = [];
       clearHistory();
       messagesEl.innerHTML = '';
@@ -85,7 +81,6 @@ document.addEventListener('DOMContentLoaded', () => {
     return { bubble, index: history.length - 1 };
   }
 
-  // Minimal, safe Markdown rendering for bot messages
   function escapeHtml(str) {
     return str
       .replace(/&/g, '&amp;')
@@ -96,19 +91,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function mdToHtml(src) {
-    // Escape HTML first
     let s = escapeHtml(src);
-    // Code blocks ```...```
     s = s.replace(/```([\s\S]*?)```/g, (m, p1) => `<pre><code>${p1}</code></pre>`);
-    // Inline code `code`
     s = s.replace(/`([^`]+)`/g, (m, p1) => `<code>${p1}</code>`);
-    // Bold **text**
     s = s.replace(/\*\*([^*]+)\*\*/g, (m, p1) => `<strong>${p1}</strong>`);
-    // Italic *text*
     s = s.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, (m, p1) => `<em>${p1}</em>`);
-    // Links [text](url)
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, p1, p2) => `<a href="${p2}" target="_blank" rel="noopener noreferrer">${p1}</a>`);
-    // Newlines to <br>
     s = s.replace(/\r?\n/g, '<br>');
     return s;
   }
@@ -152,14 +140,12 @@ document.addEventListener('DOMContentLoaded', () => {
           if (value) {
             botText += decoder.decode(value, { stream: true });
             botBubble.innerHTML = mdToHtml(botText);
-            // persist incremental bot text
             history[botIndex].text = botText;
             saveHistory(history);
             messagesEl.scrollTop = messagesEl.scrollHeight;
           }
         }
       } else {
-        // Fallback for browsers/environments without fetch streaming
         const text = await res.text();
         botText = text || 'Error: failed to receive response.';
         botBubble.innerHTML = mdToHtml(botText);
@@ -169,7 +155,6 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       botBubble.textContent = 'Error: ' + (e && e.message ? e.message : 'unknown');
     }
-    // Ensure final message stored
     history[botIndex].text = botText || history[botIndex].text || '';
     saveHistory(history);
   }

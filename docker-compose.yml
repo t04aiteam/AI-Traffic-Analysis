@@ -1,5 +1,4 @@
 services:
-  # Traffic Analysis Service (Main API)
   analysis-service:
     build: .
     container_name: traffic-analysis-service
@@ -34,9 +33,6 @@ services:
               device_ids: ["0"]
               capabilities: [gpu]
 
-  # WebApp (Visualization Interface). Not part of prod: starts only with
-  # `docker compose --profile webapp up`, so a plain `docker compose up` runs the API alone.
-  # A webapp container left from an older compose file keeps running: `docker rm -f traffic-webapp`.
   webapp:
     profiles: ["webapp"]
     image: license-plate-recognition-analysis-service:latest
@@ -49,8 +45,6 @@ services:
       - ./webapp:/app/webapp
     environment:
       - ALPR_DEVICE=cuda:0
-      # Never unload: the webapp has no request holds and streams (WebRTC/MJPEG) call
-      # models from background loops, so a short timer could drop a model mid-stream.
       - MODEL_IDLE_UNLOAD_S=0
       - YOLO_OFFLINE=true
       - PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True

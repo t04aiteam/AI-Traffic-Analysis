@@ -2,9 +2,6 @@
 # Build the offline site kit from the committed HEAD (run on the Mac).
 #
 #   deploy/site/make_kit.sh [out_parent_dir]     # default: ~/Downloads
-#
-# Produces <out>/traffic-ai-site-<date>-<sha>/ : site.sh, code.tar, VERSION, SHA256SUMS,
-# README.md, README-vi.md. Copy that whole folder to the server; see README.md inside.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -23,7 +20,6 @@ chmod -R u=rwX,go=rX "$stage"   # mktemp dirs are 700; the app user in the conta
 # No macOS ._* files or xattrs: the server's tar would unpack them as junk.
 COPYFILE_DISABLE=1 tar --no-xattrs --format ustar -cf "$out/code.tar" -C "$stage" .
 for f in site.sh README.md README-vi.md; do git show "HEAD:deploy/site/$f" > "$out/$f"; done
-# READMEs name this exact kit folder, so the commands can be copied as they are on site.
 name="$(basename "$out")"
 for f in README.md README-vi.md; do sed -i.bak "s/traffic-ai-site-XXXX/$name/g" "$out/$f" && rm "$out/$f.bak"; done
 ! grep -q XXXX "$out/README.md" "$out/README-vi.md" || { echo "README still has a XXXX placeholder" >&2; exit 1; }

@@ -92,6 +92,7 @@ def test_kit_holds_exactly_the_contract_files(built: pathlib.Path):
             "CARRY",
             "BASE",
             "known_code.txt",
+            "identify_commit.py",
             "SHA256SUMS",
         ]
     ), files
@@ -280,8 +281,6 @@ def test_package_writes_readmes_that_hold_the_contract(built: pathlib.Path):
         == hashlib.sha256((built / "dist" / f"{NAME}.zip").read_bytes()).hexdigest()
     )
 
-
-# ---------- kit/run.sh, with a stand-in site.sh ----------
 
 STUB_SITE = """#!/usr/bin/env bash
 echo "site.sh $* ME=$SITE_ME"

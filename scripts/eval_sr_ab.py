@@ -31,7 +31,7 @@ def build_service(sr_engine: str) -> TrafficAnalysisService:
         vconf=0.4,
         pconf=0.25,
         ocr_thres=0.9,
-        ocr_engine="fpo",                      # ONNX, M1-friendly; paddle needs paddlepaddle
+        ocr_engine="fpo",
         fpo_model="cct-s-v2-global-model",
         device="cpu",
         deepsort=False,
@@ -50,7 +50,7 @@ def eval_arm(sr_engine: str, frames: list) -> dict:
         img = cv2.imread(fp)
         if img is None:
             continue
-        svc.process_image(img)  # resets tracker, single-frame
+        svc.process_image(img)
         for tid, v in svc.vehicles.items():
             if v.ocr_conf > 0 and v.plate_number:
                 rows.append((os.path.basename(fp), v.plate_number, round(float(v.ocr_conf), 3)))

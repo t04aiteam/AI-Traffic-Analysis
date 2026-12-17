@@ -33,14 +33,14 @@ COLOR_PALETTE = np.random.uniform(0, 255, size=(len(VEHICLES['en']), 3))
 COLOR_HSV = {
         'black': [(0, 0, 0), (180, 255, 30)],
         'blue': [(100, 150, 0), (140, 255, 255)],
-        'brown': [(10, 100, 20), (20, 255, 200)],  # Brown color range
-        'gray': [(0, 0, 50), (180, 50, 200)],      # Lighter gray color range
-        'orange': [(10, 100, 20), (25, 255, 255)], # Orange color range
-        'pink': [(140, 50, 50), (170, 255, 255)],  # Pink color range
+        'brown': [(10, 100, 20), (20, 255, 200)],
+        'gray': [(0, 0, 50), (180, 50, 200)],
+        'orange': [(10, 100, 20), (25, 255, 255)],
+        'pink': [(140, 50, 50), (170, 255, 255)],
         'purple': [(125, 50, 50), (155, 255, 255)],# Purple color range
-        'red': [(0, 70, 50), (10, 255, 255)],      # Red color range
-        'white': [(0, 0, 200), (180, 20, 255)],    # White color range
-        'yellow': [(20, 100, 100), (30, 255, 255)] # Yellow color range
+        'red': [(0, 70, 50), (10, 255, 255)],
+        'white': [(0, 0, 200), (180, 20, 255)],
+        'yellow': [(20, 100, 100), (30, 255, 255)]
     }
 
 class MyDict(dict):
@@ -53,17 +53,17 @@ class Vehicle:
     """Container for vehicle tracking and recognition metadata."""
 
     track_id: int
-    vehicle_type: str = ""  # Detected vehicle category
-    bbox_xyxy: Optional[np.ndarray] = None  # Vehicle bounding box [x1, y1, x2, y2]
-    vehicle_image: Optional[np.ndarray] = None  # Cropped vehicle image
-    plate_image: Optional[np.ndarray] = None  # Cropped license plate image
-    plate_number: str = "nan"  # Recognized plate text
-    ocr_conf: float = 0.0  # Confidence of OCR result
-    license_plate_bbox: Optional[np.ndarray] = None  # Plate bbox in image coords
+    vehicle_type: str = ""
+    bbox_xyxy: Optional[np.ndarray] = None
+    vehicle_image: Optional[np.ndarray] = None
+    plate_image: Optional[np.ndarray] = None
+    plate_number: str = "nan"
+    ocr_conf: float = 0.0
+    license_plate_bbox: Optional[np.ndarray] = None
     vehicle_detection_score: float = 0.0
     license_plate_score: float = 0.0
     tracking_feature_vector: Optional[np.ndarray] = None
-    save: bool = False  # Whether vehicle/plate images have been saved
+    save: bool = False
     saved_plate: bool = False
     is_recognized: bool = False
 
@@ -132,7 +132,7 @@ def draw_text(img, text,
     x, y = pos
     text_size, _ = cv2.getTextSize(text, font, font_scale, font_thickness)
     text_w, text_h = text_size
-    bg_h = int(text_h * 1.05)  # expand the background height a bit
+    bg_h = int(text_h * 1.05)
     cv2.rectangle(img, pos, (x + text_w, y + bg_h), text_color_bg, -1)
     pos = (x, y + text_h + font_scale)
     cv2.putText(img, text, pos, font, font_scale, text_color, font_thickness, cv2.LINE_AA)
@@ -144,19 +144,15 @@ def draw_box(img, pt1, pt2, color, thickness, r, d):
     """
     x1, y1 = pt1
     x2, y2 = pt2
-    # Top left
     cv2.line(img, (x1 + r, y1), (x1 + r + d, y1), color, thickness)
     cv2.line(img, (x1, y1 + r), (x1, y1 + r + d), color, thickness)
     cv2.ellipse(img, (x1 + r, y1 + r), (r, r), 180, 0, 90, color, thickness)
-    # Top right
     cv2.line(img, (x2 - r, y1), (x2 - r - d, y1), color, thickness)
     cv2.line(img, (x2, y1 + r), (x2, y1 + r + d), color, thickness)
     cv2.ellipse(img, (x2 - r, y1 + r), (r, r), 270, 0, 90, color, thickness)
-    # Bottom left
     cv2.line(img, (x1 + r, y2), (x1 + r + d, y2), color, thickness)
     cv2.line(img, (x1, y2 - r), (x1, y2 - r - d), color, thickness)
     cv2.ellipse(img, (x1 + r, y2 - r), (r, r), 90, 0, 90, color, thickness)
-    # Bottom right
     cv2.line(img, (x2 - r, y2), (x2 - r - d, y2), color, thickness)
     cv2.line(img, (x2, y2 - r), (x2, y2 - r - d), color, thickness)
     cv2.ellipse(img, (x2 - r, y2 - r), (r, r), 0, 0, 90, color, thickness)
@@ -266,38 +262,30 @@ def crop_expanded_plate(plate_xyxy, cropped_vehicle, expand_ratio=0.1):
     Returns:
     numpy.ndarray: The cropped image of the expanded plate.
     """
-    # Original coordinates
     x_min, y_min, x_max, y_max = plate_xyxy
 
-    # Calculate the width and height of the original cropping area
     width = x_max - x_min
     height = y_max - y_min
 
-    # Calculate the expansion amount (10% of the width and height by default)
     expand_x = int(expand_ratio * width)
     expand_y = int(expand_ratio * height)
 
-    # Calculate the new coordinates with expansion
     new_x_min = max(x_min - expand_x, 0)
     new_y_min = max(y_min - expand_y, 0)
     new_x_max = min(x_max + expand_x, cropped_vehicle.shape[1])
     new_y_max = min(y_max + expand_y, cropped_vehicle.shape[0])
 
-    # Crop the expanded area
     cropped_plate = cropped_vehicle[new_y_min:new_y_max, new_x_min:new_x_max, :]
 
     return cropped_plate
     
 def check_legit_plate(s):
-    # Remove unwanted characters
     s_cleaned = re.sub(r'[.\-\s]', '', s)
 
-    # Regular expressions for different cases
-    pattern1 = r'^[A-Za-z]{2}[0-9]{4}$'  # Matches exactly 2 letters followed by exactly 4 digits
-    pattern2 = r'[A-Za-z][0-9]{4,}'      # Matches an alphabet character followed by at least 4 digits
+    two_letters_four_digits = r'^[A-Za-z]{2}[0-9]{4}$'
+    letter_then_four_digit_run = r'[A-Za-z][0-9]{4,}'
 
-    # Check if the cleaned string matches either pattern
-    if re.search(pattern1, s_cleaned) or (re.search(pattern2, s_cleaned) and not re.match(r'^[A-Za-z]{2}', s_cleaned)):
+    if re.search(two_letters_four_digits, s_cleaned) or (re.search(letter_then_four_digit_run, s_cleaned) and not re.match(r'^[A-Za-z]{2}', s_cleaned)):
         return True
     else:
         return False

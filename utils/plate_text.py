@@ -10,8 +10,9 @@ disagreements were fast-plate-ocr missing a digit, hence PP-OCR first in pick_pl
 import re
 
 _DIM_LABEL = re.compile(r"-?\d+\s*MM\b")
-# 2 digits + 1-2 series letters + 4-6 digits (51A01234, 19CD01234), or NN plates (19636NN012).
-_PLATE = re.compile(r"\d{2}[A-Z]{1,2}\d{4,6}|\d{5}NN\d{2,3}")
+_STANDARD_PLATE_PATTERN = r"\d{2}[A-Z]{1,2}\d{4,6}"
+_NN_PLATE_PATTERN = r"\d{5}NN\d{2,3}"
+_PLATE = re.compile(f"{_STANDARD_PLATE_PATTERN}|{_NN_PLATE_PATTERN}")
 
 
 def clean_plate(text: str) -> str:

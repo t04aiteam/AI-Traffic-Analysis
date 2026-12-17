@@ -11,6 +11,8 @@ from types import SimpleNamespace
 from typing import Dict, Optional, Set
 from urllib.parse import urlsplit
 from threading import Lock
+from tracking.tracker_kind import TrackerKind
+from utils.idle_model import optional_seconds
 from utils.traffic_analysis import TrafficAnalysisService
 import os
 from typing import List
@@ -23,10 +25,8 @@ DEFAULT_DEVICE = os.environ.get("ALPR_DEVICE", "auto")
 
 app = FastAPI()
 
-# Include dashboard router
 app.include_router(dashboard_router)
 
-# Allow cross-origin usage of the API (useful when serving frontend elsewhere)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -42,7 +42,6 @@ CAMERA_CONFIG_PATH = REPO_ROOT / "webapp" / "rtsp_url.json"
 VEHICLE_WEIGHTS_DIR = REPO_ROOT / "weights"
 VEHICLE_WEIGHT_EXTENSIONS = {".pt", ".pth"}
 
-# Initialize ALPR tracker (tracking + OCR) using shared core
 opts = SimpleNamespace(
     vehicle_weight=str(REPO_ROOT / "weights" / "vehicle" / "vehicle_yolo11s_640_30oct2025.pt"),
     plate_weight=str(REPO_ROOT / "weights" / "plate" / "plate_yolo12n_640_2025.pt"),
@@ -51,15 +50,16 @@ opts = SimpleNamespace(
     pconf=0.25,
     ocr_thres=0.8,
     device=DEFAULT_DEVICE,
-    deepsort=False,  # set True to use DeepSORT, else SORT
+    tracker=TrackerKind.SORT,
     read_plate=True,
-    lang="en",  # follow main.py label mapping (car, bus, ...)
-    model_idle_s=float(os.environ.get("MODEL_IDLE_UNLOAD_S", "0")),
+    lang="en",
+    model_idle_s=optional_seconds(os.environ.get("MODEL_IDLE_UNLOAD_S")),
     preload=os.environ.get("MODEL_PRELOAD", "true").lower() == "true",
 )
 traffic_service = TrafficAnalysisService(opts)
 ALPR_PROCESS_LOCK = Lock()
 peer_connections: Set[RTCPeerConnection] = set()
+peer_tracks: Dict[RTCPeerConnection, List["ALPRWebRTCVideoTrack"]] = {}
 
 
 def _find_vehicle_weights() -> List[Path]:
@@ -205,12 +205,8 @@ async def _cleanup_peer_connection(pc: RTCPeerConnection) -> None:
         track = getattr(sender, "track", None)
         if isinstance(track, ALPRWebRTCVideoTrack):
             track.close()
-    extra_tracks = getattr(pc, "_app_tracks", [])
-    for track in extra_tracks:
-        if isinstance(track, ALPRWebRTCVideoTrack):
-            track.close()
-    if hasattr(pc, "_app_tracks"):
-        pc._app_tracks = []  # type: ignore[attr-defined]
+    for track in peer_tracks.pop(pc, []):
+        track.close()
     await pc.close()
 
 
@@ -232,9 +228,9 @@ def _load_camera_presets() -> Dict[str, str]:
     try:
         with open(CAMERA_CONFIG_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except FileNotFoundError as exc:  # pragma: no cover - simple IO guard
+    except FileNotFoundError as exc:  # pragma: no cover
         raise HTTPException(status_code=404, detail="Camera preset file missing") from exc
-    except json.JSONDecodeError as exc:  # pragma: no cover - simple IO guard
+    except json.JSONDecodeError as exc:  # pragma: no cover
         raise HTTPException(status_code=500, detail="Camera preset file invalid") from exc
     if not isinstance(data, dict):
         raise HTTPException(status_code=500, detail="Camera preset file must be a mapping")
@@ -355,12 +351,12 @@ async def webrtc_offer(payload: dict):
         raise
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:  # pragma: no cover - defensive catch
+    except Exception as exc:  # pragma: no cover
         raise HTTPException(status_code=500, detail="Failed to initialize video track") from exc
 
     pc = RTCPeerConnection()
     peer_connections.add(pc)
-    pc._app_tracks = [track]  # type: ignore[attr-defined]
+    peer_tracks[pc] = [track]
 
     @pc.on("connectionstatechange")
     async def on_connection_state_change() -> None:
@@ -389,7 +385,6 @@ async def alpr(file: UploadFile = File(...)):
     return Response(content=buffer.tobytes(), media_type="image/jpeg")
 
 
- # Serve frontend after registering API routes so it doesn't shadow them
 
 
 @app.get("/api/cameras")
@@ -428,7 +423,6 @@ def select_vehicle_model(payload: dict):
 
     candidate_path = Path(weight_id)
     if candidate_path.is_absolute():
-        # Only allow weights inside the configured weights directory
         try:
             candidate_path = candidate_path.relative_to(VEHICLE_WEIGHTS_DIR)
         except ValueError as exc:

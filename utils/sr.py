@@ -25,10 +25,6 @@ import cv2
 import numpy as np
 
 
-# ---------------------------------------------------------------------------
-# Base class
-# ---------------------------------------------------------------------------
-
 class SREngine:
     """Abstract base for all super-resolution engines."""
 
@@ -48,10 +44,6 @@ class SREngine:
         """
         raise NotImplementedError
 
-
-# ---------------------------------------------------------------------------
-# Engine implementations
-# ---------------------------------------------------------------------------
 
 class BicubicSR(SREngine):
     """
@@ -130,7 +122,6 @@ class RealESRGANSR(SREngine):
             4: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
         }
 
-        # Select architecture and default weight by scale
         if scale == 4:
             model = RRDBNet(
                 num_in_ch=3,
@@ -142,7 +133,6 @@ class RealESRGANSR(SREngine):
             )
             netscale = 4
         else:
-            # Default / fallback: x2plus
             model = RRDBNet(
                 num_in_ch=3,
                 num_out_ch=3,
@@ -153,16 +143,14 @@ class RealESRGANSR(SREngine):
             )
             netscale = 2
 
-        # Custom weight overrides the auto-downloaded release weight.
         model_path: str = realesrgan_weight or _WEIGHT_URL.get(netscale, _WEIGHT_URL[2])
 
-        # Normalise device: RealESRGANer accepts integer GPU index
         gpu_id: Optional[int]
         if device.startswith("cuda"):
             parts = device.split(":")
             gpu_id = int(parts[1]) if len(parts) > 1 else 0
         else:
-            gpu_id = None  # CPU
+            gpu_id = None
 
         self._upsampler = RealESRGANer(
             scale=netscale,
@@ -174,14 +162,11 @@ class RealESRGANSR(SREngine):
     def enhance(self, plate_bgr: np.ndarray) -> np.ndarray:
         if plate_bgr is None or plate_bgr.size == 0:
             return plate_bgr
-        # RealESRGAN expects RGB uint8
-        img_rgb = cv2.cvtColor(plate_bgr, cv2.COLOR_BGR2RGB)
         try:
-            output_rgb, _ = self._upsampler.enhance(img_rgb, outscale=self.scale)
+            output_bgr, _ = self._upsampler.enhance(plate_bgr, outscale=self.scale)
         except RuntimeError:
-            # Fallback: if the model fails (e.g. CUDA OOM), return original
             return plate_bgr
-        return cv2.cvtColor(output_rgb, cv2.COLOR_RGB2BGR)
+        return output_bgr
 
 
 class LCOFLSR(SREngine):
@@ -217,20 +202,12 @@ class LCOFLSR(SREngine):
         )
 
 
-# ---------------------------------------------------------------------------
-# Engine registry
-# ---------------------------------------------------------------------------
-
 _REGISTRY = {
     "bicubic": BicubicSR,
     "realesrgan": RealESRGANSR,
     "lcofl": LCOFLSR,
 }
 
-
-# ---------------------------------------------------------------------------
-# Factory
-# ---------------------------------------------------------------------------
 
 def create_sr_engine(
     name,
@@ -265,7 +242,6 @@ def create_sr_engine(
     ValueError
         When ``name`` is not a registered engine and not a no-op sentinel.
     """
-    # Normalise: treat None, "", "none" identically
     if name is None:
         normalised = "none"
     else:

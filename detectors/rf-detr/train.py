@@ -32,7 +32,6 @@ def parse_args():
         epilog=__doc__
     )
     
-    # Dataset parameters
     parser.add_argument(
         "--data",
         type=str,
@@ -40,7 +39,6 @@ def parse_args():
         help="Path to dataset directory (contains images/ and labels/)"
     )
     
-    # Training parameters
     parser.add_argument(
         "--model",
         type=str,
@@ -79,7 +77,6 @@ def parse_args():
         help="Input image size"
     )
     
-    # Output parameters
     parser.add_argument(
         "--output",
         type=str,
@@ -93,7 +90,6 @@ def parse_args():
         help="Experiment name (default: model name + timestamp)"
     )
     
-    # Other parameters
     parser.add_argument(
         "--device",
         type=str,
@@ -123,19 +119,16 @@ def parse_args():
 
 def validate_paths(args):
     """Validate input paths and create output directory."""
-    # Validate dataset path
     data_path = Path(args.data)
     if not data_path.exists():
         raise FileNotFoundError(f"Dataset directory not found: {args.data}")
     
-    # Check for expected dataset structure
     expected_subdirs = ["images", "labels"]
     missing = [d for d in expected_subdirs if not (data_path / d).exists()]
     if missing:
         print(f"Warning: Missing expected subdirectories: {missing}")
         print(f"Expected structure: {args.data}/{{images,labels}}/{{train,val}}/")
     
-    # Create output directory
     output_path = Path(args.output)
     if args.name:
         output_path = output_path / args.name
@@ -148,14 +141,12 @@ def main():
     """Main training function."""
     args = parse_args()
     
-    # Validate paths
     try:
         dataset_dir, output_dir = validate_paths(args)
     except Exception as e:
         print(f"Error: {e}")
         sys.exit(1)
     
-    # Import RF-DETR (lazy import after arg parsing for --help speed)
     try:
         from rfdetr import RFDETRBase
     except ImportError:
@@ -163,16 +154,13 @@ def main():
         print("  pip install rfdetr")
         sys.exit(1)
     
-    # Configure device
     os.environ["CUDA_VISIBLE_DEVICES"] = args.device
     
-    # Initialize model
     if args.verbose:
         print(f"Initializing {args.model} model...")
     
     model = RFDETRBase()
     
-    # Training configuration
     train_config = {
         "dataset_dir": dataset_dir,
         "epochs": args.epochs,
@@ -185,7 +173,6 @@ def main():
     if args.resume:
         train_config["resume"] = args.resume
     
-    # Print configuration
     print("\n" + "="*50)
     print("RF-DETR Training Configuration")
     print("="*50)
@@ -193,7 +180,6 @@ def main():
         print(f"  {key:20s}: {value}")
     print("="*50 + "\n")
     
-    # Train model
     try:
         model.train(**train_config)
         print(f"\nTraining completed successfully!")

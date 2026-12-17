@@ -16,7 +16,7 @@ def _expected_shape():
     crop_margin from each side (ocr_upscale=1.0, binarize keeps size).
     """
     cfg = Config()
-    w, h = cfg.hr_size  # (width, height)
+    w, h = cfg.hr_size
     mx, my = int(w * cfg.crop_margin), int(h * cfg.crop_margin)
     return (h - 2 * my, w - 2 * mx, 3)
 
@@ -26,7 +26,6 @@ def test_fuse_eott_returns_binarized_bgr():
     out = fuse_eott(frames)
     assert out.dtype == np.uint8
     assert out.ndim == 3 and out.shape[2] == 3
-    # output is the native binarized plate on a FIXED hr grid, not input-sized
     assert out.shape == _expected_shape()
 
 

@@ -36,7 +36,7 @@ Có thể trộn ảnh, video và zip trong một request `/predict/batch`. `/pr
 
 | # | Method | Path | Đầu vào | Đầu ra |
 |---|---|---|---|---|
-| 1 | GET | `/health` | không | JSON `{status, device, models_loaded, models_resident, model_idle_unload_s}` |
+| 1 | GET | `/health` | không | JSON `{status, device, models_loaded, models_resident, model_idle_unload_s, tracker}` |
 | 2 | GET | `/config` | không | JSON: weights, ngưỡng, engine đang dùng |
 | 3 | POST | `/predict/plates/multiframe` | `files` × 1..N ảnh crop biển số; `engine`, `scale`, `max_frames` | JSON `{engine, frames_used, fast, ppocr, plate}` |
 | 4 | POST | `/predict/plates/batch` | `files` × 1..N ảnh toàn cảnh | 1 file: `image/jpeg`; N file: `application/zip` (vẽ box + kết quả OCR) |

@@ -9,7 +9,6 @@
 </head>
 <body>
     <div class="dashboard-container">
-        <!-- Header -->
         <header class="dashboard-header">
             <div class="header-left">
                 <img src="static/logo_notext.png" alt="TonAI Logo" class="brand-logo-small" />
@@ -28,7 +27,6 @@
             </div>
         </header>
 
-        <!-- System Stats Bar -->
         <div class="stats-bar">
             <div class="stat-card">
                 <div class="stat-icon gpu">🎮</div>
@@ -60,9 +58,7 @@
             </div>
         </div>
 
-        <!-- Main Content -->
         <div class="dashboard-main">
-            <!-- Tabs -->
             <div class="tabs">
                 <button class="tab-btn active" data-tab="models">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -93,7 +89,6 @@
                 </button>
             </div>
 
-            <!-- Tab Contents -->
             <div class="tab-content active" id="models-tab">
                 <div class="content-header">
                     <h2>Model Library</h2>
@@ -117,7 +112,6 @@
                 </div>
 
                 <div id="models-grid" class="models-grid">
-                    <!-- Models will be loaded here -->
                     <div class="loading-spinner"></div>
                 </div>
             </div>
@@ -221,7 +215,6 @@
                 </div>
 
                 <div id="jobs-list" class="jobs-list">
-                    <!-- Jobs will be loaded here -->
                     <div class="loading-spinner"></div>
                 </div>
             </div>
@@ -263,7 +256,6 @@
         </div>
     </div>
 
-    <!-- Job Details Modal -->
     <div id="job-modal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
@@ -287,7 +279,6 @@
                 <div class="logs-section">
                     <h3>Training Logs</h3>
                     <div id="modal-logs" class="logs-container">
-                        <!-- Logs will appear here -->
                     </div>
                 </div>
 

@@ -42,10 +42,7 @@ import numpy as np
 import torch
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
-try:  # Pydantic v2 first
-    from pydantic import BaseModel
-except ImportError:  # pragma: no cover
-    from pydantic import BaseModel
+from pydantic import BaseModel
 
 from starlette.concurrency import run_in_threadpool
 from ultralytics import YOLO
@@ -151,8 +148,6 @@ class PlatePipeline:
 
         ocr_kwargs: Dict[str, object] = dict(
             lang="en",
-            # text_detection_model_name="PP-OCRv5_mobile_det",
-            # text_recognition_model_name="PP-OCRv5_mobile_rec",
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
             use_textline_orientation=False,
@@ -311,10 +306,7 @@ async def read_plate(
         processing_time=processing_time,
     )
 
-    # Maintain compatibility across Pydantic versions
-    if hasattr(response, "model_dump"):
-        return response.model_dump()
-    return response.dict()
+    return response.model_dump()
 
 
 def clean(text):

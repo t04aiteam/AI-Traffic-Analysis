@@ -39,7 +39,7 @@ def main(args: list[str]) -> int:
         if not path.exists():
             print(f"SKIP: {p} missing")
             continue
-        urllib.request.urlopen(BASE + "/reset", data=b"")  # reset tracker per image
+        urllib.request.urlopen(BASE + "/reset", data=b"")
         print(f"=== {path} ===")
         res = post_image(path)
         if "_error_code" in res:

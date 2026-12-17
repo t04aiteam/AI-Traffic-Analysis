@@ -20,6 +20,34 @@
 
 ## Log
 
+### 2026-12-17 · Tracker benchmark: ByteTrack port speed, SORT vs DeepSORT vs ByteTrack [done]
+- **Goal:** settle two questions with rerunnable numbers. Do the ByteTrack matching port's speed and output differ from lap + cython_bbox? Which tracker should be the default? Outcome: `evals/tracking/README.md` + `results.json`. Scripts: `cache_vehicle_detections.py`, `bench_trackers.py`, `synth_tracking.py`, `bench_bytetrack_matching.py`, `tracking_tables.py`
+- **Q1:** the port emits the same tracks on all 53,162 real frames (both feeds, 3 passes). ByteTrack is 15-18% slower with it (0.97 vs 0.84 ms/frame; pass totals 51.6-52.3 s vs 44.7-45.3 s). That is about 0.3% of a frame, since detection takes about 45 ms. Matching is about a quarter of ByteTrack's time; the Kalman update is the largest part
+- **Q2 real (proxies, 31 clips):** ByteTrack against SORT: 5,921 vs 11,024 ids, median track 34 vs 11 frames, 251 vs 4,540 likely id switches, 98% vs 91% of detections covered, about 1 ms/frame each. On 6 clips DeepSORT has the fewest ids (max_age 70) but costs 100-840 ms/frame on one torch thread
+- **Q2 synthetic (5 seeds, motmetrics):** id switches SORT 76.8 / DeepSORT 39.6 / ByteTrack 6.4 / ByteTrack fed >= 0.1: 3.2; IDF1 0.35 / 0.69 / 0.76 / 0.85; MOTA 0.52 / 0.75 / 0.70 / 0.80
+- **Recommendation:** default `TRACKER=bytetrack`. Trying `VEHICLE_CONF=0.1` for ByteTrack's low-score pass is a separate decision, because it changes every other consumer of detections
+- **Found:** `import main` leaves torch at 1 intra-op thread on the M1, where bare `import torch` gets 4. CPU inference in the service may run on one core. The cause was not found (cv2, numpy and scipy imported first do not cause it). Check box 222 next
+- **Data:** the real clips stay local. `evals/tracking/overhead_dets/*.npz` (21 MB, committed) holds boxes and scores only
+
+### 2026-12-17 · ByteTrack selectable via TRACKER [done]
+- **Goal:** `TRACKER=sort|deepsort|bytetrack` (sort default), ByteTrack on scipy + numpy only so a code-only carry works offline. `USE_DEEPSORT=true` stays as an alias; a contradicting pair fails at startup (`tracking/tracker_kind.py`)
+- **Port:** `tracking/bytetrack/matching.py` no longer imports `lap` or `cython_bbox` (`linear_sum_assignment` on lapjv's extended matrix, vectorised IoU with the same +1 pixel convention); `byte_tracker.py` lost `np.float` (removed in numpy 1.24) and its unused torch imports. `scripts/check_bytetrack_port.py` checks the port against the original lap/cython_bbox on random inputs (not a test: those libs are not project deps)
+- **Behaviour:** `/health` and `/config` report `tracker`; ByteTrack reports a new track from its second frame and starts tracks at confidence 0.6 or more (track_thresh 0.5 + 0.1), so `VEHICLE_CONF` below 0.6 yields detections that can only extend tracks. Track ids come from a process-wide counter and do not restart on `/reset`
+
+### 2026-12-17 · Refactor of the sweep's 45 targets [done]
+- **Goal:** fix what the 2026-12-16 sweep flagged, in 4 parallel worktrees (core runtime, utils+webapp, deploy, scripts+tracking), each item verified first. Outcome: 38 done, 7 skipped with evidence, suite 279 -> 321 collected (320 pass, 1 skip)
+- **Behaviour changes:** models load in a startup lifespan hook, not at import (`MODEL_PRELOAD` still defaults to true); "never" is `None` inside the code (`optional_seconds`), env vars still take 0; `deploy/box222/deploy.sh promote` refuses a base image prod wasn't built on unless `DEPLOY_ACCEPT_NEW_BASE=1` (first promote records the base as image label `traffic-ai.base-id`) and rolls back through an EXIT trap; the dashboard API serves `job_name_pattern`; fusion engines that fail to import are absent, not stubbed (`fusion_available()`)
+- **Guards added:** `tests/test_deploy_container_names.py` fails if deploy scripts name a container outside `traffic-ai*`/`carry-rehearse-*` or mention vatm/vnpc; `test_need_table_keeps_the_shipped_thresholds` pins GPU admission; `evals/plates_auto/time_det_cap.json` backs `PPOCR_DET_LONG_SIDE_PX` (from the existing CSV, not re-timed)
+- **Skipped:** `predict_plates_auto` per-item 200 (documented batch contract); ByteTrack `update` split (`tracking/bytetrack` is never imported and needs `lap`/`cython_bbox`, not installed: delete candidate); `xyxy2xywh` rename (YOLO-standard name, no callers); webapp stream hold (streams call every frame, reload after unload is tested)
+- **Real-ESRGAN swap (2026-12-16):** not intended. The deleted comment said "RealESRGAN expects RGB"; upstream takes BGR. Prod never ran it (`SR_ENGINE` unset in deploy/). The a3846c4 A/B conclusion for realesrgan was measured with swapped channels
+
+### 2026-12-16 · Comment sweep of the whole repo (/no-comments) [done]
+- **Goal:** cut comments that restate code or state false rules; keep only comments about things we cannot change (vendor/platform rules, license, printed usage text). Outcome: 108 files, ~780 comment lines gone; docstrings untouched
+- **Bug found:** `utils/sr.py` `RealESRGANSR.enhance` converted BGR->RGB before `RealESRGANer.enhance`, which converts BGR->RGB itself, so the model saw swapped channels. Now passes BGR through (`tests/test_sr_channels.py` fails on the old code)
+- **Suppressions removed at the root:** `pc._app_tracks` monkeypatch -> `peer_tracks` dict in `webapp/backend/main.py`; TestClient attribute monkeypatches -> `keys_seen` / `started` fixtures; `release_gpu_caches` `except Exception: pass` -> only touches torch/paddle already in `sys.modules`. pyrefly 31 errors before and after (10 fewer suppressed), no new ruff findings
+- **Open:** 4 HOLD comments left in `site.sh:178,812`, `build_api_docs.sh:27`, `gpu_residency_probe.py:130`; fusion_svc tests not run (no submodules in the worktree). The flagged refactor targets: see 2026-12-17
+- **Result:** suite 276 -> 279 collected, all pass (idle-worker tests outside the sandbox: they write /tmp)
+
 ### 2026-12-16 · Site kit in the carry contract layout; carry 6ec8b18 -> 49a19ae for c09 [done, not yet on site]
 - **Goal:** the c09 update for the GPU lock/watchdog work (#8) ships as a carry like audio-api's and chi-ban's: one zip with README.txt, README-vi.txt and kit/ (`bash kit/run.sh` plan|check|apply|rollback|status|probe), checked by `verify_carry.sh`. Outcome: `traffic-ai-update-6ec8b18-to-49a19ae.zip`, verify RESULT: PASS, rehearsal PASS install/health/rollback/rerun
 - **Base:** c09's version was never read. Logan: traffic-ai went to c09 before the 2026-12-10..12-14 pause in commits, so the base is 6ec8b18 (last commit before it); its runtime code equals a29522e (6ec8b18 changed only docs). Because the base is inferred, `kit/known_code.txt` holds the sha256 of each `main.py`/`utils/` file of all 74 commits that changed one; `check`/`apply` name the matching commit with the API's own python: base or its twin goes ahead, another commit warns and goes ahead, no match stops before any change

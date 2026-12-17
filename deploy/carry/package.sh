@@ -2,11 +2,6 @@
 # Finish a rehearsed carry: write its READMEs, zip it, checksum the zip.
 #
 #   bash deploy/carry/package.sh <name>     # e.g. traffic-ai-update-6ec8b18-to-49a19ae
-#
-# Needs dist/<name>/kit/ from build.sh and deploy/carry/logs/<name>.rehearsal.log naming this
-# exact kit with PASS install/health/rollback/rerun. Writes dist/<name>/README.txt and
-# README-vi.txt (from README.txt.in / README-vi.txt.in; "Probe on site" lists untested.txt),
-# then dist/<name>.zip and dist/<name>.zip.sha256. Overrides for tests: CARRY_DIST, CARRY_LOGS.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -30,7 +25,7 @@ box="$(sed -n 's/^BOX //p' "$rl" | head -1)"
 rehearsed="$(sed -n 's/^DATE //p' "$rl" | head -1)"
 size="$(du -sk "$out/kit" | cut -f1) KB"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/carry-pkg.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT
-render() {  # $1 template, $2 probe item list, $3 output
+render() {
   sed 's/^/      /' "$2" > "$tmp/items"
   sed -e "s/@NAME@/$name/g" -e "s/@BASE@/$base/g" -e "s/@HEAD@/$head/g" -e "s/@DATE@/$(date +%F)/g" \
       -e "s/@SIZE@/$size/g" -e "s/@BOX@/$box/g" -e "s/@REHEARSED@/$rehearsed/g" \

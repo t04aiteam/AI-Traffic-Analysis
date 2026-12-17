@@ -68,7 +68,7 @@ TrafficCam is a comprehensive traffic surveillance and license plate recognition
 - **Vehicle Detection**: YOLO-based multi-class vehicle detection (cars, trucks, buses, motorcycles, bicycles)
 - **License Plate Detection**: High-accuracy plate detection in various conditions
 - **OCR Recognition**: PaddleOCR v4/v5 for text recognition
-- **Object Tracking**: SORT and DeepSORT tracking algorithms
+- **Object Tracking**: SORT, DeepSORT and ByteTrack (select with `TRACKER`)
 - **Multiple Formats**: PyTorch (.pt) and ONNX (.onnx) model support
 - **TensorRT Optimization**: Accelerated inference with TensorRT
 - **REST API**: FastAPI-based service with JSON responses
@@ -226,6 +226,7 @@ license-plate-recognition/
 │   └── ppocr_configs.yaml    # PaddleOCR configuration
 ├── tracking/                  # Object tracking algorithms
 │   ├── sort.py               # SORT tracker
+│   ├── bytetrack/            # ByteTrack tracker (scipy + numpy only)
 │   └── deep_sort/            # DeepSORT tracker
 ├── detectors/                 # Detector implementations
 │   ├── yolo/                 # Ultralytics YOLO (v8, v9, v10, v11)
@@ -261,7 +262,8 @@ export PLATE_IMGSZ=1280        # Plate detect inference size (full-frame path); 
 export OCR_THRESHOLD=0.9       # OCR confidence threshold (0.0-1.0)
 
 # Tracking
-export USE_DEEPSORT=false      # Use DeepSORT (true) or SORT (false)
+export TRACKER=sort            # sort (default), deepsort or bytetrack. ByteTrack needs no extra install (scipy + numpy only) and no weights
+export USE_DEEPSORT=false      # Legacy alias: true means TRACKER=deepsort; startup fails if it contradicts TRACKER
 
 # Super-resolution (plate crop, applied before OCR)
 export SR_ENGINE=none          # Options: none (default), bicubic (zero-dep baseline), realesrgan (needs `uv pip install realesrgan basicsr`), lcofl (stub, needs VN retrain). Cascade: only runs on low-confidence plates.

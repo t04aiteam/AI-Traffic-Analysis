@@ -9,7 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-# Add project root to path so utils/tracking packages resolve
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 IMAGE_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
@@ -22,7 +21,6 @@ if not images:
 
 print(f"Found {len(images)} images: {[p.name for p in images]}\n")
 
-# --- Boot app with mocked models ---
 from utils.traffic_analysis import TrafficAnalysisService
 
 sys.modules.pop("main", None)
@@ -34,7 +32,6 @@ with (
     patch.object(TrafficAnalysisService, "_init_sr_engine"),
 ):
     import main
-    # Patch detect_vehicles_only to draw a red border so we can confirm it ran
     import cv2, numpy as np
     def fake_detect(frame):
         out = frame.copy()
@@ -46,11 +43,9 @@ with (
     from fastapi.testclient import TestClient
     client = TestClient(main.app)
 
-    # --- Health check ---
     r = client.get("/health")
     print("GET /health:", r.status_code, r.json())
 
-    # --- Batch predict ---
     files = [
         ("files", (img.name, img.read_bytes(), "image/jpeg"))
         for img in images
@@ -68,7 +63,6 @@ with (
         with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
             names = zf.namelist()
             print(f"ZIP entries ({len(names)}): {names}")
-            # Verify each entry is a decodable JPEG
             for name in names:
                 data = zf.read(name)
                 arr = np.frombuffer(data, np.uint8)
@@ -76,12 +70,10 @@ with (
                 ok = img is not None
                 size = f"{img.shape[1]}x{img.shape[0]}" if ok else "DECODE FAIL"
                 print(f"  {name}: {'OK' if ok else 'FAIL'} {size}")
-        # Save zip for inspection
         out_path = Path("/tmp/claude/smoke_out.zip")
         out_path.write_bytes(r.content)
         print(f"\nSaved zip → {out_path}")
     else:
-        # Single image
         arr = np.frombuffer(r.content, np.uint8)
         img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         ok = img is not None

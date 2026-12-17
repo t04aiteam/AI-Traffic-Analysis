@@ -87,7 +87,7 @@ def fuse(
             )
     try:
         out = _ENGINES[engine](frames, scale=scale)
-    except Exception as e:  # engine-internal failure
+    except Exception as e:
         raise HTTPException(status_code=500, detail=f"{engine} failed: {e}")
     ok, buf = cv2.imencode(".png", out)
     if not ok:

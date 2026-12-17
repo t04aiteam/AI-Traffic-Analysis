@@ -3,11 +3,6 @@
 # then the kit installs, checks health, rolls back, and resumes an apply cut off halfway.
 #
 #   bash deploy/carry/rehearse.sh <name>     # e.g. traffic-ai-update-6ec8b18-to-49a19ae
-#
-# Writes deploy/carry/logs/<name>.rehearsal.log (KIT_ID, BOX, DATE, PASS lines, one UNTESTED
-# line per deploy/carry/untested.txt) and <name>.rehearsal.out (the full transcript).
-# Box 222 runs other people's production: this only reads traffic-ai-7862 (its image name)
-# and copies its model volume read-only; the scratch container, volume and folder are removed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

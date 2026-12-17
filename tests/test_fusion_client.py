@@ -107,3 +107,19 @@ def test_api_imports_without_fusion_engines_and_fuse_answers_unavailable() -> No
     )
     assert out.returncode == 0, out.stderr
     assert out.stdout.startswith("UNAVAILABLE"), out.stdout
+
+
+def test_fusion_available_reflects_engines(monkeypatch: pytest.MonkeyPatch) -> None:
+    """fusion_available is False with no engine registered and True after one is.
+
+    Args:
+        monkeypatch: pytest monkeypatch fixture.
+    """
+    monkeypatch.setattr(fusion_client, "_ENGINES", {})
+    assert not fusion_client.fusion_available()
+    with pytest.raises(fusion_client.FusionUnavailable):
+        fuse([_crop()], engine="eott")
+    with pytest.raises(ValueError, match="unknown engine"):
+        fuse([_crop()], engine="nope")
+    monkeypatch.setitem(fusion_client._ENGINES, "eott", lambda crops, scale: _crop())
+    assert fusion_client.fusion_available()

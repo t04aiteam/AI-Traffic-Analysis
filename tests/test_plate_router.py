@@ -17,7 +17,7 @@ Failure modes this file pins down (crop read first, whole image as fallback):
 
 from utils.plate_router import PlateRead, read_plate, route
 
-AREA = 1000 * 500  # image area used by the tests (pixels)
+AREA = 1000 * 500
 
 
 def _read(plate: str, conf: float | None = None, bbox: dict | None = None) -> PlateRead:
@@ -137,7 +137,7 @@ def test_large_box_on_vehicleless_image_is_checked_against_whole_image() -> None
     0.17-0.35 of the frame on 2.1/6.1/7.1.jpg) and a plate-shaped but wrong crop read
     would be final. A box covering >= CLOSEUP_BOX_SHARE of a 0-vehicle image gets the
     whole-image read too, and a whole-image plate wins (45/45 on close-ups)."""
-    big = {"x1": 0, "y1": 0, "x2": 500, "y2": 200}  # 20% of AREA
+    big = {"x1": 0, "y1": 0, "x2": 500, "y2": 200}
     calls = _Calls([_read("19636NN01")], [_read("36NN01", 0.7, big)])
     r = route(0, AREA, calls.closeup, calls.scene)
     assert (r.type, r.plate, r.fallback) == ("closeup", "19636NN01", True)
@@ -154,7 +154,7 @@ def test_large_box_kept_when_whole_image_reads_nothing() -> None:
 
 def test_small_box_or_vehicle_present_skips_the_check() -> None:
     """Street plates are ~0.2% of the frame: no whole-image check, the speedup stays."""
-    small = {"x1": 0, "y1": 0, "x2": 100, "y2": 40}  # 0.8% of AREA
+    small = {"x1": 0, "y1": 0, "x2": 100, "y2": 40}
     big = {"x1": 0, "y1": 0, "x2": 500, "y2": 200}
     for n, box in ((0, small), (1, big)):
         calls = _Calls([_read("99Z99999")], [_read("30A12345", 0.7, box)])
@@ -191,10 +191,6 @@ def test_best_plate_is_highest_confidence_valid_read() -> None:
     assert [p.plate for p in r.plates] == ["", "30A12345", "51G67890"]
 
 
-# Regression, staging eval 2026-12-07: on close-up 32.1.jpg the vehicle detector fired,
-# the plate detector boxed the "330mm" size label, PP-OCR read "330mm" (no plate) and
-# fast-plate-ocr, which always emits plate-shaped text, said "33O10110" at 0.51.
-# That garbage won over the correct whole-image read (19CD23456).
 def test_fast_only_low_confidence_is_not_a_plate() -> None:
     """Regression (32.1.jpg): fast-plate-ocr alone below 0.9 is not a plate."""
     fast = {"text": "33O10110", "confidence": 0.51}

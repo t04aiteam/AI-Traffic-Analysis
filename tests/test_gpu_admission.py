@@ -74,13 +74,11 @@ def test_second_process_waits_for_the_first_load(tmp_path: Path) -> None:
     )
     try:
         assert holder.stdout.readline().strip() == "held"
-        # A short wait gives up without loading.
         t0 = time.monotonic()
         with pytest.raises(GpuBusy, match="still loading"):
             with _gate(lock, wait_s=0.5, m=0).admit("m"):
                 raise AssertionError("loaded while another process held the lock")
         assert time.monotonic() - t0 < 1.5
-        # A long enough wait loads right after the holder lets go, not before.
         t0 = time.monotonic()
         with _gate(lock, wait_s=10, m=0).admit("m"):
             assert holder.poll() is not None or time.monotonic() - t0 > 0.5
@@ -96,7 +94,7 @@ def test_refused_load_leaves_slot_empty_then_loads_when_memory_frees(
     gate = _gate(tmp_path / "l", free=lambda gpu: free["mib"], m=1000)
     built = []
     slot = IdleModel(
-        "m", lambda: built.append(1) or (lambda x: x * 2), 0, admit=gate.admit
+        "m", lambda: built.append(1) or (lambda x: x * 2), None, admit=gate.admit
     )
 
     with pytest.raises(GpuBusy, match="500 MiB free, this load needs 1000 MiB"):
@@ -149,7 +147,7 @@ def test_log_line_names_gpu_free_need_and_result(
 ) -> None:
     caplog.set_level("INFO", logger="utils.idle_model")
     with _gate(tmp_path / "l", free=lambda gpu: 5000, m=1000).admit("m"):
-        time.sleep(0.5)  # a slow load is not lock wait
+        time.sleep(0.5)
     with pytest.raises(GpuBusy):
         with _gate(tmp_path / "l", free=lambda gpu: 10, m=1000).admit("m"):
             pass
@@ -225,7 +223,7 @@ def test_settings_come_from_the_environment() -> None:
             "GPU_LOCK_WAIT_SECONDS": "7",
         },
     )
-    assert gate.lock_path == "/tmp/tts-gpu3.lock"  # audio-api's path: one lock per card
+    assert gate.lock_path == "/tmp/tts-gpu3.lock"
     assert gate.need("plate_detector") == 0
     assert gate.needs["ocr_ppv6"] == 2500
     assert gate.wait_s == 7

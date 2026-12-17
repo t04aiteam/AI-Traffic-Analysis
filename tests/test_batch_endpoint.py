@@ -6,10 +6,7 @@ import zipfile
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+from tracking.tracker_kind import TrackerKind
 
 
 def _black_jpeg(h: int = 64, w: int = 64) -> bytes:
@@ -46,17 +43,12 @@ def _make_service():
             sr_scale=2,
             realesrgan_weight=None,
             device="cpu",
-            deepsort=False,
+            tracker=TrackerKind.SORT,
             read_plate=False,
             lang="en",
         )
         svc = TrafficAnalysisService(opts)
     return svc
-
-
-# ---------------------------------------------------------------------------
-# Unit: detect_vehicles_only
-# ---------------------------------------------------------------------------
 
 
 class TestDetectVehiclesOnly:
@@ -93,13 +85,7 @@ class TestDetectVehiclesOnly:
         svc.vehicle_detector = MagicMock(return_value=[mock_result])
 
         out = svc.detect_vehicles_only(frame)
-        # Pixels drawn by cv2.rectangle differ from the black input
         assert not np.array_equal(out, frame)
-
-
-# ---------------------------------------------------------------------------
-# Integration: POST /predict/batch
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -107,8 +93,6 @@ def client():
     import sys
     from utils.traffic_analysis import TrafficAnalysisService
 
-    # Force re-import of main under patches so module-level TrafficAnalysisService()
-    # call doesn't try to load real weights from disk.
     sys.modules.pop("main", None)
     with (
         patch("utils.traffic_analysis.YOLO"),
@@ -135,7 +119,6 @@ class TestPredictBatch:
         )
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "image/jpeg"
-        # Response must be a valid JPEG
         arr = np.frombuffer(resp.content, np.uint8)
         decoded = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         assert decoded is not None
@@ -151,7 +134,6 @@ class TestPredictBatch:
         assert resp.headers["content-type"] == "application/zip"
         with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
             assert len(zf.namelist()) == 2
-            # documented in api/md/traffic-ai-API.md: <stem>_pred.jpg
             assert sorted(zf.namelist()) == ["a_pred.jpg", "b_pred.jpg"]
 
     def test_all_invalid_files_returns_400(self, client):
@@ -168,7 +150,6 @@ class TestPredictBatch:
             ("files", ("bad.jpg", b"not_an_image", "image/jpeg")),
         ]
         resp = client.post("/predict/batch", files=files)
-        # 1 valid file → jpeg, not zip
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "image/jpeg"
 

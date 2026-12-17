@@ -17,6 +17,7 @@ Settings (environment):
 
 import fcntl
 import logging
+import math
 import os
 import re
 import shutil
@@ -32,23 +33,30 @@ log = logging.getLogger("utils.idle_model")
 
 RETRY_AFTER_SECONDS = 30
 
-# Free MiB each slot's load needs. Box 222 (RTX 3090), 2026-12-16, one process per slot,
-# peak nvidia-smi MiB of the process over load + first inference on a 1280x720 frame,
-# minus the CUDA context (torch + paddle: 300 MiB), then +50% because a real worker
-# with all four slots reached 1178 MiB against 918 MiB summed here (bigger images).
-NEED_MIB: Mapping[str, int] = {
-    "context": 300,  # measured 300
-    "vehicle_detector": 150,  # measured 100
-    "plate_detector": 200,  # measured 112
-    "ocr_ppv6": 650,  # measured 406
-    "ocr_paddle": 650,  # measured 406 (builds the same PP-OCRv6 pipeline)
-    "dual_ppocr": 650,  # the PP-OCRv6 pipeline again
-    # fast-plate-ocr on onnxruntime: ran on CPU on box 222 (no CUDA provider there), so
-    # its GPU arena is unmeasured; 300 is an estimate.
-    "ocr_fpo": 300,
-    "dual_fpo": 300,
+CONTEXT_MIB = 300
+MEASURED_OVER_CONTEXT_MIB: Mapping[str, int] = {
+    "vehicle_detector": 100,
+    "plate_detector": 112,
+    "ocr_ppv6": 406,
+    "ocr_paddle": 406,
+    "dual_ppocr": 406,
 }
-DEFAULT_NEED_MIB = 1000  # a slot missing from the table (an SR engine): unmeasured
+SAFETY_MARGIN = 1.5
+ROUND_UP_TO_MIB = 50
+UNMEASURED_ESTIMATE_MIB: Mapping[str, int] = {"ocr_fpo": 300, "dual_fpo": 300}
+UNMEASURED_SLOT_NEED_MIB = 1000
+
+
+def padded_need_mib(measured_mib: int) -> int:
+    """A measured need plus the safety margin, rounded up to ROUND_UP_TO_MIB."""
+    return math.ceil(measured_mib * SAFETY_MARGIN / ROUND_UP_TO_MIB) * ROUND_UP_TO_MIB
+
+
+NEED_MIB: Mapping[str, int] = {
+    "context": CONTEXT_MIB,
+    **{slot: padded_need_mib(mib) for slot, mib in MEASURED_OVER_CONTEXT_MIB.items()},
+    **UNMEASURED_ESTIMATE_MIB,
+}
 
 
 class GpuBusy(RuntimeError):
@@ -110,7 +118,7 @@ def physical_gpu(ordinal: int, env: Mapping[str, str] = os.environ) -> str:
         if device.isdigit():
             return device
         smi = shutil.which("nvidia-smi")
-        if smi:  # a UUID: ask nvidia-smi which index it is
+        if smi:
             try:
                 out = subprocess.run(
                     [smi, "--query-gpu=index", "--format=csv,noheader", "-i", device],
@@ -139,7 +147,6 @@ def _open_lock(path: str) -> int:
         GpuBusy: when the file can be neither opened nor created, or is a symlink or
             anything but a regular file (another local user could plant one in /tmp).
     """
-    # No symlinks, no blocking open of a planted FIFO, not inherited by children.
     flags = os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
         try:
@@ -148,10 +155,10 @@ def _open_lock(path: str) -> int:
         except FileNotFoundError:
             try:
                 fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | flags, 0o666)
-            except FileExistsError:  # another service created it just now
+            except FileExistsError:
                 fd = os.open(path, os.O_RDONLY | flags)
             else:
-                os.fchmod(fd, 0o666)  # the other services run as other users
+                os.fchmod(fd, 0o666)
         regular = stat.S_ISREG(os.fstat(fd).st_mode)
     except OSError as exc:
         raise GpuBusy(f"GPU startup lock {path}: {exc}") from exc
@@ -225,7 +232,7 @@ class GpuAdmission:
             0 when the slot's check is off; else its need plus the CUDA context
             while this process has not loaded anything onto the GPU yet.
         """
-        need = self.needs.get(name, DEFAULT_NEED_MIB)
+        need = self.needs.get(name, UNMEASURED_SLOT_NEED_MIB)
         if need and not self._context_paid:
             need += self.needs.get("context", 0)
         return need
@@ -262,7 +269,7 @@ class GpuAdmission:
                             f"after {self.wait_s:g} s ({self.lock_path})"
                         ) from None
                     time.sleep(0.2)
-            waited = time.monotonic() - t0  # the lock wait only, not the load
+            waited = time.monotonic() - t0
             need = self.need(name)
             free = self._smi(self.gpu) if need else None
             if need and free is not None and free < need:

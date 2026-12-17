@@ -42,16 +42,26 @@ def _body() -> dict:
 
 
 @pytest.fixture()
-def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def keys_seen() -> list[str]:
+    """Keys the fake runner received, in call order.
+
+    Returns:
+        Empty list the client fixture appends to.
+    """
+    return []
+
+
+@pytest.fixture()
+def client(monkeypatch: pytest.MonkeyPatch, keys_seen: list[str]) -> TestClient:
     """App with only the dashboard router; the runner records the key it got.
 
     Args:
         monkeypatch: pytest monkeypatch fixture.
+        keys_seen: list the fake runner appends to.
 
     Returns:
-        TestClient for the router, with `.keys_seen`.
+        TestClient for the router.
     """
-    keys_seen: list = []
 
     async def fake_run(job_id: str, config: dashboard_api.TrainingConfig) -> None:
         """Record the key the runner would use.
@@ -66,9 +76,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(dashboard_api, "training_jobs", {})
     app = FastAPI()
     app.include_router(dashboard_api.router)
-    c = TestClient(app)
-    c.keys_seen = keys_seen  # type: ignore[attr-defined]
-    return c
+    return TestClient(app)
 
 
 def test_job_list_and_detail_never_return_the_key(client: TestClient) -> None:
@@ -88,14 +96,15 @@ def test_job_list_and_detail_never_return_the_key(client: TestClient) -> None:
     assert detail.json()["config"]["roboflow_dataset"]["workspace"] == "w"
 
 
-def test_runner_still_gets_the_real_key(client: TestClient) -> None:
+def test_runner_still_gets_the_real_key(client: TestClient, keys_seen: list[str]) -> None:
     """Hiding the key from responses must not hide it from the download.
 
     Args:
         client: TestClient.
+        keys_seen: keys the fake runner received.
     """
     client.post("/api/dashboard/training/start", json=_body())
-    assert client.keys_seen == [KEY]  # type: ignore[attr-defined]
+    assert keys_seen == [KEY]
 
 
 def test_download_error_quoting_the_key_is_redacted(

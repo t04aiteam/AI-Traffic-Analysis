@@ -9,7 +9,7 @@ client = TestClient(app)
 
 def _eott_expected_shape():
     cfg = Config()
-    w, h = cfg.hr_size  # (width, height)
+    w, h = cfg.hr_size
     mx, my = int(w * cfg.crop_margin), int(h * cfg.crop_margin)
     return (h - 2 * my, w - 2 * mx, 3)
 
@@ -44,7 +44,6 @@ def test_fuse_eott_returns_png():
     r = client.post("/fuse?engine=eott", files=_files())
     assert r.status_code == 200
     arr = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
-    # eott returns the native binarized plate on a fixed hr grid (scale ignored)
     assert arr is not None and arr.shape == _eott_expected_shape()
 
 

@@ -20,33 +20,28 @@ class FusionUnavailable(Exception):
     """The fusion engines are not installed in this venv (scripts/install_fusion_inproc.sh)."""
 
 
-def _missing_engine(name: str, err: ImportError):
-    """Build a stand-in engine that reports why fusion cannot run here.
+ENGINE_NAMES = ("mflpr2", "eott")
 
-    Args:
-        name: engine name.
-        err: the import error.
+_ENGINES: dict = {}
+_IMPORT_ERROR: ImportError | None = None
 
-    Returns:
-        A callable that raises FusionUnavailable.
-    """
-
-    def engine(*_args: object, **_kwargs: object) -> None:
-        raise FusionUnavailable(f"fusion engine {name} is not installed on this server: {err}")
-
-    return engine
-
-
-# Optional: images built from the Dockerfile lack the engines unless
-# scripts/install_fusion_inproc.sh ran. The rest of the API must still start, and the
-# site kit (main.py + utils/ only) must pass its import check on such a server.
 try:
     from fusion_svc.adapters.eott_adapter import fuse_eott
     from fusion_svc.adapters.mflpr2_adapter import fuse_mflpr2
 
-    _ENGINES = {"mflpr2": fuse_mflpr2, "eott": fuse_eott}
+    _ENGINES.update(mflpr2=fuse_mflpr2, eott=fuse_eott)
 except ImportError as _err:
-    _ENGINES = {n: _missing_engine(n, _err) for n in ("mflpr2", "eott")}
+    _IMPORT_ERROR = _err
+
+
+def fusion_available() -> bool:
+    """Whether the fusion engines can run in this process.
+
+    Returns:
+        True when the engines imported (or were registered), False on a server without them.
+    """
+    return bool(_ENGINES)
+
 
 MAX_SCALE = 4
 """Largest upscale factor; 300x100 plate x4 = 0.48 MP out, ~0.6 GB peak."""
@@ -76,7 +71,7 @@ def check_fusion_input(crops: list, engine: str, scale: int) -> None:
     """
     if not crops:
         raise FusionInputError("fuse requires at least one crop")
-    if engine not in _ENGINES:
+    if engine not in ENGINE_NAMES:
         raise FusionInputError(f"unknown engine: {engine!r}")
     if not 1 <= scale <= MAX_SCALE:
         raise FusionInputError(f"scale must be 1..{MAX_SCALE}, got {scale}")
@@ -108,10 +103,15 @@ def fuse(
         The restored BGR image.
 
     Raises:
+        FusionUnavailable: the engine is not installed on this server.
         ValueError: when the engine returns something other than an array.
     """
     scale = int(scale)
     check_fusion_input(crops, engine, scale)
+    if engine not in _ENGINES:
+        raise FusionUnavailable(
+            f"fusion engine {engine} is not installed on this server: {_IMPORT_ERROR}"
+        )
     out = _ENGINES[engine](crops, scale=scale)
     if not isinstance(out, np.ndarray):
         raise ValueError(f"{engine} returned a non-array result")

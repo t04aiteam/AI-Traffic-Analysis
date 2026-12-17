@@ -18,7 +18,7 @@ scripts always come from the working tree, which must be committed.
 
 - **Which code runs.** c09's version is inferred, not read, so `kit/known_code.txt` lists the
   sha256 of every `main.py`/`utils/` file of each commit that changed one. `check` and `apply`
-  name the matching commit: the base (or `BASE`'s twin with the same code) goes ahead, another
+  name the matching commit (`kit/identify_commit.py` does the matching): the base (or `BASE`'s twin with the same code) goes ahead, another
   commit of this repo gets a warning, anything else stops before a change.
 - **Packages.** The build stops unless every dependency line new since `<base>` is already
   pinned, at an accepted version, in `<base>`'s `uv.lock`. On site, `apply` also imports the

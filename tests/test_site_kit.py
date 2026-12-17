@@ -6,7 +6,6 @@ import subprocess
 
 SITE = pathlib.Path(__file__).resolve().parents[1] / "deploy" / "site" / "site.sh"
 
-# Answers only what site.sh asks before it changes anything; logs every call.
 STUB_DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
 case "$1" in
@@ -55,6 +54,8 @@ def _kit(tmp_path: pathlib.Path, owner: str = "other", owner_id: str = "") -> tu
     (kit / "site.sh").write_text(SITE.read_text())
     (kit / "code.tar").write_bytes(b"x")
     (kit / "VERSION").write_text("abc 2026-12-14 test\n")
+    identify = SITE.parent / "identify_commit.py"
+    (kit / "identify_commit.py").write_text(identify.read_text())
     (kit / "SHA256SUMS").write_text("")
     pending = kit / "backups" / "20261214-000000"
     (pending / "code").mkdir(parents=True)
@@ -68,6 +69,7 @@ def _kit(tmp_path: pathlib.Path, owner: str = "other", owner_id: str = "") -> tu
     for name, body in {
         "docker": STUB_DOCKER,
         "sha256sum": "#!/bin/sh\nexit 0\n",
+        "nohup": "#!/bin/sh\nexec \"$@\"\n",
     }.items():
         p = bin_dir / name
         p.write_text(body)
@@ -100,7 +102,7 @@ def test_pending_backup_of_another_container_is_never_restored(tmp_path: pathlib
     calls = log.read_text().splitlines()
     assert not [c for c in calls if c.startswith("cp ")], (
         calls
-    )  # nothing copied into or out of 'target'
+    )
     assert (kit / "backups" / "20261214-000000" / "IN_PROGRESS").exists()
 
 
@@ -125,7 +127,7 @@ def test_pending_backup_of_a_recreated_same_name_container_is_never_restored(
     calls = log.read_text().splitlines()
     assert not [c for c in calls if "20261214-000000" in c], (
         calls
-    )  # stale backup never touched the container
+    )
     stale = kit / "backups" / "20261214-000000"
     assert (
         not (stale / "IN_PROGRESS").exists()
@@ -234,7 +236,7 @@ def test_check_works_on_a_bare_host_and_still_catches_damage(tmp_path: pathlib.P
         tmp_path: pytest temp dir.
     """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
-    for p in (kit / "backups").iterdir():  # no pending update for this test
+    for p in (kit / "backups").iterdir():
         (p / "IN_PROGRESS").unlink()
     (kit / "SHA256SUMS").write_text("goodsum  code.tar\n")
     env = {**env, "PATH": _bare_path(tmp_path, tmp_path / "bin"), "STUB_SUM": "goodsum"}
@@ -302,7 +304,8 @@ def test_check_says_what_happens_after_a_reboot(tmp_path: pathlib.Path):
 def test_survey_masks_secrets_before_they_reach_the_logs():
     """Logs come back from the site: command lines and crontab lines must not carry secrets."""
     src = SITE.read_text()
-    fn = src[src.index("redact() (") : src.index("\n)\n", src.index("redact() (")) + 3]
+    start = src.index("REDACTED=")
+    fn = src[start : src.index("\n)\n", src.index("redact() (")) + 3]
     line = (
         "python main.py --api-key abc123 DB_PASSWORD=hunter2 https://user:pw@host/x TOKEN=zz -p s3cr3t -pattached --token=yy positional_secret admin:hunter3\n"
         "uvicorn SECRET=k1:app\nuvicorn a:k2:c\n"
@@ -346,9 +349,6 @@ def _plan(tmp_path: pathlib.Path, choice: str = "", **stub: str) -> tuple:
     for p in (kit / "backups").iterdir():
         (p / "IN_PROGRESS").unlink()
     env.pop("SITE_DETACHED")
-    env["SITE_FOREGROUND"] = (
-        "1"  # the update it starts runs in this process, so the test sees it
-    )
     env.update(stub)
     if choice:
         env["CHOICE"] = choice
@@ -361,7 +361,7 @@ def _plan(tmp_path: pathlib.Path, choice: str = "", **stub: str) -> tuple:
             timeout=60,
             stdin=subprocess.DEVNULL,
             start_new_session=True,
-        )  # no terminal to ask on
+        )
     except subprocess.TimeoutExpired:
         for p in sorted((kit / "logs").iterdir()):
             print("==", p.name, p.read_text()[-800:])
@@ -373,7 +373,7 @@ def test_plan_recommends_the_update_and_runs_it_when_picked(tmp_path: pathlib.Pa
     r, calls = _plan(tmp_path, choice="1")
     assert ">>> RECOMMENDED: 1" in r.stdout and "<- recommended" in r.stdout, r.stdout
     assert "you picked 1" in r.stdout
-    assert "== traffic-ai site kit: apply" in r.stdout  # it went on to the update
+    assert "== traffic-ai site kit: apply" in r.stdout
 
 
 def test_plan_offers_reboot_safety_when_docker_would_not_restart_it(
@@ -487,18 +487,19 @@ def test_start_at_boot_adds_one_reboot_line_and_keeps_the_others(
         f'#!/bin/sh\nif [ "$1" = -l ]; then cat "{tab}"; else cat > "{tab}"; fi\n'
     )
     (bin_dir / "crontab").chmod(0o755)
+    (bin_dir / "ps").write_text("#!/bin/sh\nprintf 'init\\ncron\\nbash\\n'\n")
+    (bin_dir / "ps").chmod(0o755)
     home = tmp_path / "home"
     home.mkdir()
     script = fns + (
         'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
-        "KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n"
+        "KIT=/kit; APPDIR=/srv/api; PORT=7862; INSTALL_KIND=native\n"
         'install_boot && install_boot && echo OK || echo "NO: $PROBLEM"\n'
     )
     env = {
         **os.environ,
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "HOME": str(home),
-        "SITE_ASSUME_CRON": "1",
     }
     r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
     assert r.stdout.strip() == "OK", r.stdout + r.stderr
@@ -514,7 +515,7 @@ def test_start_at_boot_adds_one_reboot_line_and_keeps_the_others(
     assert (boot / "start.sh").stat().st_mode & 0o777 == 0o700
     assert (
         (boot / "launch.out").read_text() == f"{boot}/api.log"
-    )  # not inside the kit folder, which may be deleted
+    )
     assert (boot / "appdir").read_text() == "/srv/api" and (
         boot / "port"
     ).read_text() == "7862"
@@ -543,7 +544,7 @@ def test_systemd_service_falls_back_to_the_old_process_when_it_does_not_come_up(
         f'restart_native() {{ echo "restart_native $1" >> "{calls}"; }}\n'
         'install() { cp "${@: -2:1}" "${@: -1}"; }\n'
         'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
-        "KIT=/kit; APPDIR=/srv/api; PORT=7862; KIND=native\n"
+        "KIT=/kit; APPDIR=/srv/api; PORT=7862; INSTALL_KIND=native\n"
         'install_systemd && echo OK || echo "NO: $PROBLEM"\n'
     )
     r = subprocess.run(
@@ -568,7 +569,7 @@ def test_systemd_service_falls_back_to_the_old_process_when_it_does_not_come_up(
     ):
         assert want in unit, (want, unit)
     assert (boot / "run.sh").stat().st_mode & 0o777 == 0o700
-    assert not unitf.exists()  # a unit that never came up is not left behind
+    assert not unitf.exists()
     log = calls.read_text().splitlines()
     assert log == [
         "systemctl daemon-reload",
@@ -626,17 +627,18 @@ def test_check_sees_a_shared_lock_dir_named_by_gpu_lock_path(tmp_path: pathlib.P
     assert "GPU lock shared with the host: /tmp is mounted at /host-tmp" in out, out
 
 
-# ---------- carry kit additions: which code runs, image CUDA, probe, DONE line ----------
-
 KNOWN = "49a19ae main.py aaa\na29522e main.py bbb\n0844ed7 main.py ccc\n"
 
 
-def _carry(tmp_path: pathlib.Path, mode: str, **stub: str) -> tuple:
+def _carry(
+    tmp_path: pathlib.Path, mode: str, without_identify: bool = False, **stub: str
+) -> tuple:
     """Run site.sh `mode` in a carry kit (CARRY, BASE, known_code.txt) against the stub docker.
 
     Args:
         tmp_path: pytest temp dir.
         mode: site.sh command.
+        without_identify: leave identify_commit.py out of the kit.
         **stub: STUB_* settings; STUB_CODE is what the code identification prints.
 
     Returns:
@@ -648,6 +650,8 @@ def _carry(tmp_path: pathlib.Path, mode: str, **stub: str) -> tuple:
     (kit / "CARRY").write_text("traffic-ai 6ec8b18 -> 49a19ae\n")
     (kit / "BASE").write_text("6ec8b18 a29522e\n")
     (kit / "known_code.txt").write_text(KNOWN)
+    if without_identify:
+        (kit / "identify_commit.py").unlink()
     smi = tmp_path / "bin" / "nvidia-smi"
     smi.write_text(
         "#!/bin/sh\ncase \"$*\" in *query*) exit 0 ;; esac\n"
@@ -794,3 +798,42 @@ def test_check_names_the_lock_of_the_card_the_container_was_given(tmp_path: path
     """
     out = _check(tmp_path, STUB_DEVICES="1 ")
     assert "-v /tmp/tts-gpu1.lock:/tmp/tts-gpu0.lock" in out, out
+
+
+def test_boot_by_crontab_is_refused_when_no_cron_service_runs(tmp_path: pathlib.Path):
+    """A crontab command alone is not enough: without cron an @reboot line never runs.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    src = SITE.read_text()
+    a = src.index("running_process_names() {")
+    fns = src[a : src.index("\n}\n", src.index("cron_ready() {")) + 3]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "crontab").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "ps").write_text("#!/bin/sh\nprintf 'init\\nbash\\n'\n")
+    for p in bin_dir.iterdir():
+        p.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    script = fns + 'cron_ready && echo OK || echo "NO: $PROBLEM"\n'
+    r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    want = "NO: crontab exists but no cron service is running"
+    assert r.stdout.strip().startswith(want), r.stdout
+
+    (bin_dir / "ps").write_text("#!/bin/sh\nprintf 'init\\ncrond\\n'\n")
+    r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert r.stdout.strip() == "OK", r.stdout
+
+
+
+def test_kit_without_identify_commit_stops_before_any_change(tmp_path: pathlib.Path):
+    """Without the script that reads known_code.txt, say the kit is incomplete.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "apply", without_identify=True, STUB_CODE="a29522e")
+    assert "kit is incomplete (identify_commit.py missing)" in out, out
+    assert "edited on the server" not in out
+    assert not [c for c in calls if c.startswith(("cp ", "restart"))], calls

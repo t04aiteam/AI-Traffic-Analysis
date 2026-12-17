@@ -1,0 +1,31 @@
+{
+  "shipped_cap_px": 960,
+  "caps": {
+    "480": {
+      "images": 45,
+      "exact": 45,
+      "det_median_s": 0.383,
+      "full_median_s": 0.956,
+      "full_total_s": 40.9,
+      "wrong": []
+    },
+    "640": {
+      "images": 45,
+      "exact": 44,
+      "det_median_s": 0.681,
+      "full_median_s": 1.259,
+      "full_total_s": 54.5,
+      "wrong": [
+        "Bi\u1ec3n s\u1ed1 Ph\u00fa Th\u1ecd/19.1.jpg"
+      ]
+    },
+    "960": {
+      "images": 45,
+      "exact": 45,
+      "det_median_s": 1.618,
+      "full_median_s": 2.2,
+      "full_total_s": 94.6,
+      "wrong": []
+    }
+  }
+}

@@ -59,7 +59,7 @@ Không có tham số. Bấm Send. Kỳ vọng `200` và JSON dạng:
 ```json
 { "status": "healthy", "device": "cuda:0", "models_loaded": true,
   "models_resident": { "vehicle_detector": true, "plate_detector": true, "ocr_paddle": true, "dual_fpo": false, "dual_ppocr": false },
-  "model_idle_unload_s": 0.0 }
+  "model_idle_unload_s": 0.0, "tracker": "sort" }
 ```
 
 **Đây là bài test đầu tiên — nếu nó lỗi thì mọi thứ khác sẽ không chạy.**

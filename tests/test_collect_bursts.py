@@ -5,6 +5,8 @@ from unittest import mock
 import numpy as np
 import pytest
 
+from tracking.tracker_kind import TrackerKind
+
 
 @pytest.fixture()
 def service() -> object:
@@ -22,9 +24,8 @@ def service() -> object:
         from utils.traffic_analysis import TrafficAnalysisService
 
         svc = TrafficAnalysisService.__new__(TrafficAnalysisService)
-        # minimal attributes the method touches
         svc.opts = types.SimpleNamespace(device="cpu", vconf=0.6, pconf=0.25)
-        svc.deepsort = False
+        svc.tracker_kind = TrackerKind.SORT
         svc.vehicles = {}
         return svc
 
@@ -84,14 +85,11 @@ def test_collect_groups_by_track_id_and_filters(service: object) -> None:
     """
     frames = [_frame(40 + i) for i in range(10)]
 
-    # vehicle detector returns a single fixed vehicle box per frame
     service.vehicle_detector = mock.MagicMock(
         side_effect=lambda f, **k: _fake_vehicle_detection([20, 20, 120, 120])
     )
-    # tracker assigns the same track_id=7 every frame
     service.tracker = mock.MagicMock()
     service.tracker.update.return_value = np.array([[20, 20, 120, 120, 7]])
-    # plate detector finds a plate inside the vehicle crop every frame
     service.plate_detector = mock.MagicMock(
         side_effect=lambda crops, **k: [
             _fake_plate_result([10, 10, 60, 30]) for _ in crops
@@ -143,7 +141,7 @@ def test_collect_deepsort_path(service: object) -> None:
         service: stubbed service.
     """
     frames = [_frame(40 + i) for i in range(10)]
-    service.deepsort = True
+    service.tracker_kind = TrackerKind.DEEPSORT
 
     service.vehicle_detector = mock.MagicMock(
         side_effect=lambda f, **k: _fake_vehicle_detection_xywh([20, 20, 120, 120])
@@ -179,7 +177,6 @@ def test_collect_deepsort_path(service: object) -> None:
     bursts = service.collect_plate_bursts(frames, min_frames=8, max_frames=32)
     assert set(bursts.keys()) == {7}
     assert len(bursts[7]) == 10
-    # Verify update was always called with 3 args (deepsort signature)
     for call in service.tracker.update.call_args_list:
         assert len(call.args) == 3
 
@@ -190,7 +187,7 @@ def test_collect_drops_short_tracks(service: object) -> None:
     Args:
         service: stubbed service.
     """
-    frames = [_frame(40 + i) for i in range(3)]  # only 3 frames < min_frames=8
+    frames = [_frame(40 + i) for i in range(3)]
     service.vehicle_detector = mock.MagicMock(
         side_effect=lambda f, **k: _fake_vehicle_detection([20, 20, 120, 120])
     )

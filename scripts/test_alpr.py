@@ -40,11 +40,11 @@ class Vehicle:
     track_id: int = 0
     vehicle_detection_score: float = 0.0
     vehicle_type: str = ""
-    vehicle_bbox: np.ndarray = None  # xyxy
+    vehicle_xyxy: np.ndarray = None
     vehicle_image: np.ndarray = None
     license_plate_image: np.ndarray = None
     license_plate: str = ""
-    license_plate_bbox: np.ndarray = None  # xyxy
+    license_plate_xyxy: np.ndarray = None
     license_plate_score: float = 0.0
     tracking_feature_vector: np.ndarray
     is_recognized: bool = False
@@ -68,13 +68,13 @@ class ALPR:
             conf=self.opts.vconf)[0]
         vehicle_boxes = vehicle_detection.boxes
         vehicle_xyxy = vehicle_boxes.xyxy
-        for idx, bbox in enumerate(vehicle_xyxy):
-            bbox = bbox.cpu().numpy().astype(int)
+        for idx, box_xyxy in enumerate(vehicle_xyxy):
+            box_xyxy = box_xyxy.cpu().numpy().astype(int)
             vehicle = Vehicle()
-            vehicle.vehicle_bbox = bbox
+            vehicle.vehicle_xyxy = box_xyxy
             vehicle.vehicle_type = self.vehicle_types[int(
                 vehicle_boxes.cls[idx])]
-            vehicle.vehicle_image = image[bbox[1]:bbox[3], bbox[0]:bbox[2], :]
+            vehicle.vehicle_image = image[box_xyxy[1]:box_xyxy[3], box_xyxy[0]:box_xyxy[2], :]
             self.vehicles.append(vehicle)
 
     def extract_license_plate(self):
@@ -88,11 +88,9 @@ class ALPR:
         for idx, vehicle in enumerate(self.vehicles):
             plate_detection = plate_detections[idx]
             plate_boxes = plate_detection.boxes
-            # if check_image_size(vehicle.vehicle_image, 112, 112):
-            #     continue
             if len(plate_boxes.xyxy) > 0:
                 plate_xyxy = plate_boxes.xyxy.cpu().numpy().astype(int)[0]
-                vehicle.license_plate_bbox = plate_xyxy
+                vehicle.license_plate_xyxy = plate_xyxy
                 vehicle.plate_image = crop_expanded_plate(
                     plate_xyxy, vehicle.vehicle_image, 0.15)
                 result = extract_plate_info(
@@ -103,9 +101,9 @@ class ALPR:
     def draw_result(self, ori_image):
         image = ori_image.copy()
         for vehicle in self.vehicles:
-            vehicle_bbox = vehicle.vehicle_bbox
-            src_point = (vehicle_bbox[0], vehicle_bbox[1])
-            dst_point = (vehicle_bbox[2], vehicle_bbox[3])
+            vehicle_xyxy = vehicle.vehicle_xyxy
+            src_point = (vehicle_xyxy[0], vehicle_xyxy[1])
+            dst_point = (vehicle_xyxy[2], vehicle_xyxy[3])
             cv2.rectangle(image, src_point, dst_point, self.color['green'], 1)
             label = vehicle.vehicle_type
             if check_legit_plate(vehicle.license_plate):
@@ -170,7 +168,7 @@ if __name__ == '__main__':
                 del image
 
             key = cv2.waitKey(1)
-            if key == ord('q'):  # Quit video
+            if key == ord('q'):
                 break
 
         cap.release()

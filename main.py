@@ -6,14 +6,15 @@ Traffic AI Service - FastAPI Backend for License Plate Recognition
 import os
 import pathlib
 
+from tracking.tracker_kind import TrackerKind, parse_tracker_kind
+
 # OpenCV reads its decode cap once, when cv2 is first imported, so this must
 # run before any cv2 import. Over the cap cv2.imdecode raises instead of
 # allocating (a few-KB PNG can declare 2^30 pixels, about 3 GB of BGR).
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", "100000000")
 
-from utils.runtime_env import load_runtime_env  # noqa: E402  (no cv2 import)
+from utils.runtime_env import load_runtime_env  # noqa: E402
 
-# Site deploys set MODEL_IDLE_UNLOAD_S etc. here; real env vars win (deploy/site/).
 _RUNTIME_ENV = load_runtime_env(pathlib.Path(__file__).with_name("runtime.env"))
 
 import contextlib
@@ -33,32 +34,40 @@ import numpy as np
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 if _RUNTIME_ENV:
-    logger.warning("runtime.env applied: %s", ", ".join(f"{k}={v}" for k, v in _RUNTIME_ENV.items()))
-# Model load/unload lines are the trace that idle unload works in prod logs.
+    logger.warning(
+        "runtime.env applied: %s",
+        ", ".join(f"{k}={v}" for k, v in _RUNTIME_ENV.items()),
+    )
 _idle_log = logging.getLogger("utils.idle_model")
 _idle_log.setLevel(logging.INFO)
 if not _idle_log.handlers:
     _h = logging.StreamHandler()
-    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    _h.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    )
     _idle_log.addHandler(_h)
 
 from utils.gpu_admission import GpuBusy
-from utils.idle_model import request_scope
+from utils.defaults import DEFAULT_PLATE_IMGSZ
+from utils.idle_model import optional_seconds, request_scope
 
 worker = None
-if os.getenv("MODEL_IDLE_WORKER") == "1" and float(os.getenv("MODEL_IDLE_UNLOAD_S", "0")) > 0:
+MODEL_IDLE_S = optional_seconds(os.getenv("MODEL_IDLE_UNLOAD_S"))
+GPU_WORKER_TIMEOUT_S = optional_seconds(os.getenv("GPU_WORKER_TIMEOUT_SECONDS", "600"))
+MODEL_PRELOAD = os.environ.get("MODEL_PRELOAD", "true").lower() == "true"
+
+if os.getenv("MODEL_IDLE_WORKER") == "1" and MODEL_IDLE_S is not None:
     from utils.idle_worker import IdleWorker, WorkerRoutes
 
     worker = IdleWorker(
-        float(os.environ["MODEL_IDLE_UNLOAD_S"]),
-        # Kill a worker whose models made no progress for this long (0 = never).
-        hang_s=float(os.getenv("GPU_WORKER_TIMEOUT_SECONDS", "600")),
+        MODEL_IDLE_S,
+        hang_s=GPU_WORKER_TIMEOUT_S,
     )
 else:
     from utils.traffic_analysis import TrafficAnalysisService
@@ -80,25 +89,29 @@ from utils.plate_router import PlateRead, read_plate
 from utils.plate_router import route as route_plate
 from utils.plate_text import pick_plate
 
-# Initialize FastAPI
+
+@contextlib.asynccontextmanager
+async def _preload_models_on_startup(_app: FastAPI) -> typing.AsyncIterator[None]:
+    """Load the detectors and primary OCR at startup when MODEL_PRELOAD is on."""
+    if MODEL_PRELOAD:
+        await run_in_threadpool(traffic_service.preload_models)
+    yield
+
+
 app = FastAPI(
-    lifespan=worker.lifespan if worker else None,
+    lifespan=worker.lifespan if worker else _preload_models_on_startup,
     title="Traffic AI Service",
     description="License Plate Recognition API for vehicle detection and tracking",
     version="1.0.0",
 )
 
-# Upload and decode limits (M1). Uploads are spooled to disk by the multipart
-# parser, so the body cap guards disk; the per-file caps bound what one read pulls
-# into RAM; MAX_IMAGE_PIXELS bounds one decoded image or video frame (100 MP is
-# 300 MB of BGR; a 50 MP phone photo or an 8K frame fits).
 MB = 1024 * 1024
 MAX_IMAGE_PIXELS = int(os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"])
-_MAX_REQUEST_BYTES = 1024 * MB  # whole request body
-_MAX_FILE_UPLOAD_BYTES = 500 * MB  # one video or zip
-_MAX_IMAGE_UPLOAD_BYTES = 50 * MB  # one image on an image-only endpoint
-_MAX_AUTO_DECODED_BYTES = 2048 * MB  # decoded images /predict/plates/auto holds at once
-_MAX_BURST_DECODED_BYTES = 1024 * MB  # decoded crops /fuse or /multiframe holds at once
+_MAX_REQUEST_BYTES = 1024 * MB
+_MAX_FILE_UPLOAD_BYTES = 500 * MB
+_MAX_IMAGE_UPLOAD_BYTES = 50 * MB
+_MAX_AUTO_DECODED_BYTES = 2048 * MB
+_MAX_BURST_DECODED_BYTES = 1024 * MB
 
 
 class _BodyTooLarge(Exception):
@@ -260,10 +273,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Default device configuration
 DEFAULT_DEVICE = os.environ.get("ALPR_DEVICE", "auto")
 
-# Initialize ALPR Core
 opts = SimpleNamespace(
     vehicle_weight=os.environ.get(
         "VEHICLE_WEIGHT", "weights/vehicle/vehicle_yolov9s_640_30oct2025.pt"
@@ -274,9 +285,7 @@ opts = SimpleNamespace(
     dsort_weight=os.environ.get("DSORT_WEIGHT", "weights/tracking/deepsort/ckpt.t7"),
     vconf=float(os.environ.get("VEHICLE_CONF", "0.6")),
     pconf=float(os.environ.get("PLATE_CONF", "0.25")),
-    # 1280 (not the weight's native 320/640) so small plates in wide/overhead
-    # frames still survive downscaling and get detected; override via PLATE_IMGSZ.
-    plate_imgsz=int(os.environ.get("PLATE_IMGSZ", "1280")),
+    plate_imgsz=int(os.environ.get("PLATE_IMGSZ", DEFAULT_PLATE_IMGSZ)),
     ocr_thres=float(os.environ.get("OCR_THRESHOLD", "0.9")),
     ocr_engine=os.environ.get("OCR_ENGINE", "paddle").strip().lower(),
     fpo_model=os.environ.get("FPO_MODEL", "cct-s-v2-global-model"),
@@ -284,20 +293,19 @@ opts = SimpleNamespace(
     sr_scale=int(os.environ.get("SR_SCALE", "2")),
     realesrgan_weight=os.environ.get("REALESRGAN_WEIGHT", None),
     device=DEFAULT_DEVICE,
-    deepsort=os.environ.get("USE_DEEPSORT", "false").lower() == "true",
+    tracker=parse_tracker_kind(
+        os.environ.get("TRACKER"), os.environ.get("USE_DEEPSORT")
+    ),
     read_plate=True,
     lang=os.environ.get("LANG", "en"),
-    # Drop a model from (GPU) memory after this many idle seconds; 0 keeps all resident.
-    model_idle_s=float(os.environ.get("MODEL_IDLE_UNLOAD_S", "0")),
-    # Load detectors + primary OCR at startup (false: first request pays the load).
-    preload=os.environ.get("MODEL_PRELOAD", "true").lower() == "true",
+    model_idle_s=MODEL_IDLE_S,
+    preload=False,
 )
 
 if worker is None:
     traffic_service = TrafficAnalysisService(opts)
 
 
-# Pydantic models for API responses
 class BoundingBox(BaseModel):
     x1: float
     y1: float
@@ -340,9 +348,22 @@ class HealthResponse(BaseModel):
     status: str
     device: str
     models_loaded: bool
-    # Which model slots hold weights now (false = unloaded after MODEL_IDLE_UNLOAD_S idle).
-    models_resident: Dict[str, bool] = {}
-    model_idle_unload_s: float = 0.0
+    models_resident: Dict[str, bool] = Field(
+        default_factory=dict,
+        description=(
+            "Model slot name to whether its weights are in memory now. False means "
+            "not loaded yet, unloaded after MODEL_IDLE_UNLOAD_S idle seconds, or no "
+            "inference worker running; the next request that needs it loads it."
+        ),
+    )
+    model_idle_unload_s: float = Field(
+        default=0.0,
+        description="Idle seconds before a model unloads; 0 means models never unload.",
+    )
+    tracker: str = Field(
+        default="sort",
+        description="Active tracker: sort, deepsort or bytetrack (env TRACKER).",
+    )
     api_pid: Optional[int] = None
     worker_pid: Optional[int] = None
 
@@ -379,7 +400,7 @@ async def health():
         HealthResponse with status and device.
     """
     if worker:
-        return await worker.health(DEFAULT_DEVICE)
+        return await worker.health(DEFAULT_DEVICE, opts.tracker.value)
     return HealthResponse(
         status="healthy",
         device=str(traffic_service.opts.device),
@@ -387,7 +408,8 @@ async def health():
         models_resident={
             name: slot.loaded for name, slot in traffic_service.model_slots().items()
         },
-        model_idle_unload_s=getattr(traffic_service, "_idle_s", 0.0),
+        model_idle_unload_s=traffic_service.idle_s or 0.0,
+        tracker=traffic_service.tracker_kind.value,
     )
 
 
@@ -411,18 +433,14 @@ async def predict_frame(
         ImageTooLarge: when the frame is over the pixel cap (answered as 413).
     """
     try:
-        # Read frame
-        # Blocking seek/read of up to 50 MB: off the event loop.
         raw = await run_in_threadpool(_read_upload, file, _MAX_IMAGE_UPLOAD_BYTES)
         frame = _imdecode(raw)
 
         if frame is None:
             raise HTTPException(status_code=400, detail="Invalid frame")
 
-        # Process frame (maintains tracking state)
         _ = traffic_service.process_frame(frame)
 
-        # Extract detections
         detections = []
         for track_id, vehicle in traffic_service.vehicles.items():
             bbox_xyxy = vehicle.bbox_xyxy
@@ -440,7 +458,6 @@ async def predict_frame(
                 confidence=float(vehicle.ocr_conf) if vehicle.ocr_conf > 0 else None,
             )
 
-            # Add plate bbox if available
             if vehicle.license_plate_bbox is not None:
                 plate_bbox = vehicle.license_plate_bbox
                 detection.plate_bbox = BoundingBox(
@@ -460,9 +477,16 @@ async def predict_frame(
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
 
 
+_RESET_RESPONSE = {"status": "success", "message": "Tracker reset successfully"}
+
+
 @app.post("/reset")
 async def reset_tracker():
     """Reset the tracking state. Useful when starting a new video or stream.
+
+    With an inference worker, WorkerRoutes forwards POST /reset to the running worker
+    before this handler runs. A call that reaches it anyway found no worker, so there
+    is no tracker state to clear.
 
     Returns:
         {status, message}.
@@ -470,10 +494,11 @@ async def reset_tracker():
     Raises:
         HTTPException: 500 when the reset fails.
     """
+    if worker is not None:
+        return _RESET_RESPONSE
     try:
-        if worker is None:  # with the idle worker, WorkerRoutes forwards /reset to a running worker; none running = no tracker state
-            traffic_service.reset()
-        return {"status": "success", "message": "Tracker reset successfully"}
+        traffic_service.reset()
+        return _RESET_RESPONSE
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Reset error: {str(e)}")
 
@@ -497,7 +522,8 @@ async def get_config():
         "ocr_engine": getattr(traffic_service, "ocr_engine_name", "paddle"),
         "sr_engine": getattr(traffic_service, "sr_engine_name", "none"),
         "sr_scale": getattr(traffic_service, "sr_scale", 2),
-        "use_deepsort": traffic_service.deepsort,
+        "use_deepsort": traffic_service.tracker_kind is TrackerKind.DEEPSORT,
+        "tracker": traffic_service.tracker_kind.value,
         "read_plate": traffic_service.read_plate,
         "language": traffic_service.lang,
     }
@@ -506,11 +532,10 @@ async def get_config():
 _IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff", ".gif"}
 _VID_EXT = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
-# Anti-DoS limits for the smart-input expander (zip bombs / oversized media).
-_MAX_ZIP_DEPTH = 2  # nested-zip recursion cap
-_MAX_MEMBERS = 500  # total files expanded per request
-_MAX_ENTRY_BYTES = 300 * 1024 * 1024  # per zip member (uncompressed)
-_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024  # summed uncompressed across request
+_MAX_ZIP_DEPTH = 2
+_MAX_MEMBERS = 500
+_MAX_ENTRY_BYTES = 300 * 1024 * 1024
+_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
 
 
 _VIDEO_NOT_HERE = "video not supported here, use /predict/plates/video"
@@ -737,7 +762,7 @@ def _expand_one(
                 return
             try:
                 member = zf.read(info)
-            except Exception as e:  # bad CRC, truncated, encrypted, unknown method
+            except Exception as e:
                 logger.warning("corrupt zip member %s: %s", info.filename, e)
                 if images_only:
                     yield (info.filename, "error", "corrupt zip member")
@@ -747,38 +772,64 @@ def _expand_one(
             )
         return
     try:
-        if images_only:
-            arr = None if ext in _VID_EXT else _imdecode(raw)
-            if arr is not None:
-                yield (name, "image", arr)
-            elif ext in _IMG_EXT:
-                logger.warning("could not decode %s (%d bytes)", name, len(raw))
-                yield (name, "error", "could not decode image")
-            else:
-                yield (
-                    name,
-                    "error",
-                    _VIDEO_NOT_HERE
-                    if ext in _VID_EXT
-                    else "not an image; videos go to /predict/plates/video",
-                )
-            return
-        if ext in _IMG_EXT or ext not in _VID_EXT:  # image, or sniff unknown
-            arr = _imdecode(raw)
-            if arr is not None:
-                yield (name, "image", arr)
-                return
-            if ext in _IMG_EXT:  # named image but undecodable
-                return
-        if ext in _VID_EXT or ext not in _IMG_EXT:  # video, or sniff unknown
-            with _video_reader(raw) as frames:
-                if frames is not None:
-                    yield (name, "video", frames)
+        image = _maybe_image(raw, ext)
+        if image is not None:
+            yield (name, "image", image)
+        elif images_only:
+            yield (name, "error", _not_an_image_message(name, len(raw), ext))
+        elif ext not in _IMG_EXT:
+            yield from _maybe_video(name, raw)
     except ImageTooLarge as e:
         logger.warning("skipping %s: %s", name, e)
         if images_only:
             yield (name, "error", str(e))
 
+
+def _maybe_image(raw: bytes, ext: str) -> Optional[np.ndarray]:
+    """Decode raw as an image unless its extension says video.
+
+    Args:
+        raw: file bytes.
+        ext: lower-case extension with its dot.
+
+    Returns:
+        The BGR image, or None when it is a video extension or does not decode.
+    """
+    return None if ext in _VID_EXT else _imdecode(raw)
+
+
+def _maybe_video(name: str, raw: bytes) -> Iterator[tuple]:
+    """Open raw as a video and yield it as one item when it has readable frames.
+
+    Args:
+        name: source name.
+        raw: file bytes.
+
+    Yields:
+        (name, 'video', frame iterator), nothing when the bytes are not a video.
+    """
+    with _video_reader(raw) as frames:
+        if frames is not None:
+            yield (name, "video", frames)
+
+
+def _not_an_image_message(name: str, size: int, ext: str) -> str:
+    """Explain why an image-only endpoint could not use a file.
+
+    Args:
+        name: source name, logged when an image extension fails to decode.
+        size: byte count, logged with it.
+        ext: lower-case extension with its dot.
+
+    Returns:
+        The message for the error item.
+    """
+    if ext in _IMG_EXT:
+        logger.warning("could not decode %s (%d bytes)", name, size)
+        return "could not decode image"
+    if ext in _VID_EXT:
+        return _VIDEO_NOT_HERE
+    return "not an image; videos go to /predict/plates/video"
 
 def _expand_inputs(uploads: list) -> Iterator[tuple]:
     """Expand every upload of a request, lazily, under one shared zip budget.
@@ -875,22 +926,22 @@ def _annotate_video(frames: Iterator[np.ndarray], stride: int) -> bytes:
     out_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
     vw = None
     try:
-        for idx, frame in enumerate(frames):
-            if idx % stride:
-                continue
-            if vw is None:
-                h, w = frame.shape[:2]
-                vw = cv2.VideoWriter(
-                    out_path, cv2.VideoWriter_fourcc(*"mp4v"), 20, (w, h)
-                )
-            vw.write(traffic_service.detect_vehicles_only(frame))
-        if vw is not None:
-            vw.release()
+        try:
+            for idx, frame in enumerate(frames):
+                if idx % stride:
+                    continue
+                if vw is None:
+                    h, w = frame.shape[:2]
+                    vw = cv2.VideoWriter(
+                        out_path, cv2.VideoWriter_fourcc(*"mp4v"), 20, (w, h)
+                    )
+                vw.write(traffic_service.detect_vehicles_only(frame))
+        finally:
+            if vw is not None:
+                vw.release()
         with open(out_path, "rb") as fh:
             return fh.read()
     finally:
-        if vw is not None:
-            vw.release()  # idempotent; ensures release even on exception
         try:
             os.unlink(out_path)
         except FileNotFoundError:
@@ -929,8 +980,6 @@ def predict_batch(
         raise HTTPException(status_code=400, detail="format must be 'media' or 'json'")
     stride = max(1, frame_stride)
 
-    # Inputs are processed as they are expanded: one decoded image or one video
-    # frame in memory at a time, never the whole request.
     n_inputs = 0
     if format == "json":
         results = []
@@ -955,7 +1004,6 @@ def predict_batch(
             )
         return {"results": results}
 
-    # media: annotate each input
     outputs: list[tuple[str, bytes, str]] = []
     for name, kind, payload in _expand_inputs(files):
         n_inputs += 1
@@ -1130,13 +1178,13 @@ def _decode_uploads(files: list) -> list:
         HTTPException: 413 when the decoded burst passes _MAX_BURST_DECODED_BYTES.
     """
     crops = []
-    held = 0
+    held_decoded_bytes = 0
     for up in files:
         arr = _imdecode(_read_upload(up, _MAX_IMAGE_UPLOAD_BYTES))
         if arr is None:
             continue
-        held += arr.nbytes
-        if held > _MAX_BURST_DECODED_BYTES:
+        held_decoded_bytes += arr.nbytes
+        if held_decoded_bytes > _MAX_BURST_DECODED_BYTES:
             raise HTTPException(
                 status_code=413,
                 detail=f"burst over {_MAX_BURST_DECODED_BYTES // MB} MB decoded; "
@@ -1318,7 +1366,7 @@ def _auto_inputs(files: list) -> list:
     """
     out = []
     budget = {"bytes": 0, "members": 0}
-    held = 0  # decoded bytes kept for the whole request
+    held_decoded_bytes = 0
     for up in files:
         name = up.filename or "file"
         raw = _read_upload(up, _MAX_FILE_UPLOAD_BYTES)
@@ -1328,12 +1376,12 @@ def _auto_inputs(files: list) -> list:
             if kind != "image":
                 out.append((src, None, payload))
                 continue
-            held += payload.nbytes
-            if held > _MAX_AUTO_DECODED_BYTES:
+            held_decoded_bytes += payload.nbytes
+            if held_decoded_bytes > _MAX_AUTO_DECODED_BYTES:
                 out.append((src, None, _AUTO_BUDGET_ERROR))
                 continue
             out.append((src, payload, None))
-        if not n_items:  # unreadable or empty zip
+        if not n_items:
             logger.warning("plates/auto could not decode %s (%d bytes)", name, len(raw))
             out.append((name, None, "could not decode image"))
     return out
@@ -1371,8 +1419,6 @@ def predict_plates_auto(
         raise HTTPException(status_code=400, detail="no decodable images in upload")
 
     if same_plate and len(images) > 1:
-        # Whole images, not plate crops: shrink to the fusion pixel budget so a
-        # full-HD burst is read instead of refused.
         crops = fit_burst_to_pixels(
             resize_burst_to_common(select_burst_window([img for _, img in images], 32)),
             MAX_FUSED_PIXELS,
@@ -1410,9 +1456,9 @@ def predict_plates_auto(
             continue
         try:
             results.append(_auto_one(name, img))
-        except GpuBusy:  # the GPU is full: the whole request is a 503, not per-image errors
+        except GpuBusy:
             raise
-        except Exception:  # one bad image must not sink the batch
+        except Exception:
             logger.exception("plates/auto failed on %s", name)
             results.append(
                 {
@@ -1463,7 +1509,7 @@ def fuse_plates(
     return StreamingResponse(io.BytesIO(buf.tobytes()), media_type="image/png")
 
 
-_MAX_VIDEO_FRAMES = 9000  # ~5 min at 30fps; bounds memory/CPU per request
+_MAX_VIDEO_FRAMES = 9000
 
 
 @app.post("/predict/plates/video")
@@ -1505,7 +1551,6 @@ def predict_plates_video(
         try:
             restored = fusion_fuse(crops, engine=engine, scale=scale)
         except FusionInputError as e:
-            # One oversized track must not discard the plates already read.
             results.append(
                 {
                     "track_id": int(track_id),

@@ -48,7 +48,7 @@ def main() -> int:
             t = time.perf_counter()
             try:
                 res = ocr.predict(img)
-            except Exception as e:  # report the crash this script exists to detect
+            except Exception as e:
                 print(f"{path}: FAILED {type(e).__name__}: {e}"[:400])
                 return 1
             best = min(best, time.perf_counter() - t)

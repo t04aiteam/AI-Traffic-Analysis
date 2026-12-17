@@ -21,14 +21,13 @@ only `plate_found` is written, per the company data rule.
 Usage:
   uv run scripts/eval_plates_auto.py --url http://192.168.103.222:7862 \\
       --set closeup=~/Downloads/lipla-ocr-postman/test-data \\
-      --set scene=/path/to/scenes@60 --redact scene \\
+      --set scene=/path/to/scenes --cap scene=60 --redact scene \\
       --gt scripts/eval_data/plate_text_front45.csv --out eval_auto.csv
 """
 
 import argparse
 import csv
 import pathlib
-import re
 import sys
 import time
 import unicodedata
@@ -37,7 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from utils.plate_text import clean_plate  # noqa: E402  (repo root added above)
+from utils.plate_text import clean_plate  # noqa: E402
 
 _IMG = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
@@ -57,12 +56,13 @@ def nfc(s: str) -> str:
     return unicodedata.normalize("NFC", s)
 
 
-def collect(sets: list, limit: int) -> list:
+def collect(sets: list, limit: int, caps: dict | None = None) -> list:
     """List (label, root, path) for every image in the labelled folders.
 
     Args:
-        sets: 'label=folder' or 'label=folder@N' strings (N = cap for that folder).
+        sets: 'label=folder' strings.
         limit: default cap per folder (0 = all); capped folders are sampled evenly.
+        caps: per-label cap overriding limit.
 
     Returns:
         (label, root folder, image Path) tuples, sorted per folder.
@@ -70,10 +70,7 @@ def collect(sets: list, limit: int) -> list:
     out = []
     for spec in sets:
         label, folder = spec.split("=", 1)
-        cap = limit
-        m = re.fullmatch(r"(.*)@(\d+)", folder)  # '@' inside a path is not a cap
-        if m:
-            folder, cap = m.group(1), int(m.group(2))
+        cap = (caps or {}).get(label, limit)
         root = pathlib.Path(folder).expanduser()
         files = sorted(p for p in root.rglob("*") if p.suffix.lower() in _IMG)
         if cap and len(files) > cap:
@@ -251,13 +248,11 @@ def summarise(rows: list, gt: dict, redact: tuple = ()) -> dict:
         m[label] = {
             "n": len(sub),
             "http_errors": len(sub) - len(ok),
-            # 200 with type 'error': the endpoint caught an exception or couldn't decode
             "server_errors": sum(r["route"] == "error" for r in ok),
             "routes": routes,
             "plate_found": sum(bool(r["plate"]) for r in ok),
             "fallback": sum(r["fallback"] is True for r in ok),
             "median_sec": sorted(r["sec"] for r in ok)[len(ok) // 2] if ok else None,
-            # per reader that answered: shows what the crop-first order saves or costs
             "route_median_sec": {
                 rt: sorted(r["sec"] for r in ok if r["route"] == rt)[n // 2]
                 for rt, n in routes.items()
@@ -292,7 +287,13 @@ def main() -> int:
         "--set",
         action="append",
         required=True,
-        help="label=folder[@N], label in {closeup, scene}",
+        help="label=folder, label in {closeup, scene}",
+    )
+    ap.add_argument(
+        "--cap",
+        action="append",
+        default=[],
+        help="label=N: max images for that label (overrides --limit)",
     )
     ap.add_argument("--gt", help="ground-truth CSV (image, ppocr_clean, ppocr_raw)")
     ap.add_argument("--out", default="eval_plates_auto.csv")
@@ -326,7 +327,11 @@ def main() -> int:
         )
 
     gt = load_gt(a.gt) if a.gt else {}
-    todo = collect(a.set, a.limit)
+    todo = collect(
+        a.set,
+        a.limit,
+        {k: int(v) for k, v in (c.split("=", 1) for c in a.cap)},
+    )
     if a.gt_only:
         todo = keep_gt_only(todo, gt)
         if not any(lbl == "closeup" for lbl, _, _ in todo):

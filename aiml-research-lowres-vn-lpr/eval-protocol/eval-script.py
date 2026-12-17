@@ -11,7 +11,6 @@ def norm(s: str) -> str:
 
 
 def char_correct(pred: str, gt: str) -> int:
-    # số ký tự đúng theo vị trí (so theo độ dài gt)
     return sum(1 for i, c in enumerate(gt) if i < len(pred) and pred[i] == c)
 
 

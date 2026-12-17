@@ -101,7 +101,6 @@ def process_video_example(client, video_path, max_frames=None):
     """Example: Process a video file"""
     print(f"\n=== Processing Video: {video_path} ===")
     
-    # Reset tracker before starting new video
     client.reset_tracker()
     
     cap = cv2.VideoCapture(str(video_path))
@@ -124,10 +123,8 @@ def process_video_example(client, video_path, max_frames=None):
         if max_frames and frame_num >= max_frames:
             break
         
-        # Encode frame as JPEG
         _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
         
-        # Send to API
         result = client.process_frame(buffer.tobytes(), frame_num)
         
         if result:
@@ -143,7 +140,6 @@ def process_video_example(client, video_path, max_frames=None):
         
         frame_num += 1
         
-        # Print progress
         if frame_num % 30 == 0:
             print(f"Processed {frame_num}/{total_frames if max_frames is None else max_frames} frames...")
     
@@ -194,10 +190,8 @@ def main():
     
     args = parser.parse_args()
     
-    # Create client
     client = TrafficAIClient(args.url)
     
-    # Health check
     if args.health or (not args.image and not args.video and not args.config):
         print("=== Health Check ===")
         health = client.health_check()
@@ -209,7 +203,6 @@ def main():
             print("Service is not available!")
             sys.exit(1)
     
-    # Show config
     if args.config:
         print("\n=== Service Configuration ===")
         config = client.get_config()
@@ -217,14 +210,12 @@ def main():
             for key, value in config.items():
                 print(f"{key}: {value}")
     
-    # Process image
     if args.image:
         if not Path(args.image).exists():
             print(f"Error: Image file not found: {args.image}")
             sys.exit(1)
         process_image_example(client, args.image)
     
-    # Process video
     if args.video:
         if not Path(args.video).exists():
             print(f"Error: Video file not found: {args.video}")

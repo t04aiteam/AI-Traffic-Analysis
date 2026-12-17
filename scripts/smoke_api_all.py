@@ -22,7 +22,6 @@ import httpx
 import numpy as np
 
 MAIN = os.environ.get("MAIN_URL", "http://127.0.0.1:7862").rstrip("/")
-# Fusion is served in-process on the main port now; override only for a split deploy.
 FUSION = os.environ.get("FUSION_URL", MAIN).rstrip("/")
 
 _passed = 0
@@ -134,6 +133,31 @@ def _video(n=12, w=320, h=240):
     return path
 
 
+def _fusion_limits_enforced(c: httpx.Client) -> None:
+    """Check the in-process /fuse scale and output-pixel limits.
+
+    Args:
+        c: HTTP client pointed at the main API.
+    """
+    r = c.post(
+        f"{MAIN}/fuse?engine=mflpr2&scale=9",
+        files=[("files", ("c.png", _png(), "image/png"))] * 2,
+    )
+    limited = r.status_code == 422
+    check("POST /fuse (scale=9 -> 422)", limited, str(r.status_code))
+    if limited:
+        big = _png(h=600, w=600)
+        r = c.post(
+            f"{MAIN}/fuse?engine=mflpr2&scale=2",
+            files=[("files", ("b.png", big, "image/png"))] * 2,
+        )
+        check(
+            "POST /fuse (1.44 MP output -> 400)",
+            r.status_code == 400 and "pixels" in r.text,
+            str(r.status_code),
+        )
+
+
 def main():
     c = httpx.Client(timeout=180.0)
     img = _scene()
@@ -199,7 +223,6 @@ def main():
         "POST /predict/batch (garbage -> 400)", r.status_code == 400, str(r.status_code)
     )
 
-    # batch: JSON mode over 2 images
     r = c.post(
         f"{MAIN}/predict/batch?format=json",
         files=[("files", (f"s{i}.jpg", _scene(), "image/jpeg")) for i in range(2)],
@@ -212,7 +235,6 @@ def main():
     )
     check("POST /predict/batch (format=json, 2 imgs)", ok, str(r.status_code))
 
-    # batch: a video file -> annotated mp4
     bvid = _video()
     with open(bvid, "rb") as fh:
         r = c.post(
@@ -225,7 +247,6 @@ def main():
         str(r.status_code),
     )
 
-    # batch: a zip of 2 images -> zip of annotated
     zbuf = io.BytesIO()
     with zipfile.ZipFile(zbuf, "w") as zf:
         for i in range(2):
@@ -308,7 +329,6 @@ def main():
             and res[0].get("frames_used") == 4,
             str(r.status_code),
         )
-        # A real video inside a zip must come back as an error item, not be decoded.
         zbuf = io.BytesIO()
         with zipfile.ZipFile(zbuf, "w") as zf, open(_video(), "rb") as vf:
             zf.writestr("in/clip.mp4", vf.read())
@@ -376,30 +396,10 @@ def main():
             "POST /fuse (bad engine -> 400)", r.status_code == 400, str(r.status_code)
         )
         if FUSION == MAIN:
-            # Fusion limits (security review H3). scale=9 on a 32x96 crop is harmless on
-            # a server without the limits (288x864 out), so it is the probe: the costly
-            # oversize check runs only once the server is known to reject it cheaply.
-            r = c.post(
-                f"{MAIN}/fuse?engine=mflpr2&scale=9",
-                files=[("files", ("c.png", _png(), "image/png"))] * 2,
-            )
-            limited = r.status_code == 422
-            check("POST /fuse (scale=9 -> 422)", limited, str(r.status_code))
-            if limited:
-                big = _png(h=600, w=600)
-                r = c.post(
-                    f"{MAIN}/fuse?engine=mflpr2&scale=2",
-                    files=[("files", ("b.png", big, "image/png"))] * 2,
-                )
-                check(
-                    "POST /fuse (1.44 MP output -> 400)",
-                    r.status_code == 400 and "pixels" in r.text,
-                    str(r.status_code),
-                )
+            _fusion_limits_enforced(c)
     except Exception as e:
         check("fusion sidecar reachable", False, repr(e))
 
-    # Upload limits (security review M1).
     r = c.post(
         f"{MAIN}/predict/frame",
         files={"file": ("bomb.png", _png_header_bomb(12000, 10000), "image/png")},

@@ -71,7 +71,7 @@ def test_at_sign_in_folder_is_not_a_cap(tmp_path: pathlib.Path) -> None:
     for i in range(4):
         (d / f"{i}.jpg").write_bytes(b"x")
     assert len(mod.collect([f"scene={d}"], 0)) == 4
-    assert len(mod.collect([f"scene={d}@2"], 0)) == 2
+    assert len(mod.collect([f"scene={d}"], 0, {"scene": 2})) == 2
 
 
 def test_graded_images_skips_missing_and_names_them(

@@ -26,9 +26,10 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-# Spotty site internet: no ultralytics analytics/online checks, no PaddleX source probe.
 os.environ.setdefault("YOLO_OFFLINE", "true")
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+
+from utils.defaults import DEFAULT_PLATE_IMGSZ  # noqa: E402
 
 
 def gpu_used_mib(index: int) -> Optional[int]:
@@ -180,8 +181,7 @@ def run_all(svc: Any, frame: Any, crop: Any) -> Dict[str, float]:
         ("detect_plates_dual_ocr", lambda: svc.detect_plates_dual_ocr(frame)),
         ("dual_fpo", lambda: svc._ocr_plates_fpo(crop)),
         ("dual_ppocr", lambda: svc._ocr_plates_ppocr(crop)),
-        # Called directly: synthetic frames may give no plate box, which would skip them.
-        ("primary_ocr", lambda: svc._ocr_predict(crop)),
+        ("primary_ocr", lambda: svc.read_primary_ocr(crop)),
         (
             "sr",
             lambda: svc.sr_engine.enhance(crop)
@@ -239,7 +239,7 @@ def build_opts(args: argparse.Namespace) -> SimpleNamespace:
         dsort_weight=env("DSORT_WEIGHT", "weights/tracking/deepsort/ckpt.t7"),
         vconf=float(env("VEHICLE_CONF", "0.6")),
         pconf=float(env("PLATE_CONF", "0.25")),
-        plate_imgsz=int(env("PLATE_IMGSZ", "1280")),
+        plate_imgsz=int(env("PLATE_IMGSZ", DEFAULT_PLATE_IMGSZ)),
         ocr_thres=float(env("OCR_THRESHOLD", "0.9")),
         ocr_engine=env("OCR_ENGINE", "paddle").strip().lower(),
         fpo_model=env("FPO_MODEL", "cct-s-v2-global-model"),
@@ -255,6 +255,14 @@ def build_opts(args: argparse.Namespace) -> SimpleNamespace:
     )
 
 
+def _block_network() -> None:
+    """Point every HTTP proxy at a dead port and force offline model loading."""
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        os.environ[var] = "http://127.0.0.1:9"
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+
+
 def preflight(opts: SimpleNamespace) -> int:
     """Check weights exist and every OCR model loads with the network blocked.
 
@@ -264,11 +272,7 @@ def preflight(opts: SimpleNamespace) -> int:
     Returns:
         Process exit code.
     """
-    # Make any download attempt fail fast instead of hanging on a bad link.
-    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
-        os.environ[var] = "http://127.0.0.1:9"
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+    _block_network()
     opts.device = "cpu"
     ok = True
     for w in (opts.vehicle_weight, opts.plate_weight):

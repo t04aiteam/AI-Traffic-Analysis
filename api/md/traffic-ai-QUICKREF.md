@@ -36,7 +36,7 @@ Mixed images, videos and zips can go in one `/predict/batch` request. `/predict/
 
 | # | Method | Path | Input | Output |
 |---|---|---|---|---|
-| 1 | GET | `/health` | none | JSON `{status, device, models_loaded, models_resident, model_idle_unload_s}` |
+| 1 | GET | `/health` | none | JSON `{status, device, models_loaded, models_resident, model_idle_unload_s, tracker}` |
 | 2 | GET | `/config` | none | JSON: active weights, thresholds, engines |
 | 3 | POST | `/predict/plates/multiframe` | `files` × 1..N plate crops; `engine`, `scale`, `max_frames` | JSON `{engine, frames_used, fast, ppocr, plate}` |
 | 4 | POST | `/predict/plates/batch` | `files` × 1..N scene images | 1 file: `image/jpeg`; N: `application/zip` (boxes + OCR drawn on) |

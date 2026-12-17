@@ -1,7 +1,7 @@
 """Keep CUDA in one disposable API worker behind a private Unix socket.
 
 The worker exits after `idle` seconds without requests, so its CUDA context leaves the
-GPU. With `hang_s` > 0 a watchdog also kills it (SIGKILL, then reap) while a model call
+GPU. With `hang_s` set a watchdog also kills it (SIGKILL, then reap) while a model call
 runs and makes no progress for `hang_s` seconds: every model load and call beats
 through a shared file (utils/progress.py), which also counts the calls running, so
 time spent outside model calls (uploads, decoding, responses) never counts. The
@@ -19,6 +19,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Optional
 
 import httpx
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -30,6 +31,7 @@ from utils import progress
 log = logging.getLogger("uvicorn.error")
 _HOP = {b"connection", b"transfer-encoding", b"keep-alive", b"upgrade", b"expect"}
 RETRY_AFTER_SECONDS = 30
+PR_SET_PDEATHSIG = 1
 
 
 class WorkerRoutes:
@@ -75,13 +77,15 @@ class WorkerRoutes:
 class IdleWorker:
     """One event loop owns the timer, active request count and child process."""
 
-    def __init__(self, idle: float, hang_s: float = 0.0, app: str = "main:app") -> None:
+    def __init__(
+        self, idle: float, hang_s: Optional[float] = None, app: str = "main:app"
+    ) -> None:
         """Store the timeouts without starting a child.
 
         Args:
             idle: seconds without requests before the worker exits.
             hang_s: seconds without model progress, while requests are in flight,
-                before the worker is killed; 0 never kills.
+                before the worker is killed; None never kills.
             app: ASGI app the worker serves, as "module:attribute".
         """
         self.idle = idle
@@ -185,32 +189,33 @@ class IdleWorker:
                     if self.process.returncode is not None or loop.time() >= deadline:
                         raise RuntimeError("Inference worker failed to start")
                     await asyncio.sleep(0.05)
-                # Config is immutable for this API lifetime. Polls after the first
-                # request can read it without starting or retaining a CUDA process.
                 async with self.client() as client:
                     result = await client.get("/config", timeout=10)
                     self.config = result.raise_for_status().json()
             except BaseException:
                 await self.stop()
                 raise
-            if self.hang_s > 0:
-                self.watch_task = asyncio.create_task(self.watch(self.process))
+            if self.hang_s is not None:
+                self.watch_task = asyncio.create_task(
+                    self.watch(self.process, self.hang_s)
+                )
             log.info("Inference worker ready pid=%s", self.process.pid)
 
-    async def watch(self, proc: asyncio.subprocess.Process) -> None:
+    async def watch(self, proc: asyncio.subprocess.Process, hang_s: float) -> None:
         """Kill the worker when requests wait on it and its models stopped progressing.
 
         Args:
             proc: the worker this watchdog guards; it ends when that worker is gone.
+            hang_s: seconds of silence that count as a hang.
         """
-        period = min(1.0, self.hang_s / 4)
+        period = min(1.0, hang_s / 4)
         while proc is self.process and proc.returncode is None:
             await asyncio.sleep(period)
             if not self.active or proc is not self.process or not self.beats:
                 continue
             last, calls = progress.read(self.beats)
             stalled = time.monotonic() - last
-            if not calls or stalled <= self.hang_s:
+            if not calls or stalled <= hang_s:
                 continue
             async with self.lock:
                 if proc is self.process and proc.returncode is None:
@@ -219,7 +224,7 @@ class IdleWorker:
                         "(GPU_WORKER_TIMEOUT_SECONDS=%g); killing it",
                         proc.pid,
                         stalled,
-                        self.hang_s,
+                        hang_s,
                     )
                     await self.stop(kill=True)
             return
@@ -236,16 +241,16 @@ class IdleWorker:
             timeout=None,
         )
 
-    async def health(self, device: str) -> JSONResponse:
+    async def health(self, device: str, tracker: str) -> JSONResponse:
         """Report process and slot residency without extending the idle timer.
 
         Args:
             device: configured device, reported when no worker has answered yet.
+            tracker: configured tracker kind.
 
         Returns:
             The /health body.
         """
-        # Polling must neither start a worker nor extend its lifetime.
         proc = self.process
         pid = proc.pid if proc and proc.returncode is None else None
         if pid and not self.lock.locked():
@@ -254,7 +259,7 @@ class IdleWorker:
                     result = await client.get("/health", timeout=1)
                     self.last_health = result.json()
             except httpx.HTTPError:
-                pass  # A busy worker may be running synchronous inference.
+                pass
         if proc is not self.process or (proc and proc.returncode is not None):
             pid = None
         data = dict(self.last_health)
@@ -273,6 +278,7 @@ class IdleWorker:
                 api_pid=os.getpid(),
                 models_resident=data.get("models_resident", {}),
                 model_idle_unload_s=self.idle,
+                tracker=tracker,
             )
         )
 
@@ -348,8 +354,8 @@ if __name__ == "__main__":
         import ctypes
         import signal
 
-        # PR_SET_PDEATHSIG also releases CUDA if the supervisor is killed.
-        if ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != int(
+        libc = ctypes.CDLL(None)
+        if libc.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0) or os.getppid() != int(
             sys.argv[2]
         ):
             sys.exit(1)

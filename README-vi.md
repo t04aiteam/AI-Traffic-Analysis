@@ -73,7 +73,7 @@ diện, được xây dựng trên các công nghệ deep learning hiện đại
 - **License Plate Detection**: Phát hiện biển số độ chính xác cao trong nhiều
   điều kiện
 - **OCR Recognition**: PaddleOCR v4/v5 để nhận diện văn bản
-- **Object Tracking**: Thuật toán theo dõi SORT và DeepSORT
+- **Object Tracking**: Thuật toán theo dõi SORT, DeepSORT và ByteTrack (chọn bằng `TRACKER`)
 - **Multiple Formats**: Hỗ trợ model PyTorch (.pt) và ONNX (.onnx)
 - **TensorRT Optimization**: Tăng tốc inference với TensorRT
 - **REST API**: Dịch vụ dựa trên FastAPI với phản hồi JSON
@@ -231,6 +231,7 @@ license-plate-recognition/
 │   └── ppocr_configs.yaml    # PaddleOCR configuration
 ├── tracking/                  # Object tracking algorithms
 │   ├── sort.py               # SORT tracker
+│   ├── bytetrack/            # ByteTrack tracker (chỉ scipy + numpy)
 │   └── deep_sort/            # DeepSORT tracker
 ├── detectors/                 # Detector implementations
 │   ├── yolo/                 # Ultralytics YOLO (v8, v9, v10, v11)
@@ -266,7 +267,8 @@ export PLATE_IMGSZ=1280        # Plate detect inference size (full-frame path); 
 export OCR_THRESHOLD=0.9       # OCR confidence threshold (0.0-1.0)
 
 # Tracking
-export USE_DEEPSORT=false      # Use DeepSORT (true) or SORT (false)
+export TRACKER=sort            # sort (mặc định), deepsort hoặc bytetrack. ByteTrack không cần cài thêm (chỉ scipy + numpy) và không cần weights
+export USE_DEEPSORT=false      # Alias cũ: true nghĩa là TRACKER=deepsort; khởi động lỗi nếu mâu thuẫn với TRACKER
 
 # Super-resolution (plate crop, applied before OCR)
 export SR_ENGINE=none          # Options: none (default), bicubic (zero-dep baseline), realesrgan (needs `uv pip install realesrgan basicsr`), lcofl (stub, needs VN retrain). Cascade: only runs on low-confidence plates.

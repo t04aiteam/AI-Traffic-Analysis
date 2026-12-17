@@ -18,13 +18,11 @@ import psutil
 
 router = APIRouter(prefix="/api/dashboard")
 
-# Paths
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WEIGHTS_DIR = REPO_ROOT / "weights"
 TRAINING_SCRIPT = REPO_ROOT / "detectors" / "yolo" / "train_ultralytics.py"
 RUNS_DIR = REPO_ROOT / "runs"
 
-# Training state management
 training_jobs: Dict[str, Dict] = {}
 
 # The only architectures /training/start accepts, with their menu labels. model_type
@@ -44,12 +42,9 @@ TRAINABLE_MODELS: Dict[str, str] = {
     "yolo12n.yaml": "YOLO12 Nano",
 }
 
-# job_name names a directory under data/ and is an argv value, so no path
-# separators, no dots and no leading '-'.
 JOB_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
 
 
-# Pydantic models
 class RoboflowDataset(BaseModel):
     api_key: SecretStr
     """Masked in dumps and reprs; only the download reads the real value."""
@@ -110,8 +105,6 @@ def sanitize_dataset_yaml(path: Path) -> None:
     path.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
-# ====================== MODEL LIBRARY ======================
-
 @router.get("/models")
 async def list_models():
     """List all model weight files in the weights directory."""
@@ -156,7 +149,6 @@ async def list_models():
 @router.get("/models/download/{category}/{filename}")
 async def download_model(category: str, filename: str):
     """Download a specific model weight file."""
-    # Security: prevent path traversal
     if ".." in category or ".." in filename:
         raise HTTPException(status_code=400, detail="Invalid path")
     
@@ -165,7 +157,6 @@ async def download_model(category: str, filename: str):
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=404, detail="Model not found")
     
-    # Ensure the file is within weights directory
     try:
         file_path.relative_to(WEIGHTS_DIR)
     except ValueError:
@@ -178,30 +169,6 @@ async def download_model(category: str, filename: str):
     )
 
 
-# Delete endpoint disabled for safety - users cannot delete models through UI
-# @router.delete("/models/{category}/{filename}")
-# async def delete_model(category: str, filename: str):
-#     """Delete a model weight file."""
-#     if ".." in category or ".." in filename:
-#         raise HTTPException(status_code=400, detail="Invalid path")
-#     
-#     file_path = WEIGHTS_DIR / category / filename
-#     
-#     if not file_path.exists():
-#         raise HTTPException(status_code=404, detail="Model not found")
-#     
-#     try:
-#         file_path.relative_to(WEIGHTS_DIR)
-#         file_path.unlink()
-#         return {"message": f"Deleted {filename}"}
-#     except ValueError:
-#         raise HTTPException(status_code=403, detail="Access denied")
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Failed to delete: {str(e)}")
-
-
-# ====================== TRAINING ======================
-
 @router.get("/training/models")
 async def list_available_models():
     """List available model architectures for training."""
@@ -209,13 +176,12 @@ async def list_available_models():
         {"name": name, "value": value, "type": "detection"}
         for value, name in TRAINABLE_MODELS.items()
     ]
-    return {"models": models}
+    return {"models": models, "job_name_pattern": JOB_NAME_PATTERN}
 
 
 def download_roboflow_dataset_sync(dataset: RoboflowDataset, output_dir: Path) -> Path:
     """Download dataset from Roboflow (synchronous)."""
     try:
-        # Use roboflow Python SDK
         from roboflow import Roboflow
         
         rf = Roboflow(api_key=dataset.api_key.get_secret_value())
@@ -250,13 +216,11 @@ async def run_training_job(job_id: str, config: TrainingConfig):
         training_jobs[job_id]["progress"] = 0
         training_jobs[job_id]["logs"] = []
         
-        # Prepare dataset
         data_yaml_path = None
         training_jobs[job_id]["message"] = "Downloading Roboflow dataset..."
         dataset_dir = REPO_ROOT / "data" / f"roboflow_{job_id}"
         dataset_dir.mkdir(parents=True, exist_ok=True)
         
-        # Run download in thread pool since it's blocking
         loop = asyncio.get_event_loop()
         dataset_path = await loop.run_in_executor(
             None,
@@ -267,11 +231,9 @@ async def run_training_job(job_id: str, config: TrainingConfig):
         data_yaml_path = dataset_path / "data.yaml"
         sanitize_dataset_yaml(data_yaml_path)
         
-        # Prepare training command
         training_jobs[job_id]["status"] = "training"
         training_jobs[job_id]["message"] = "Training in progress..."
         
-        # Use current Python executable
         import sys
         python_exe = sys.executable
         
@@ -290,9 +252,8 @@ async def run_training_job(job_id: str, config: TrainingConfig):
             "--verbose"
         ]
         
-        training_jobs[job_id]["command"] = " ".join(cmd)  # Store command for debugging
+        training_jobs[job_id]["command"] = " ".join(cmd)
         
-        # Run training
         process = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -304,14 +265,12 @@ async def run_training_job(job_id: str, config: TrainingConfig):
         
         training_jobs[job_id]["pid"] = process.pid
         
-        # Monitor output
         log_lines = []
         for line in iter(process.stdout.readline, ""):
             if not line:
                 break
             log_lines.append(line.strip())
             
-            # Parse progress from output (simplified)
             if "Epoch" in line:
                 try:
                     parts = line.split()
@@ -330,7 +289,6 @@ async def run_training_job(job_id: str, config: TrainingConfig):
         
         process.wait()
         
-        # Store logs (keep more for debugging)
         training_jobs[job_id]["logs"] = log_lines[-500:] if len(log_lines) > 500 else log_lines
         
         if process.returncode == 0:
@@ -338,7 +296,6 @@ async def run_training_job(job_id: str, config: TrainingConfig):
             training_jobs[job_id]["progress"] = 100
             training_jobs[job_id]["message"] = "Training completed successfully"
             
-            # Find best weights
             run_dir = RUNS_DIR / "detect" / job_id
             weights_dir = run_dir / "weights"
             if weights_dir.exists():
@@ -349,7 +306,6 @@ async def run_training_job(job_id: str, config: TrainingConfig):
             training_jobs[job_id]["status"] = "failed"
             error_msg = f"Training failed with exit code {process.returncode}"
             if log_lines:
-                # Get last few lines for error context
                 error_msg += f"\nLast output: {' '.join(log_lines[-3:])}"
             training_jobs[job_id]["message"] = error_msg
         
@@ -368,10 +324,8 @@ async def run_training_job(job_id: str, config: TrainingConfig):
 @router.post("/training/start")
 async def start_training(config: TrainingConfig, background_tasks: BackgroundTasks):
     """Start a new training job."""
-    # Generate job ID
     job_id = f"{config.job_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     
-    # Initialize job state
     training_jobs[job_id] = {
         "id": job_id,
         "name": config.job_name,
@@ -384,7 +338,6 @@ async def start_training(config: TrainingConfig, background_tasks: BackgroundTas
         "total_epochs": config.epochs
     }
     
-    # Start training in background
     background_tasks.add_task(run_training_job, job_id, config)
     
     return {"job_id": job_id, "message": "Training started"}
@@ -417,7 +370,6 @@ async def cancel_training_job(job_id: str):
     if job["status"] in ["completed", "failed", "cancelled"]:
         return {"message": "Job already finished"}
     
-    # Kill process if running
     if "pid" in job:
         try:
             import signal
@@ -464,8 +416,6 @@ async def stream_training_logs(job_id: str):
     )
 
 
-# ====================== SYSTEM INFO ======================
-
 @router.get("/system/gpu")
 async def get_gpu_info():
     """Get GPU information."""
@@ -510,7 +460,6 @@ async def get_storage_info():
     """Get storage information."""
     storage_info = []
     
-    # Main workspace storage
     total, used, free = shutil.disk_usage(REPO_ROOT)
     storage_info.append({
         "location": "Workspace",
@@ -521,7 +470,6 @@ async def get_storage_info():
         "usage_percent": round((used / total) * 100, 1)
     })
     
-    # Weights directory size
     weights_size = 0
     if WEIGHTS_DIR.exists():
         for file in WEIGHTS_DIR.rglob("*"):
@@ -537,7 +485,6 @@ async def get_storage_info():
         "size_gb": round(weights_size / (1024**3), 2)
     })
     
-    # Training runs size
     runs_size = 0
     if RUNS_DIR.exists():
         for file in RUNS_DIR.rglob("*"):

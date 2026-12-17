@@ -1,0 +1,414 @@
+{
+ "settings": {
+  "weight": "weights/vehicle/vehicle_yolov9s_640_30oct2025.pt",
+  "weight_sha256": "3889221294682698c5af0226bb438e3b73afae1a10533aadd6d52d69f6d77bd5",
+  "imgsz": 640,
+  "conf_floor": 0.1,
+  "prod_vconf": 0.6,
+  "stride": 1,
+  "device": "mps"
+ },
+ "videos": {
+  "IMG_2044": {
+   "frames": 975,
+   "detections": 10927,
+   "detections_at_vconf": 6246,
+   "seconds": 43.59,
+   "fps": 59.93852459016394,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2045": {
+   "frames": 804,
+   "detections": 8017,
+   "detections_at_vconf": 5248,
+   "seconds": 38.14,
+   "fps": 59.940357852882705,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2046": {
+   "frames": 577,
+   "detections": 11604,
+   "detections_at_vconf": 6968,
+   "seconds": 25.56,
+   "fps": 55.51635663887107,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2047": {
+   "frames": 859,
+   "detections": 33264,
+   "detections_at_vconf": 20585,
+   "seconds": 42.48,
+   "fps": 59.94417306350314,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2048": {
+   "frames": 779,
+   "detections": 12188,
+   "detections_at_vconf": 7450,
+   "seconds": 34.06,
+   "fps": 59.93844575532188,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2049": {
+   "frames": 1078,
+   "detections": 18196,
+   "detections_at_vconf": 11737,
+   "seconds": 46.66,
+   "fps": 59.9388379204893,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2051": {
+   "frames": 953,
+   "detections": 15291,
+   "detections_at_vconf": 10859,
+   "seconds": 41.29,
+   "fps": 59.943390292483485,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2052": {
+   "frames": 846,
+   "detections": 25587,
+   "detections_at_vconf": 12372,
+   "seconds": 39.87,
+   "fps": 59.943316013226266,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2053": {
+   "frames": 2079,
+   "detections": 51462,
+   "detections_at_vconf": 32762,
+   "seconds": 89.82,
+   "fps": 59.936575052854124,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2054": {
+   "frames": 1560,
+   "detections": 24903,
+   "detections_at_vconf": 16492,
+   "seconds": 66.26,
+   "fps": 59.94236311239193,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2055": {
+   "frames": 1430,
+   "detections": 41720,
+   "detections_at_vconf": 25710,
+   "seconds": 61.79,
+   "fps": 59.941316193936004,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2056": {
+   "frames": 2189,
+   "detections": 19592,
+   "detections_at_vconf": 11427,
+   "seconds": 93.4,
+   "fps": 59.93975903614458,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2057": {
+   "frames": 1270,
+   "detections": 35375,
+   "detections_at_vconf": 19507,
+   "seconds": 55.57,
+   "fps": 59.9386454810037,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2060": {
+   "frames": 668,
+   "detections": 20788,
+   "detections_at_vconf": 12755,
+   "seconds": 29.2,
+   "fps": 59.93719156572454,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2061": {
+   "frames": 1398,
+   "detections": 17103,
+   "detections_at_vconf": 8975,
+   "seconds": 61.11,
+   "fps": 59.93997427468915,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2063": {
+   "frames": 612,
+   "detections": 20154,
+   "detections_at_vconf": 12094,
+   "seconds": 27.62,
+   "fps": 59.94123408423115,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2065": {
+   "frames": 3681,
+   "detections": 111423,
+   "detections_at_vconf": 59266,
+   "seconds": 162.28,
+   "fps": 59.94137762579385,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2066": {
+   "frames": 8216,
+   "detections": 228073,
+   "detections_at_vconf": 122796,
+   "seconds": 386.48,
+   "fps": 59.94090538782359,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2067": {
+   "frames": 2738,
+   "detections": 61196,
+   "detections_at_vconf": 35082,
+   "seconds": 131.9,
+   "fps": 59.940891013244794,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2068": {
+   "frames": 1426,
+   "detections": 36988,
+   "detections_at_vconf": 24479,
+   "seconds": 75.73,
+   "fps": 59.941151744430435,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2069": {
+   "frames": 2413,
+   "detections": 37149,
+   "detections_at_vconf": 22239,
+   "seconds": 151.76,
+   "fps": 59.9403825453341,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2070": {
+   "frames": 1223,
+   "detections": 13569,
+   "detections_at_vconf": 9531,
+   "seconds": 63.79,
+   "fps": 59.94118608070577,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2071": {
+   "frames": 933,
+   "detections": 10714,
+   "detections_at_vconf": 7091,
+   "seconds": 43.28,
+   "fps": 59.94217796337938,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2072": {
+   "frames": 1511,
+   "detections": 44722,
+   "detections_at_vconf": 25909,
+   "seconds": 75.26,
+   "fps": 59.9404958677686,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2073": {
+   "frames": 891,
+   "detections": 11434,
+   "detections_at_vconf": 7661,
+   "seconds": 49.26,
+   "fps": 59.93945509586276,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2078": {
+   "frames": 2562,
+   "detections": 50865,
+   "detections_at_vconf": 30428,
+   "seconds": 167.09,
+   "fps": 59.93917180067067,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2079": {
+   "frames": 578,
+   "detections": 14017,
+   "detections_at_vconf": 7179,
+   "seconds": 34.77,
+   "fps": 59.9688742867024,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2080": {
+   "frames": 879,
+   "detections": 12085,
+   "detections_at_vconf": 8315,
+   "seconds": 46.24,
+   "fps": 59.93862938970337,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2085": {
+   "frames": 2732,
+   "detections": 84951,
+   "detections_at_vconf": 52510,
+   "seconds": 230.06,
+   "fps": 59.94076132665375,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2086": {
+   "frames": 5192,
+   "detections": 130657,
+   "detections_at_vconf": 79180,
+   "seconds": 296.78,
+   "fps": 59.941121009793925,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  },
+  "IMG_2087": {
+   "frames": 110,
+   "detections": 280,
+   "detections_at_vconf": 102,
+   "seconds": 5.34,
+   "fps": 59.94550408719346,
+   "size": [
+    1920,
+    1080
+   ],
+   "device": "mps"
+  }
+ },
+ "environment": {
+  "machine": "arm64",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "torch": "2.12.0",
+  "opencv": "4.10.0",
+  "numpy": "2.2.6"
+ },
+ "device_check": {
+  "frames": 60,
+  "tolerance_px": 2.0,
+  "tolerance_score": 0.02,
+  "conf_0.6": {
+   "max_box_diff_px": 0.00128173828125,
+   "max_score_diff": 1.9669532775878906e-06,
+   "frames_with_count_diff": 0
+  },
+  "conf_0.1": {
+   "max_box_diff_px": 0.002197265625,
+   "max_score_diff": 7.599592208862305e-06,
+   "frames_with_count_diff": 0
+  },
+  "ok": true
+ },
+ "floor_check": {
+  "frames": 60,
+  "max_box_diff_px": 0.0,
+  "frames_with_count_diff": 0,
+  "ok": true
+ }
+}

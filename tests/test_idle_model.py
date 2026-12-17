@@ -3,7 +3,7 @@
 Codex review 2026-12-14: every model stayed on the GPU for the life of the process.
 Failure modes covered: unload during an inference, two cold requests loading twice,
 a failed load leaving a half-built model referenced, reload after unload, attribute
-access (YOLO `.names`) after unload, unload disabled with idle_s <= 0.
+access (YOLO `.names`) after unload, unload disabled with idle_s None.
 """
 
 import threading
@@ -12,7 +12,9 @@ from typing import Any, Callable, Optional
 
 import pytest
 
-from utils.idle_model import IdleModel
+from types import SimpleNamespace
+
+from utils.idle_model import IdleModel, release_gpu_caches
 
 
 class _Clock:
@@ -109,7 +111,7 @@ def _slot(
         release=lambda: rel.append(1),
         clock=clock or _Clock(),
     )
-    slot._stop.set()  # tests drive unload_if_idle by hand
+    slot._stop.set()
     return slot, built
 
 
@@ -129,7 +131,7 @@ def test_unloads_after_idle_and_reloads():
     clock.t = 10.0
     assert slot.unload_if_idle() and not slot.loaded
     assert releases == [1]
-    for cycle in range(3):  # repeated unload/reload cycles
+    for cycle in range(3):
         assert slot(cycle) == cycle
         clock.t += 11
         assert slot.unload_if_idle()
@@ -148,7 +150,7 @@ def test_names_attribute_after_unload():
 def test_method_bound_before_unload_uses_reloaded_model():
     clock = _Clock()
     slot, built = _slot(idle_s=1, clock=clock)
-    predict = slot.predict  # bound while model #1 is loaded
+    predict = slot.predict
     clock.t = 5
     slot.unload_if_idle()
     built[0].released = True
@@ -170,7 +172,7 @@ def test_never_unloads_mid_inference():
 
     slot = IdleModel("t", make, idle_s=0.05, release=lambda: None)
     try:
-        assert slot(1, hold=0.4) == 1  # reaper ticks ~8 times during the call
+        assert slot(1, hold=0.4) == 1
         assert slot.unloads == 0
         deadline = time.monotonic() + 2
         while slot.loaded and time.monotonic() < deadline:
@@ -238,7 +240,7 @@ def test_failed_load_leaves_slot_empty_and_retries():
 
 def test_zero_idle_never_unloads():
     clock = _Clock()
-    slot, _ = _slot(idle_s=0, clock=clock)
+    slot, _ = _slot(idle_s=None, clock=clock)
     slot(1)
     clock.t = 1e9
     assert not slot.unload_if_idle() and slot.loaded
@@ -260,7 +262,7 @@ def test_hold_blocks_idle_unload_without_resetting_clock():
     slot.hold()
     clock.t = 600
     assert not slot.unload_if_idle() and slot.loaded
-    slot.release_hold()  # last call was at t=0, so it is already idle
+    slot.release_hold()
     assert slot.unload_if_idle()
 
 
@@ -305,14 +307,14 @@ def test_request_scope_holds_only_models_it_calls():
     clock = _Clock()
     used, _ = _slot(idle_s=60, clock=clock)
     unused, _ = _slot(idle_s=60, clock=clock)
-    unused(1)  # loaded once at t=0, then never called again
-    with request_scope():  # long request overlapping the idle window
+    unused(1)
+    with request_scope():
         used(1)
         clock.t = 600
-        assert not used.unload_if_idle()  # called in this request: held
-        assert unused.unload_if_idle()  # never called: idles out
-    assert used._holds == 0 and unused._holds == 0
-    assert used.unload_if_idle()  # last call at t=0, scope over
+        assert not used.unload_if_idle()
+        assert unused.unload_if_idle()
+    assert used.holds == 0 and unused.holds == 0
+    assert used.unload_if_idle()
 
 
 def test_request_scope_releases_on_error_and_counts_once():
@@ -323,9 +325,9 @@ def test_request_scope_releases_on_error_and_counts_once():
         with request_scope():
             slot(1)
             slot(2)
-            assert slot._holds == 1
+            assert slot.holds == 1
             raise ValueError
-    assert slot._holds == 0
+    assert slot.holds == 0
 
 
 @pytest.mark.parametrize("start", ["call", "attribute", "warm"])
@@ -344,7 +346,7 @@ def test_a_load_counts_as_model_work_for_the_hang_watchdog(start: str) -> None:
         seen.append(progress._calls)
         return Model()
 
-    slot = IdleModel("t", make, idle_s=0, release=lambda: None)
+    slot = IdleModel("t", make, idle_s=None, release=lambda: None)
     if start == "call":
         slot()
     elif start == "attribute":
@@ -353,3 +355,41 @@ def test_a_load_counts_as_model_work_for_the_hang_watchdog(start: str) -> None:
         slot.warm()
     assert seen and seen[0] >= 1
     assert progress._calls == 0
+
+
+def test_release_gpu_caches_skips_frameworks_not_loaded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With neither framework imported, release imports nothing and does nothing.
+
+    Args:
+        monkeypatch: pytest monkeypatch fixture.
+    """
+    import sys
+
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    monkeypatch.delitem(sys.modules, "paddle", raising=False)
+    release_gpu_caches()
+    assert "torch" not in sys.modules and "paddle" not in sys.modules
+
+
+def test_release_gpu_caches_empties_loaded_cuda_frameworks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A loaded framework with CUDA gets its cache emptied; one without CUDA is left alone.
+
+    Args:
+        monkeypatch: pytest monkeypatch fixture.
+    """
+    import sys
+
+    calls: list[str] = []
+    torch = SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: True, empty_cache=lambda: calls.append("torch"))
+    )
+    paddle = SimpleNamespace(
+        device=SimpleNamespace(
+            is_compiled_with_cuda=lambda: False,
+            cuda=SimpleNamespace(empty_cache=lambda: calls.append("paddle")),
+        )
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "paddle", paddle)
+    release_gpu_caches()
+    assert calls == ["torch"]

@@ -15,9 +15,20 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Optional
+from typing import NamedTuple, Optional
 
-BEAT = struct.Struct("dq")  # last beat (monotonic seconds), model calls running
+
+class Beat(NamedTuple):
+    """One record in the beat file."""
+
+    last_monotonic: float
+    """`time.monotonic()` of the last beat; 0.0 before the first."""
+    calls_running: int
+    """Model calls running now."""
+
+
+_FIELD_FORMATS = {"last_monotonic": "d", "calls_running": "q"}
+BEAT = struct.Struct("".join(_FIELD_FORMATS[name] for name in Beat._fields))
 
 _lock = threading.Lock()
 _map: Optional[mmap.mmap] = None
@@ -43,7 +54,7 @@ def _open() -> Optional[mmap.mmap]:
 
 
 def _write(shared: mmap.mmap) -> None:
-    BEAT.pack_into(shared, 0, time.monotonic(), _calls)
+    BEAT.pack_into(shared, 0, *Beat(time.monotonic(), _calls))
 
 
 def beat() -> None:
@@ -76,15 +87,13 @@ def calling() -> Iterator[None]:
                 _write(shared)
 
 
-def read(shared: mmap.mmap) -> tuple[float, int]:
+def read(shared: mmap.mmap) -> Beat:
     """Read a beat map.
 
     Args:
         shared: map of a beat file.
 
     Returns:
-        The last beat as a `time.monotonic()` value (0.0 before the first), and the
-        number of model calls running.
+        The last beat and the number of model calls running.
     """
-    last, calls = BEAT.unpack_from(shared, 0)
-    return last, calls
+    return Beat(*BEAT.unpack_from(shared, 0))

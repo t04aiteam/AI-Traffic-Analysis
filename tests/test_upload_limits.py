@@ -25,7 +25,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-TEST_MAX_IMAGE_PIXELS = 4_000_000  # set in tests/conftest.py
+TEST_MAX_IMAGE_PIXELS = 4_000_000
 
 MB = 1024 * 1024
 
@@ -105,9 +105,6 @@ def client(app_main: ModuleType) -> TestClient:
     return TestClient(app_main.app)
 
 
-# 1. request body cap -------------------------------------------------------
-
-
 def test_body_over_cap_with_content_length_is_413(
     app_main: ModuleType, client: TestClient
 ) -> None:
@@ -169,9 +166,6 @@ def test_body_under_cap_passes(client: TestClient) -> None:
     assert r.status_code == 200, r.text
 
 
-# 2. per-file caps ---------------------------------------------------------
-
-
 def test_image_file_over_cap_is_413(app_main: ModuleType, client: TestClient) -> None:
     """/predict/frame refuses an image file over the per-image cap.
 
@@ -200,9 +194,6 @@ def test_video_file_over_cap_is_413(app_main: ModuleType, client: TestClient) ->
         files={"file": ("v.mp4", _mp4(3, 64, 64) + b"\x00" * 2000)},
     )
     assert r.status_code == 413, r.text
-
-
-# 3. decoded pixel cap -----------------------------------------------------
 
 
 def test_pixel_cap_comes_from_opencv_env(app_main: ModuleType) -> None:
@@ -279,16 +270,13 @@ def test_burst_decoded_total_is_capped(
         client: TestClient.
         path: burst endpoint.
     """
-    app_main._MAX_BURST_DECODED_BYTES = 3 * 1000 * 1000 * 3 - 1  # under 3 x 1 MP
+    app_main._MAX_BURST_DECODED_BYTES = 3 * 1000 * 1000 * 3 - 1
     with mock.patch.object(app_main, "fusion_fuse") as ff:
         r = client.post(
             path, files=[("files", (f"{i}.png", _png(1000, 1000))) for i in range(3)]
         )
     assert r.status_code == 413, r.text
     ff.assert_not_called()
-
-
-# 4/7. video decoding ------------------------------------------------------
 
 
 def test_video_frames_are_streamed_not_listed(
@@ -354,9 +342,6 @@ def test_undecodable_video_is_400(client: TestClient) -> None:
     assert r.status_code == 400, r.text
 
 
-# 5. batch streams inputs --------------------------------------------------
-
-
 def test_batch_processes_inputs_one_at_a_time(
     app_main: ModuleType, client: TestClient
 ) -> None:
@@ -403,10 +388,7 @@ def test_batch_video_in_zip_is_tracked(
     assert r.status_code == 200, r.text
     (res,) = r.json()["results"]
     assert res["kind"] == "video" and res["n_frames"] == 10
-    assert app_main.traffic_service.process_frame.call_count == 4  # frames 0,3,6,9
-
-
-# 6. corrupt zip member ----------------------------------------------------
+    assert app_main.traffic_service.process_frame.call_count == 4
 
 
 def _bad_crc_zip() -> bytes:
