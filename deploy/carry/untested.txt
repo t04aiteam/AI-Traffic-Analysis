@@ -4,4 +4,4 @@ fast-plate-ocr GPU need: 300 MiB is an estimate, not measured
 GPU lock shared with audio-api and chi-ban (needs a -v mount)
 image CUDA against the c09 driver (box 222's image is CPU-only)
 idle unload to 0 MiB on the L40: bash kit/run.sh probe
-c09 python packages: box 222 had f534a0d's; check imports it
+c09 python packages: box 222 had f534a0d's; apply tests imports first

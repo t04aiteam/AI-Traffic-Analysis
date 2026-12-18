@@ -41,8 +41,15 @@ IF IT SAYS
   ">>> STOPPED ... Nothing was changed"
                               read the reason; do what it prints, then
                               run step 3 again
-  "ROLLBACK" or "ROLLED BACK" the old version is back and serving;
+  "ROLLED BACK"               the old version is back and serving;
                               bring home the results file
+  "ROLLBACK DID NOT COME BACK HEALTHY"
+                              the API is down: run
+                              bash kit/run.sh rollback
+                              then bring home kit/logs/
+  "This step HAD changed the API"
+                              run bash kit/run.sh rollback, then bring
+                              home kit/logs/
   "[WARN] running code: <commit>, not @BASE@"
                               the server runs another version of this
                               repo; the update still works and DONE
@@ -51,6 +58,10 @@ IF IT SAYS
   "not enough disk space"     free space in the folder it names, or
                               copy the folder to a bigger disk
   "NO OPTION I CAN RECOMMEND" pick "Do nothing"; bring home the results
+  ">>> WAIT"                  an apply or rollback still runs (after an
+                              SSH drop): run bash kit/run.sh status
+                              again in a few minutes
+  "NO SAFE OPTION"            change nothing; bring home kit/logs/
   "ALREADY INSTALLED"         nothing to do; it also prints >>> DONE
   "NOTE GPU lock: not shared" expected, see LIMITS below
   Anything else: do not improvise. Bring home kit/logs/.
@@ -70,7 +81,10 @@ WHAT IT CHANGES
             adds runtime.env and DEPLOYED_VERSION
   Backs up: main.py, utils/, tracking/ (with its weights, about 60 MB)
             into kit/backups/ first; it stops if the disk is too full
+            (not the probe script: it stays after a rollback, unused)
   Keeps:    the image, weights, volumes, run flags, container settings
+            (an option that says "docker update --restart" also sets
+            the restart policy to unless-stopped; rollback keeps that)
   After it: models leave the GPU after 60 idle seconds, so the first
             request after a pause waits for a load (37 s on box 222)
 

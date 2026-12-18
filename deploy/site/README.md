@@ -93,6 +93,10 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, then bring back `logs/` and ask Claude |
 | `not enough disk space for the backup` | Free space on the disk that holds the kit, or copy the kit to a bigger disk. Nothing changed |
 | `This step HAD changed the API` | It stopped after it had started to write. Run `bash site.sh rollback`, then bring back `logs/` and ask Claude |
+| `>>> WAIT: an apply or rollback from this kit is still running` | The detached apply or rollback is still working (after an SSH drop). Run `bash site.sh status` again in a few minutes |
+| `belongs to another user (an earlier run used sudo)` | Run it the way it prints, with `sudo` |
+| `To finish it: ... apply` / `start the container: ... rollback` | The container is stopped after a cut-off update. Run the command it prints |
+| `another apply/rollback ... (if none is, delete the folder ...lockdir` | Only after a reboot or a killed run: delete that folder and run again |
 | `the systemd service did not come up healthy` | The kit removed the service and the API runs as before. Bring back `logs/` and the output of `journalctl -u traffic-ai-api -n 100` |
 | `could not install ... (sudo refused?)` | Your user can't use sudo. Run `bash site.sh` again and pick the crontab option |
 | `already exists and was not written by this kit` | Someone else made a `traffic-ai-api.service`. Nothing changed; ask Claude |

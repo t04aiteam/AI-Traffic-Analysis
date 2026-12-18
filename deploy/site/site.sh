@@ -25,8 +25,12 @@ for t in grep sed tee head tail cat date mkdir rm mv cp sleep nohup kill; do com
 [ -z "$missing" ] || { echo ">>> STOPPED: this server lacks basic commands:$missing. Nothing was changed."; exit 1; }
 MODE="${1:-plan}"
 PORT="${PORT:-7862}"
+HEALTH_WAIT="${SITE_HEALTH_WAIT:-300}"  # seconds to wait for /health after a restart
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
-mkdir -p "$KIT/logs" "$KIT/backups"
+mkdir -p "$KIT/logs" "$KIT/backups" 2>/dev/null
+for p in "$KIT/logs" "$KIT/backups" "$KIT/.lock"; do  # an earlier `sudo` run leaves these owned by root
+  [ ! -e "$p" ] || [ -w "$p" ] || { echo ">>> STOPPED: $p belongs to another user (an earlier run used sudo). Run it the same way: sudo $ME $MODE . Nothing was changed."; exit 1; }
+done
 LOG="$KIT/logs/$MODE-$TS.log"
 RC="$KIT/logs/$MODE-$TS.rc"
 
@@ -45,7 +49,17 @@ if [ -n "${SITE_DETACHED:-}" ]; then
   trap 'echo $? > "$RC"' EXIT
   exec >>"$LOG" 2>&1
   exec 9>"$KIT/.lock"
-  if command -v flock >/dev/null && ! flock -n 9; then echo ">>> STOPPED: another apply/rollback from this kit is still running"; exit 1; fi
+  busy() { printf '\n>>> STOPPED: another apply/rollback from this kit is still running%s\n>>> Nothing was changed by this step. Log: %s\n' "${1:-}" "$LOG"; exit 1; }
+  if command -v flock >/dev/null; then flock -n 9 || busy
+  else  # no flock here: a lock folder holding the owner's pid; a dead owner's lock is taken over
+    if ! mkdir "$KIT/.lockdir" 2>/dev/null; then
+      owner="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"; [ -n "$owner" ] || { sleep 2; owner="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"; }
+      proc="${SITE_PROC:-/proc}/$owner/cmdline"  # after a reboot the pid may belong to another program
+      [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && { [ ! -r "$proc" ] || tr '\0' ' ' < "$proc" | grep -q 'site\.sh'; } && busy " (if none is, delete the folder $KIT/.lockdir and run again)"
+    fi
+    echo $$ > "$KIT/.lockdir/pid"
+    trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"' EXIT
+  fi
 else
   exec > >(tee -a "$LOG") 2>&1
 fi
@@ -53,12 +67,17 @@ fi
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  [ OK ] %s\n' "$*"; }
 bad()  { printf '  [FAIL] %s\n' "$*"; }
-die()  { printf '\n>>> STOPPED: %s\n>>> Nothing was changed by this step. Log: %s\n' "$*" "$LOG"; exit 1; }
+WROTE=0  # set once this run has copied code into the API or restarted it; die then says so
+die()  { [ "$WROTE" = 1 ] && changed "$@"; printf '\n>>> STOPPED: %s\n>>> Nothing was changed by this step. Log: %s\n' "$*" "$LOG"; exit 1; }
 changed() { printf '\n>>> STOPPED: %s\n>>> This step HAD changed the API before it stopped: bring back this log and ask Claude. Log: %s\n' "$*" "$LOG"; exit 1; }
 carry_done() {
   [ -f "$KIT/CARRY" ] || return 0
   local c; c="$(head -1 "$KIT/CARRY")"
-  if [ "${CODE_KIND:-}" = known ]; then say ">>> DONE: traffic-ai $CODE -> ${c##* } (this kit was made for $BASE_NAME)"; else say ">>> DONE: $c"; fi
+  local from="${CODE_KIND:+$CODE}" made_for; read -r made_for _ < "$KIT/BASE" 2>/dev/null || made_for=""
+  [ -n "$from" ] || { local b; b="$(latest_backup)"; [ -n "$b" ] && from="$(cat "$b/from" 2>/dev/null)"; }
+  if [ "${CODE_KIND:-}" = known ] || { [ -z "${CODE_KIND:-}" ] && [ -n "$from" ] && [ "$from" != "$made_for" ] && ! grep -qw -- "$from" "$KIT/BASE"; }; then
+    say ">>> DONE: traffic-ai $from -> ${c##* } (this kit was made for $made_for)"
+  else say ">>> DONE: $c"; fi
 }
 CODE=""; CODE_KIND=""; BASE_NAME=""; CUDA_PROBLEM=""
 
@@ -154,18 +173,27 @@ find_docker_python() {
   PROBLEM="cannot find the python that runs the API inside container $CONTAINER_NAME (tried: $argv0, .venv, python3, python)"; return 1
 }
 
+port_owners() {  # names of containers whose HOST side binds $PORT (`docker ps --filter publish=` matches the container side); $1=-a adds stopped ones
+  local id name
+  docker ps ${1:-} --format '{{.ID}} {{.Names}}' 2>/dev/null | while read -r id name; do
+    docker inspect --type container -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$id" 2>/dev/null \
+      | tr ' ' '\n' | grep -qx "$PORT" && printf '%s\n' "$name"
+  done
+  return 0
+}
 find_docker() {
   if [ -n "${CONTAINER:-}" ]; then CONTAINER_NAME="$CONTAINER"; else
-    local names n; names="$(docker ps --filter "publish=$PORT" --format '{{.Names}}')"
+    local names n; names="$(port_owners)"
     n="$(printf '%s' "$names" | grep -c . || true)"
     [ "$n" = 0 ] && return 1
     [ "$n" = 1 ] || { PROBLEM="several containers publish port $PORT ($names). Pick one: CONTAINER=<name> $ME $MODE"; return 1; }
     CONTAINER_NAME="$names"
   fi
-  docker inspect "$CONTAINER_NAME" >/dev/null 2>&1 || { PROBLEM="container '$CONTAINER_NAME' does not exist"; return 1; }
-  CONTAINER_ID="$(docker inspect -f '{{.Id}}' "$CONTAINER_NAME")"
-  [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_ID")" = true ] || { PROBLEM="container '$CONTAINER_NAME' is not running"; return 1; }
-  APPDIR="$(docker inspect -f '{{.Config.WorkingDir}}' "$CONTAINER_ID")"; APPDIR="${APPDIR:-/app}"
+  docker inspect --type container "$CONTAINER_NAME" >/dev/null 2>&1 || { PROBLEM="container '$CONTAINER_NAME' does not exist"; return 1; }
+  CONTAINER_ID="$(docker inspect --type container -f '{{.Id}}' "$CONTAINER_NAME")"
+  local status; status="$(docker inspect --type container -f '{{.State.Status}}' "$CONTAINER_ID")"
+  [ "$status" = running ] || { PROBLEM="container '$CONTAINER_NAME' is not running ($status)"; return 1; }
+  APPDIR="$(docker inspect --type container -f '{{.Config.WorkingDir}}' "$CONTAINER_ID")"; APPDIR="${APPDIR:-/app}"
   case "$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the container's code folder has unusual characters ($APPDIR)"; return 1 ;; esac
   docker exec "$CONTAINER_ID" test -f "$APPDIR/main.py" || { PROBLEM="no main.py in $CONTAINER_NAME:$APPDIR; this is not the traffic-ai API"; return 1; }
   find_docker_python || return 1
@@ -288,7 +316,7 @@ survey() {
   boot_report
   if command -v docker >/dev/null; then
     say "  Containers publishing port $PORT (others on this host are not listed):"
-    docker ps -a --filter "publish=$PORT" --format '    {{.Names}}  {{.Image}}  {{.Status}}' 2>/dev/null || say "    (docker not usable)"
+    port_owners -a | while read -r n; do say "    $n  $(docker inspect --type container -f '{{.Config.Image}}  {{.State.Status}}' "$n" 2>/dev/null)"; done
     say "  other containers running: $(docker ps -q 2>/dev/null | wc -l | tr -d ' ') in total"
   else say "  Docker: not installed"; fi
 }
@@ -318,28 +346,53 @@ adopt_docker_backup() {
   local b="$1" id name appdir
   id="$(cat "$b/container_id" 2>/dev/null)"; name="$(cat "$b/container" 2>/dev/null)"
   [ -n "$id" ] && [ -n "$name" ] && command -v docker >/dev/null || return 1
-  [ "$(docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null)" = false ] || return 1
-  appdir="$(docker inspect -f '{{.Config.WorkingDir}}' "$id")"; appdir="${appdir:-/app}"
+  local status; status="$(docker inspect --type container -f '{{.State.Status}}' "$id" 2>/dev/null)"
+  case "$status" in exited|created|restarting) ;; *) return 1 ;; esac
+  appdir="$(docker inspect --type container -f '{{.Config.WorkingDir}}' "$id")"; appdir="${appdir:-/app}"
   case "$appdir" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
-  say "  container $name is stopped and $b was not finished: copying its backed-up code back, then starting it"
+  local what="was not finished"; [ -f "$b/IN_PROGRESS" ] || what="is the last backup"
+  say "  container $name is $status, not running, and $b $what: copying its backed-up code back, then starting it"
+  WROTE=1
   docker cp "$b/code/." "$id:$appdir/" || changed "could not copy the backup into the stopped container $name"
-  docker start "$id" >/dev/null || changed "the backed-up code is back in $name, but starting it failed"
+  if [ "$status" = restarting ]; then docker restart "$id" >/dev/null; else docker start "$id" >/dev/null; fi \
+    || changed "the backed-up code is back in $name, but starting it failed"
   CONTAINER="$name"; PROBLEM=""
   find_docker || changed "$name is started with its backed-up code, but: $PROBLEM"
+  after_restore "$b"
 }
 
 latest_backup() {  # newest backup that finished (COMPLETE); a backup cut off by a full disk is skipped
   local d last=""; for d in "$KIT"/backups/*/; do [ -f "${d}COMPLETE" ] && last="${d%/}"; done; printf '%s' "$last"
 }
+lock_held() {  # an apply/rollback of this kit runs right now (detached)
+  if command -v flock >/dev/null; then [ -e "$KIT/.lock" ] || return 1; flock -n -E 75 "$KIT/.lock" true 2>/dev/null; [ $? = 75 ]; return; fi
+  local o; o="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"
+  [ -n "$o" ] && kill -0 "$o" 2>/dev/null && { [ ! -r "${SITE_PROC:-/proc}/$o/cmdline" ] || tr '\0' ' ' < "${SITE_PROC:-/proc}/$o/cmdline" | grep -q 'site\.sh'; }
+}
+way_out() {  # API not found: say what this kit can still do instead of a dead end
+  local l; l="$(ls -t "$KIT"/logs/apply-*.log "$KIT"/logs/rollback-*.log 2>/dev/null | grep -vx "$LOG" | head -1)"
+  if [ -z "${SITE_DETACHED:-}" ] && lock_held; then
+    say ""; say ">>> WAIT: an apply or rollback from this kit is still running${l:+ (log: $l)}. Nothing was changed."
+    say "    Run $ME status again in a few minutes."; exit 1
+  fi
+  case "$PROBLEM" in *" is not running ("*) ;; *) return 0 ;; esac
+  local p="" m; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && p=1; done
+  [ -n "$p$(latest_backup)" ] || return 0
+  say ""; say ">>> STOPPED: $PROBLEM. Nothing was changed."
+  [ -z "$p" ] || say "    An update from this kit was cut off. To finish it: $ME apply"
+  say "    To put back the code from the last backup and start the container: $ME rollback"
+  exit 1
+}
 need_api() { detect_install_kind && return 0
   local saved="$PROBLEM"
-  if { [ -z "$PROBLEM" ] || case "$PROBLEM" in *" is not running") true ;; *) false ;; esac; } && { [ "$MODE" = rollback ] || [ "$MODE" = apply ]; }; then
+  if { [ -z "$PROBLEM" ] || case "$PROBLEM" in *" is not running ("*) true ;; *) false ;; esac; } && { [ "$MODE" = rollback ] || [ "$MODE" = apply ]; }; then
     local b="" m; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && b="${m%/IN_PROGRESS}"; done
     [ -z "$b" ] && [ "$MODE" = rollback ] && b="$(latest_backup)"
     [ -n "$b" ] && adopt_docker_backup "$b" && return 0
     [ -n "$b" ] && adopt_native_backup "$b" && return 0
   fi
   PROBLEM="$saved"
+  way_out
   [ -n "$PROBLEM" ] || { survey; PROBLEM="the API was not found on port $PORT (not a container, not a program on this host). If it uses another port: PORT=<port> $ME $MODE ; otherwise bring back this log and ask Claude."; }; die "$PROBLEM"; }
 
 inapp() {
@@ -354,8 +407,33 @@ asowner() {
 get_file() {
   if [ "$INSTALL_KIND" = docker ]; then docker cp "$CONTAINER_ID:$1" "$2"; else cp -a "$1" "$2"; fi
 }
-put_tree() {
+put_tree() {  # copies a backup over the code; `cp -a src/.` would also copy src's owner and mode onto the app folder
+  WROTE=1
+  local keep rc; keep="$(cat "$1/../app_mode" 2>/dev/null)"; [ -n "$keep" ] || keep="$(asowner 'stat -c "%u:%g %a" . 2>/dev/null' 2>/dev/null)"
   if [ "$INSTALL_KIND" = docker ]; then docker cp "$1/." "$CONTAINER_ID:$APPDIR/"; else cp -a "$1/." "$APPDIR/"; fi
+  rc=$?
+  set_mode "$keep"
+  return "$rc"
+}
+set_mode() { [ -z "$1" ] || asowner "chown ${1% *} . && chmod ${1#* } ." || true; }
+until_running() {  # docker exec needs a running container: start one the new code left exited or crash-looping
+  [ "$INSTALL_KIND" = docker ] || return 0
+  local i=0 st
+  while [ $i -lt 60 ]; do
+    st="$(docker inspect --type container -f '{{.State.Status}}' "$CONTAINER_ID" 2>/dev/null)"
+    [ "$st" = running ] && return 0
+    case "$st" in exited|created) docker start "$CONTAINER_ID" >/dev/null 2>&1 ;; esac
+    sleep 2; i=$((i+1))
+  done
+  return 1
+}
+after_restore() {  # owner, mode and leftovers; needs the API's container running
+  local b="$1"
+  set_mode "$(cat "$b/app_mode" 2>/dev/null)"
+  fix_owner
+  if [ -f "$b/no_runtime_env" ]; then asowner "rm -f runtime.env"; fi
+  [ -f "$b/code/DEPLOYED_VERSION" ] || asowner "rm -f DEPLOYED_VERSION"
+  asowner "rm -rf .site_new"
 }
 fix_owner() {
   if [ "$INSTALL_KIND" = docker ]; then
@@ -384,6 +462,7 @@ container_gpu_mib() {  # MiB on the GPU held by the container's processes; fails
 health() {
   inapp "$PY" -c "
 import sys, urllib.request
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
 try:
     r = urllib.request.urlopen('http://127.0.0.1:$INNER_PORT/health', timeout=5)
     sys.stdout.write(r.read().decode()); sys.exit(0 if r.status == 200 else 1)
@@ -422,6 +501,7 @@ verify_kit() {
 smoke() {
   inapp_in "$PY" - "$INNER_PORT" <<'PYEOF'
 import json, sys, urllib.request, uuid
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
 import cv2, numpy as np
 img = np.full((480, 640, 3), 128, np.uint8)
 cv2.rectangle(img, (250, 300), (390, 340), (255, 255, 255), -1)
@@ -463,6 +543,7 @@ save_launch() {
 
 
 restart_native() {
+  WROTE=1
   local spec="$1" pid i x
   if [ -n "$UNIT" ] && [ "$(id -u)" = 0 ]; then systemctl restart "$UNIT"; return $?; fi
   if [ -n "$UNIT" ]; then
@@ -479,6 +560,7 @@ restart_native() {
   fi
   pid="$(listen_pids | head -1)"
   if [ -n "$pid" ]; then
+    WROTE=1
     for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
     i=0; while [ -d "/proc/$pid" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
     [ -d "/proc/$pid" ] && kill -KILL "$pid" 2>/dev/null
@@ -500,24 +582,37 @@ restart_native() {
 }
 
 restart_api() {
+  WROTE=1
   if [ "$INSTALL_KIND" = docker ]; then docker restart "$CONTAINER_ID" >/dev/null; else restart_native "$1"; fi
 }
 
 restore_backup() {
   local b="$1"
   put_tree "$b/code" || return 1
-  fix_owner
-  if [ -f "$b/no_runtime_env" ]; then asowner "rm -f runtime.env"; fi
-  [ -f "$b/code/DEPLOYED_VERSION" ] || asowner "rm -f DEPLOYED_VERSION"
-  asowner "rm -rf .site_new"
+  until_running || return 1
+  after_restore "$b"
   restart_api "$b"
+}
+
+DISK_PROBLEM=""
+backup_space() {  # sets DISK_PROBLEM when the kit's disk cannot hold a backup of the running code
+  local need_kb free_kb
+  need_kb="$(inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }')"
+  need_kb=$(( need_kb + 20480 )); DISK_PROBLEM=""
+  free_kb="$(df -Pk "$KIT" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+  case "$free_kb" in
+    ''|*[!0-9]*) say "  [WARN] could not read the free disk space of $KIT; the backup needs about $(( need_kb / 1024 )) MB" ;;
+    *) if [ "$free_kb" -ge "$need_kb" ]; then ok "disk space for the backup: $(( free_kb / 1024 )) MB free, needs about $(( need_kb / 1024 )) MB"
+       else DISK_PROBLEM="not enough disk space for the backup: $(( free_kb / 1024 )) MB free in $KIT, needs about $(( need_kb / 1024 )) MB (main.py, utils/, tracking/ with its weights). Free some space or copy the kit to a bigger disk"
+            bad "$DISK_PROBLEM"; fi ;;
+  esac
 }
 
 AUTOREMOVE=false; REBOOT_OK=0; REBOOT_NOTE=""
 reboot_report() {
   if [ "$INSTALL_KIND" = docker ]; then
-    local pol; pol="$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$CONTAINER_ID")"
-    AUTOREMOVE="$(docker inspect -f '{{.HostConfig.AutoRemove}}' "$CONTAINER_ID")"
+    local pol; pol="$(docker inspect --type container -f '{{.HostConfig.RestartPolicy.Name}}' "$CONTAINER_ID")"
+    AUTOREMOVE="$(docker inspect --type container -f '{{.HostConfig.AutoRemove}}' "$CONTAINER_ID")"
     case "$pol" in
       always|unless-stopped) REBOOT_OK=1; ok "after a reboot: Docker restarts it by itself (restart policy: $pol)" ;;
       on-failure) REBOOT_NOTE="restart policy on-failure"; say "  [NOTE] restart policy on-failure: after a reboot it stays down unless a boot script starts it" ;;
@@ -556,7 +651,7 @@ cuda_report() {
   CUDA_PROBLEM=""
   [ "$INSTALL_KIND" = docker ] || return 0
   local img drv
-  img="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID" | sed -n 's/^CUDA_VERSION=\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | tail -1)"
+  img="$(docker inspect --type container -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID" | sed -n 's/^CUDA_VERSION=\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | tail -1)"
   drv="$(nvidia-smi 2>/dev/null | sed -n 's/.*CUDA Version: *\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -1)"
   if [ -z "$img" ]; then say "  CUDA: the image names no CUDA_VERSION (a CPU image?)${drv:+; the driver supports up to $drv}"
   elif [ -z "$drv" ]; then say "  CUDA: image $img; nvidia-smi gave no driver CUDA version here"
@@ -572,10 +667,10 @@ gpu_lock_report() {
     say "  GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)"; return 0
   fi
   # `--gpus device=N` shows host card N to the container as card 0.
-  env="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID")"
+  env="$(docker inspect --type container -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID")"
   inner="$(sed -n 's/^CUDA_VISIBLE_DEVICES=//p' <<<"$env" | tail -1)"; inner="${inner%%,*}"
   case "$inner" in ''|*[!0-9]*) inner=0 ;; esac
-  ids="$(docker inspect -f '{{range .HostConfig.DeviceRequests}}{{range .DeviceIDs}}{{.}} {{end}}{{end}}' "$CONTAINER_ID" 2>/dev/null)"
+  ids="$(docker inspect --type container -f '{{range .HostConfig.DeviceRequests}}{{range .DeviceIDs}}{{.}} {{end}}{{end}}' "$CONTAINER_ID" 2>/dev/null)"
   case "$ids" in [0-9]" "|[0-9][0-9]" ") host="/tmp/tts-gpu${ids% }.lock" ;; *) host="/tmp/tts-gpu$inner.lock" ;; esac
   lock="$(sed -n 's/^GPU_LOCK_PATH=//p' <<<"$env" | tail -1)"
   lock="${lock:-/tmp/tts-gpu$inner.lock}"
@@ -586,7 +681,7 @@ gpu_lock_report() {
           ok "GPU lock shared with the host: $src is mounted at $dst (audio-api and chi-ban use $host)"; return 0
         fi ;;
     esac
-  done < <(docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{println}}{{end}}' "$CONTAINER_ID")
+  done < <(docker inspect --type container -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{println}}{{end}}' "$CONTAINER_ID")
   say "  NOTE GPU lock: not shared with audio-api and chi-ban (inside the container, $lock is its own file)."
   say "       Each model load still checks free GPU memory first, but it can race another service's load."
   say "       To share it the next time the container is re-created (this kit never re-creates it):"
@@ -631,6 +726,7 @@ SH
   chmod 700 "$BOOT_DIR/start.sh"
   local t line="@reboot bash $BOOT_DIR/start.sh >/dev/null 2>&1 $BOOT_MARK $APPDIR"
   t="$(crontab -l 2>/dev/null || true)"
+  WROTE=1
   { grep -vF "$BOOT_MARK" <<<"$t" | grep -v '^$' || true; printf '%s\n' "$line"; } | crontab - 2>/dev/null || { PROBLEM="crontab refused the new line"; return 1; }
   grep -qF "$BOOT_MARK $APPDIR" <<<"$(crontab -l 2>/dev/null)" || { PROBLEM="the @reboot line did not stick in crontab"; return 1; }
 }
@@ -686,10 +782,12 @@ WantedBy=multi-user.target
 UNIT
   chmod 644 "$BOOT_DIR/unit.tmp"
   [ -n "$SUDO" ] && say "  installing $UNITF; sudo may ask for your password"
+  WROTE=1
   $SUDO install -m 644 -o root -g root "$BOOT_DIR/unit.tmp" "$UNITF" || { PROBLEM="could not install $UNITF (sudo refused?)"; return 1; }
   $SUDO systemctl daemon-reload || { PROBLEM="systemctl daemon-reload failed"; return 1; }
   local pid x i; pid="$(listen_pids | head -1)"
   if [ -n "$pid" ]; then
+    WROTE=1
     for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
     i=0; while [ -d "/proc/$pid" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
     [ -d "/proc/$pid" ] && kill -KILL "$pid" 2>/dev/null
@@ -698,7 +796,7 @@ UNIT
   if $SUDO systemctl enable --now "$SVC" >/dev/null 2>&1; then
     i=0; while ! port_busy && [ $i -lt 180 ]; do sleep 1; i=$((i+1)); done
     APP_PID="$(listen_pids | head -1)"
-    if [ -n "$APP_PID" ] && grep -q "$SVC" "/proc/$APP_PID/cgroup" 2>/dev/null && wait_healthy 300; then
+    if [ -n "$APP_PID" ] && grep -q "$SVC" "/proc/$APP_PID/cgroup" 2>/dev/null && wait_healthy "$HEALTH_WAIT"; then
       UNIT="$SVC"
       if command -v crontab >/dev/null && grep -qF "$BOOT_MARK" <<<"$(crontab -l 2>/dev/null)"; then
         grep -vF "$BOOT_MARK" <<<"$(crontab -l 2>/dev/null)" | crontab - 2>/dev/null
@@ -709,7 +807,9 @@ UNIT
   fi
   say "  the service did not come up healthy; putting the API back the way it ran before"
   $SUDO systemctl disable --now "$SVC" >/dev/null 2>&1; $SUDO rm -f "$UNITF"; $SUDO systemctl daemon-reload
-  UNIT=""; restart_native "$BOOT_DIR" && wait_healthy 300
+  UNIT=""
+  restart_native "$BOOT_DIR" && wait_healthy "$HEALTH_WAIT" \
+    || changed "the systemd service did not come up healthy (see: journalctl -u $SVC), and the API did not come back the old way either"
   PROBLEM="the systemd service did not come up healthy (see: journalctl -u $SVC); the API runs as before"; return 1
 }
 
@@ -718,12 +818,13 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   if ! detect_install_kind; then
     [ -n "$PROBLEM" ] || PROBLEM="the API was not found on port $PORT: not a Docker container, not a program on this host"
     survey
+    way_out
     say ""; say ">>> NO SAFE OPTION. Nothing was changed."
     say "    Why: $PROBLEM"
     case "$PROBLEM" in *"Re-run"*) ;; *) say "    Bring back this log ($LOG) and ask Claude what to do." ;; esac
     exit 1
   fi
-  if [ "$INSTALL_KIND" = docker ]; then ok "the API runs in Docker container $CONTAINER_NAME (image $(docker inspect -f '{{.Config.Image}}' "$CONTAINER_ID"), code in $APPDIR)"
+  if [ "$INSTALL_KIND" = docker ]; then ok "the API runs in Docker container $CONTAINER_NAME (image $(docker inspect --type container -f '{{.Config.Image}}' "$CONTAINER_ID"), code in $APPDIR)"
   else ok "the API runs as a plain program on this host: pid $APP_PID, folder $APPDIR, user $(id -nu "$APP_UID" 2>/dev/null || echo "$APP_UID")${UNIT:+, systemd service $UNIT}"
        say "    command: $(tr '\0' ' ' < "/proc/$APP_PID/cmdline" | redact)"; fi
   say "  API python: $PY"
@@ -734,11 +835,14 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   healthy=0; if body="$(health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
   say "  GPUs:"; (nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader 2>/dev/null || say "    nvidia-smi not available") | sed 's/^/    /'
   if [ "$INSTALL_KIND" = docker ]; then
-    say "  Container GPU access: $(docker inspect -f '{{json .HostConfig.DeviceRequests}}' "$CONTAINER_ID")"
+    say "  Container GPU access: $(docker inspect --type container -f '{{json .HostConfig.DeviceRequests}}' "$CONTAINER_ID")"
     say "  Container env (no secrets printed):"
-    docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID" | grep -E '^(ALPR_DEVICE|MODEL_[A-Z0-9_]*|CUDA_VISIBLE_DEVICES|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed -E 's/^([^=]*(KEY|TOKEN|SECRET|PASS)[^=]*)=.*/\1=***/; s/^/    /'
+    docker inspect --type container -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID" | awk -F= '
+      $1 ~ /^(ALPR_DEVICE|CUDA_VISIBLE_DEVICES|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST|TRACKER|GPU_WORKER_TIMEOUT_SECONDS|MODEL_IDLE_UNLOAD_S|MODEL_IDLE_WORKER|MODEL_PRELOAD|MODEL_BEAT_FILE)$/ { v = substr($0, length($1) + 2); if (v ~ /:\/\/|@/) print "    " $1 "=*** (a URL; not shown)"; else print "    " $0; next }
+      $1 ~ /^MODEL_/ { print "    " $1 "=*** (value not shown)" }'
   fi
   say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
+  backup_space
   reboot_report
   gpu_lock_report
   cuda_report
@@ -766,6 +870,8 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
       add_option "Do nothing: this version is already running" "none"; REC=1; WHY="the kit's version is already installed"
     fi
     [ -n "$last_backup" ] && add_option "Roll back to the code from before the last update ($last_backup)" "rollback"
+  elif [ -n "$DISK_PROBLEM" ]; then
+    WHY="$DISK_PROBLEM"
   elif [ -n "$pending" ]; then
     add_option "Finish the interrupted update: put back the code it saved, then update again" "apply"; REC=1
     WHY="an earlier update was cut off midway ($pending); this repairs it first"
@@ -912,25 +1018,32 @@ if [ "$MODE" = rollback ]; then
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B"
   restore_backup "$B" || changed "could not copy the whole backup back; run: $ME rollback again"
-  if wait_healthy 300; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"; exit 0; fi
-  bad "restored, but /health does not answer. Look at: ${CONTAINER_ID:+docker logs --tail 100 $CONTAINER_NAME}${APP_PID:+the API output in $(cat "$B/launch.out" 2>/dev/null)}"; exit 1
+  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"; exit 0; fi
+  changed "the backup is restored, but /health does not answer. Look at: ${CONTAINER_ID:+docker logs --tail 100 $CONTAINER_NAME}${APP_PID:+the API output in $(cat "$B/launch.out" 2>/dev/null)}"
 fi
 
 need_api
 ok "API: ${CONTAINER_NAME:-pid $APP_PID} (code in $APPDIR, python $PY)"
 verify_kit || die "$PROBLEM"
 ok "kit files intact (checksums match, checked on $KIT_OK_HOW)"
+for M in "$KIT"/backups/*/IN_PROGRESS; do  # finishing an interrupted update ends in a new backup: check the disk first
+  [ -f "$M" ] && { backup_space; [ -z "$DISK_PROBLEM" ] || die "$DISK_PROBLEM"; break; }
+done
 for M in "$KIT"/backups/*/IN_PROGRESS; do
   [ -f "$M" ] || continue
   P="${M%/IN_PROGRESS}"
   owner="$(cat "$P/container" 2>/dev/null)"
+  if [ "$INSTALL_KIND" = docker ] && [ "$owner" != "$INSTALL_OWNER" ] && case "$owner" in native:*) false ;; *) true ;; esac && ! docker inspect --type container "$owner" >/dev/null 2>&1; then
+    say "  container '$owner' of the interrupted update ($P) no longer exists; its backup cannot be restored anywhere, skipping it"
+    mv "$M" "$P/OBSOLETE_container_gone"; continue
+  fi
   [ "$owner" = "$INSTALL_OWNER" ] || die "an interrupted update of container '$owner' is pending ($P). Finish it first: CONTAINER=$owner $ME apply"
   if [ -f "$P/container_id" ] && [ "$(cat "$P/container_id")" != "$INSTALL_OWNER_ID" ]; then
     say "  $CONTAINER_NAME was re-created since the interrupted update ($P); its backup no longer applies, skipping it"
     mv "$M" "$P/OBSOLETE_container_recreated"; continue
   fi
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
-  restore_backup "$P" && wait_healthy 300 || changed "could not restore the interrupted update's backup; run: $ME rollback"
+  restore_backup "$P" && wait_healthy "$HEALTH_WAIT" || changed "could not restore the interrupted update's backup; run: $ME rollback"
   rm -f "$M"; ok "old code restored and healthy"
 done
 running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
@@ -946,13 +1059,7 @@ if ! health >/dev/null; then
   say "  [WARN] API is not healthy before the update; going ahead because you chose to"
 else ok "API healthy before update"; fi
 
-need_kb="$(inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }')"
-need_kb=$(( need_kb + 20480 ))
-free_kb="$(df -Pk "$KIT" 2>/dev/null | awk 'NR == 2 { print $4 }')"
-case "$free_kb" in ''|*[!0-9]*) say "  [WARN] could not read the free disk space of $KIT; the backup needs about $(( need_kb / 1024 )) MB" ;;
-  *) [ "$free_kb" -ge "$need_kb" ] || die "not enough disk space for the backup: $(( free_kb / 1024 )) MB free in $KIT, needs about $(( need_kb / 1024 )) MB (main.py, utils/, tracking/ with its weights). Free some space or copy the kit to a bigger disk"
-     ok "disk space for the backup: $(( free_kb / 1024 )) MB free, needs about $(( need_kb / 1024 )) MB" ;;
-esac
+backup_space; [ -z "$DISK_PROBLEM" ] || die "$DISK_PROBLEM"
 B="$KIT/backups/$TS"; mkdir -p "$B/code"
 backup_failed() { rm -rf "$B"; die "$1"; }
 printf '%s' "$INSTALL_OWNER" > "$B/container"
@@ -965,6 +1072,8 @@ if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runti
 else : > "$B/no_runtime_env"; fi
 if inapp test -f DEPLOYED_VERSION; then get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION" || backup_failed "could not back up DEPLOYED_VERSION"; fi
 [ -s "$B/code/main.py" ] || backup_failed "backup is empty"
+asowner 'stat -c "%u:%g %a" .' > "$B/app_mode" 2>/dev/null || true
+printf '%s\n' "$CODE" > "$B/from"
 : > "$B/COMPLETE"
 : > "$B/IN_PROGRESS"
 ok "backup of running code: $B"
@@ -996,13 +1105,14 @@ say "  installing and restarting the API ..."
 fail() {
   bad "$1"
   say "  >>> putting the old code back automatically"
-  restore_backup "$B" && wait_healthy 300 && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
+  restore_backup "$B" && wait_healthy "$HEALTH_WAIT" && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
   say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: $ME rollback ; then bring back this log and ask Claude"; exit 1
 }
-asowner "cp -a .site_new/. ./ && rm -rf .site_new" || fail "copying files into place failed"
+WROTE=1
+asowner "o=\$(stat -c %u:%g .) m=\$(stat -c %a .); cp -a .site_new/. ./ && chown \$o . && chmod \$m . && rm -rf .site_new" || fail "copying files into place failed"
 fix_owner
 restart_api "$B" || fail "restarting the API failed"
-wait_healthy 300 new || fail "new version did not become healthy within 5 minutes"
+wait_healthy "$HEALTH_WAIT" new || fail "new version did not become healthy within 5 minutes"
 ok "new version answers /health"
 smoke || fail "test image through /predict/plates/auto failed"
 ok "test image read OK"

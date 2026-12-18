@@ -1,24 +1,33 @@
 """deploy/site/site.sh against a stub docker: guards that must hold before touching a container."""
 
 import os
+import re
 import pathlib
+import shutil
 import subprocess
+
+import pytest
 
 SITE = pathlib.Path(__file__).resolve().parents[1] / "deploy" / "site" / "site.sh"
 
 STUB_DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
 case "$1" in
-  ps) case "$*" in *publish=*) ;; *-q*) printf "a\nb\nc\n" ;; *) echo "audio-api  img  0.0.0.0:8000->8000/tcp" ;; esac; exit 0 ;;
-  start) : > "$STUB_LOG.started"; exit 0 ;;
+  ps) case "$*" in *"{{.ID}} {{.Names}}"*) printf "%b" "${STUB_PS:-}" ;; *publish=*) ;; *-q*) printf "a\nb\nc\n" ;; *) echo "audio-api  img  0.0.0.0:8000->8000/tcp" ;; esac; exit 0 ;;
+  start|restart) : > "$STUB_LOG.started"; : > "$STUB_LOG.restarted"
+    if [ -n "${STUB_DIES:-}" ]; then [ "$1" = start ] && : > "$STUB_LOG.revived"; [ "$1" = restart ] && [ ! -f "$STUB_LOG.revived" ] && : > "$STUB_LOG.dead"; fi
+    exit 0 ;;
   top) printf "PID COMMAND\n4242 python\n"; exit 0 ;;
   cp) case "$*" in ${STUB_CP_FAIL:-@none@}) exit 1 ;; esac
       case "$2" in id-*:*) [ -e "$3" ] || echo x > "$3" ;; esac; exit 0 ;;
   port) exit 0 ;;
   inspect)
+    [ -n "${STUB_GONE:-}" ] && case "$*" in *"--type container"*" $STUB_GONE") exit 1 ;; *" $STUB_GONE") exit 0 ;; esac  # the name is also an image
     case "$*" in
       *".Id"*) echo "$STUB_ID" ;;
       *State.Running*) if [ -f "$STUB_LOG.started" ]; then echo true; else echo "${STUB_STATE:-true}"; fi ;;
+      *State.Status*) if [ -f "$STUB_LOG.dead" ] && [ ! -f "$STUB_LOG.revived" ]; then echo exited; elif [ -f "$STUB_LOG.started" ]; then echo running; elif [ -n "${STUB_STATUS:-}" ]; then echo "$STUB_STATUS"; elif [ "${STUB_STATE:-true}" = false ]; then echo exited; else echo running; fi ;;
+      *PortBindings*) case "$*" in *" ida") echo "7862 " ;; *" idb") echo "8000 " ;; esac ;;
       *RestartPolicy*) echo "${STUB_POLICY:-unless-stopped}" ;;
       *AutoRemove*) echo "${STUB_RM:-false}" ;;
       *WorkingDir*) echo /app ;;
@@ -29,13 +38,15 @@ case "$1" in
     esac
     exit 0 ;;
   exec)
+    [ -f "$STUB_LOG.dead" ] && [ ! -f "$STUB_LOG.revived" ] && { echo "Error response from daemon: container is not running" >&2; exit 1; }
+    [ "${STUB_STATUS:-}" = restarting ] && [ ! -f "$STUB_LOG.started" ] && { echo "Error response from daemon: Container is restarting, wait until the container is running" >&2; exit 1; }
     case "$*" in
       *"/proc/"*) printf /app/.venv/bin/python ;;
       *DEPLOYED_VERSION*) [ -n "${STUB_RUNNING:-}" ] && echo "$STUB_RUNNING" ;;
       *known_code*) cat >/dev/null; printf '%s' "${STUB_CODE:-}" ;;
       *hashlib*) cat >/dev/null; echo "$STUB_SUM" ;;
       *--api-port*) echo "4242, 1500" > "$STUB_SMI"; sleep 3; [ -n "${STUB_IDLE_MIB:-}" ] || : > "$STUB_SMI"; exit "${STUB_PROBE_RC:-0}" ;;
-      *urllib*) printf '{"status":"healthy","models_resident":{}}' ;;
+      *urllib*) [ -n "${STUB_UNHEALTHY:-}" ] && [ -f "$STUB_LOG.restarted" ] && exit 1; printf '{"status":"healthy","models_resident":{}}' ;;
     esac
     exit 0 ;;
   *) exit 0 ;;
@@ -944,7 +955,7 @@ def test_apply_cut_off_then_stopped_resumes_from_its_backup(tmp_path: pathlib.Pa
     subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
     text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
     calls = log.read_text().splitlines()
-    assert "is stopped and" in text and "was not finished" in text, text
+    assert "container target is exited, not running" in text and "was not finished" in text, text
     assert "start id-new" in calls, calls
     assert "is not running" not in text, text
 
@@ -1018,3 +1029,459 @@ def test_check_masks_secret_values_in_the_container_env(tmp_path: pathlib.Path):
     out, _ = _carry(tmp_path, "check", STUB_CODE="a29522e", STUB_ENV=r"MODEL_API_KEY=s3cr3t\nMODEL_IDLE_UNLOAD_S=60\n")
     assert "MODEL_API_KEY=***" in out and "s3cr3t" not in out, out
     assert "MODEL_IDLE_UNLOAD_S=60" in out, out
+
+
+def test_a_stop_after_restoring_an_interrupted_update_says_the_api_was_changed(tmp_path: pathlib.Path):
+    """apply first puts back an interrupted update's backup; a later STOP must not claim nothing changed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    (kit / "CARRY").write_text("traffic-ai 6ec8b18 -> 49a19ae\n")
+    (kit / "BASE").write_text("6ec8b18 a29522e\n")
+    (kit / "known_code.txt").write_text(KNOWN)
+    env["STUB_CODE"] = ""
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert "old code restored" in text and ">>> STOPPED: the running code is not 6ec8b18" in text, text
+    assert "HAD changed the API" in text and "Nothing was changed" not in text, text
+
+
+def test_a_stop_after_starting_a_stopped_container_says_the_api_was_changed(tmp_path: pathlib.Path):
+    """The kit copied a backup into a stopped container and started it; a later STOP says so.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    env["STUB_STATE"] = "false"
+    (tmp_path / "bin" / "sha256sum").write_text("#!/bin/sh\nexit 1\n")
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert "kit files are damaged" in text, text
+    assert "HAD changed the API" in text and "Nothing was changed" not in text, text
+
+
+def test_check_never_prints_values_of_unknown_model_variables(tmp_path: pathlib.Path):
+    """Only known non-secret names show a value; any other MODEL_* name shows ***.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    env = r"MODEL_URL=https://bob:hunter2@hub.local/m\nMODEL_PWD=hunter3\nMODEL_AUTH=Bearer hunter5\nMODEL_IDLE_UNLOAD_S=60\nALPR_DEVICE=cuda:0\n"
+    out, _ = _carry(tmp_path, "check", STUB_CODE="a29522e", STUB_ENV=env)
+    assert "hunter" not in out, out
+    assert "MODEL_URL=***" in out and "MODEL_IDLE_UNLOAD_S=60" in out and "ALPR_DEVICE=cuda:0" in out, out
+
+
+def test_rerun_after_updating_another_commit_still_names_that_commit(tmp_path: pathlib.Path):
+    """ALREADY INSTALLED after an update from 0844ed7: DONE names 0844ed7, never the kit's base.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    first, _ = _carry(tmp_path, "apply", STUB_CODE="0844ed7")
+    assert ">>> DONE: traffic-ai 0844ed7 -> 49a19ae" in first, first
+    kit = tmp_path / "kit"
+    for p in (kit / "logs").glob("*"):
+        p.unlink()
+    env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(tmp_path / "docker.log"),
+           "CONTAINER": "target", "SITE_DETACHED": "1", "STUB_ID": "id-new", "STUB_SMI": str(tmp_path / "smi.txt"),
+           "STUB_CODE": "0844ed7", "STUB_RUNNING": "abc 2026-12-14 test", "SITE_ME": "bash kit/run.sh"}
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert ">>> ALREADY INSTALLED" in text, text
+    assert ">>> DONE: traffic-ai 0844ed7 -> 49a19ae" in text and "DONE: traffic-ai 6ec8b18" not in text, text
+
+
+def test_rollback_of_a_crash_looping_container_restores_and_restarts_it(tmp_path: pathlib.Path):
+    """Restart policy + new code crashing at start = status `restarting`: rollback still restores it.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    b = kit / "backups" / "20261214-000000"
+    (b / "IN_PROGRESS").unlink()
+    (b / "COMPLETE").write_text("")
+    env["STUB_STATUS"] = "restarting"
+    r = subprocess.run(["bash", str(kit / "site.sh"), "rollback"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("rollback-*.log"))
+    calls = log.read_text().splitlines()
+    assert f"cp {b}/code/. id-new:/app/" in calls, calls
+    assert "restart id-new" in calls, calls
+    assert "old code is back and healthy" in text and r.returncode == 0, text
+
+
+def test_a_second_apply_while_one_runs_says_nothing_changed(tmp_path: pathlib.Path):
+    """The kit lock is held: STOPPED plus "Nothing was changed", like every stop before a write.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    flock = tmp_path / "bin" / "flock"
+    flock.write_text("#!/bin/sh\nexit 1\n")
+    flock.chmod(0o755)
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert ">>> STOPPED: another apply/rollback from this kit is still running" in text, text
+    assert "Nothing was changed" in text, text
+
+
+def test_install_keeps_the_app_folder_owner_and_mode(tmp_path: pathlib.Path):
+    """`cp -a .site_new/. ./` copies `.`'s mode onto the app folder; the install puts it back.
+
+    Runs the exact install command site.sh sends to the container, with GNU coreutils.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    gnu = {n: shutil.which(f"g{n}") for n in ("cp", "stat", "chown", "chmod")}
+    if not all(gnu.values()) or os.path.realpath(gnu["cp"]).endswith("git"):
+        pytest.skip("needs GNU coreutils (gcp, gstat, gchown, gchmod)")
+    (tmp_path / "run").mkdir()
+    _, calls = _carry(tmp_path / "run", "apply", STUB_CODE="a29522e")
+    install = [c for c in calls if "cp -a .site_new/. ./" in c]
+    assert install, calls
+    script = install[0].split(" sh -c ", 1)[1]
+    shims = tmp_path / "gnu"
+    shims.mkdir()
+    for n, p in gnu.items():
+        (shims / n).symlink_to(p)
+    app = tmp_path / "app"
+    (app / ".site_new").mkdir(parents=True)
+    (app / ".site_new" / "main.py").write_text("new")
+    app.chmod(0o750)
+    (app / ".site_new").chmod(0o755)
+    subprocess.run(["sh", "-c", script], cwd=app, env={**os.environ, "PATH": f"{shims}:{os.environ['PATH']}"}, check=True)
+    assert oct(app.stat().st_mode & 0o777) == "0o750"
+    assert (app / "main.py").read_text() == "new" and not (app / ".site_new").exists()
+
+
+def test_check_hides_urls_even_under_known_names(tmp_path: pathlib.Path):
+    """VEHICLE_WEIGHT may be a URL with a password in it: never printed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    env = r"VEHICLE_WEIGHT=https://deploy:ghp_tok123@git.local/w/v.pt\nPLATE_WEIGHT=/models/plate.pt\n"
+    out, _ = _carry(tmp_path, "check", STUB_CODE="a29522e", STUB_ENV=env)
+    assert "ghp_tok123" not in out and "VEHICLE_WEIGHT=***" in out, out
+    assert "PLATE_WEIGHT=/models/plate.pt" in out, out
+
+
+def test_check_does_not_recommend_the_update_when_the_backup_will_not_fit(tmp_path: pathlib.Path):
+    """0 KB free: check names the disk problem and does not say READY.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    d = _no_disk(tmp_path)
+    out, _ = _carry(tmp_path, "check", STUB_CODE="a29522e", PATH=f"{d}:{tmp_path / 'bin'}:{os.environ['PATH']}")
+    assert "not enough disk space for the backup" in out, out
+    assert ">>> READY" not in out and "NO OPTION I CAN RECOMMEND" in out, out
+
+
+def test_without_flock_a_second_apply_waits_for_the_first(tmp_path: pathlib.Path):
+    """No flock on the server: a lock folder with a live owner pid stops the second apply.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    nobin = tmp_path / "noflock"
+    nobin.mkdir()
+    path = [p for p in env["PATH"].split(":") if not (pathlib.Path(p) / "flock").exists()]
+    env["PATH"] = ":".join([str(nobin), *path])
+    (kit / ".lockdir").mkdir()
+    holder = subprocess.Popen(["sleep", "30"])
+    try:
+        (kit / ".lockdir" / "pid").write_text(str(holder.pid))
+        subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    finally:
+        holder.kill()
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert ">>> STOPPED: another apply/rollback from this kit is still running" in text, text
+    assert not [c for c in log.read_text().splitlines() if c.startswith(("cp ", "restart"))] if log.exists() else True
+
+
+def test_without_flock_a_dead_owners_lock_is_taken_over(tmp_path: pathlib.Path):
+    """The lock folder names a pid that no longer runs (apply killed): the next apply goes ahead.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    env["PATH"] = ":".join(p for p in env["PATH"].split(":") if not (pathlib.Path(p) / "flock").exists())
+    (kit / ".lockdir").mkdir()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (kit / ".lockdir" / "pid").write_text(str(dead.pid))
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert "still running" not in text, text
+    assert "a previous apply was interrupted" in text, text
+    assert not (kit / ".lockdir").exists()
+
+
+def test_the_container_is_found_by_its_host_port_not_its_inner_port(tmp_path: pathlib.Path):
+    """`docker ps --filter publish=7862` matches the container side; the API is the one bound to host 7862.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "check", STUB_CODE="a29522e", CONTAINER="", STUB_PS=r"idb other-app\nida traffic\n")
+    assert "the API runs in Docker container traffic" in out, out
+    assert not [c for c in calls if c.startswith("exec") and "other-app" in c], calls
+
+
+def test_live_unrelated_pid_in_a_stale_lock_does_not_block(tmp_path: pathlib.Path):
+    """After a reboot the lock's pid can belong to another program: its lock is taken over.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    env["PATH"] = ":".join(p for p in env["PATH"].split(":") if not (pathlib.Path(p) / "flock").exists())
+    holder = subprocess.Popen(["sleep", "30"])
+    proc = tmp_path / "proc" / str(holder.pid)
+    proc.mkdir(parents=True)
+    (proc / "cmdline").write_bytes(b"sleep\x0030\x00")
+    env["SITE_PROC"] = str(tmp_path / "proc")
+    (kit / ".lockdir").mkdir()
+    (kit / ".lockdir" / "pid").write_text(str(holder.pid))
+    try:
+        subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    finally:
+        holder.kill()
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert "still running" not in text and "a previous apply was interrupted" in text, text
+
+
+def test_a_rollback_that_ends_unhealthy_says_the_api_was_changed(tmp_path: pathlib.Path):
+    """Backup copied in and restarted, /health then fails: the end says HAD changed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    (kit / "backups" / "20261214-000000" / "COMPLETE").write_text("")
+    env.update(STUB_UNHEALTHY="1", SITE_HEALTH_WAIT="2")
+    r = subprocess.run(["bash", str(kit / "site.sh"), "rollback"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("rollback-*.log"))
+    assert r.returncode != 0 and ">>> STOPPED: the backup is restored, but /health does not answer" in text, text
+    assert "HAD changed the API" in text, text
+
+
+def test_a_pending_backup_of_a_container_that_is_gone_is_set_aside(tmp_path: pathlib.Path):
+    """The interrupted update's container no longer exists: its backup can't block every apply.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="other")
+    env["STUB_GONE"] = "other"
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    old = kit / "backups" / "20261214-000000"
+    assert "container 'other' of the interrupted update" in text and "no longer exists" in text, text
+    assert (old / "OBSOLETE_container_gone").exists() and not (old / "IN_PROGRESS").exists()
+    assert not [c for c in log.read_text().splitlines() if "20261214-000000" in c]
+
+
+def test_check_with_an_interrupted_update_and_a_full_disk_is_not_ready(tmp_path: pathlib.Path):
+    """Finishing an interrupted update ends in a new backup: a full disk means no recommendation.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    d = _no_disk(tmp_path)
+    env["PATH"] = f"{d}:{env['PATH']}"
+    env.pop("SITE_DETACHED")
+    r = subprocess.run(["bash", str(kit / "site.sh"), "check"], env=env, capture_output=True, text=True, timeout=60,
+                       stdin=subprocess.DEVNULL)
+    assert "not enough disk space for the backup" in r.stdout and ">>> READY" not in r.stdout, r.stdout
+    env["SITE_DETACHED"] = "1"
+    subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("apply-*.log"))
+    assert ">>> STOPPED: not enough disk space" in text and "Nothing was changed" in text, text
+    assert not [c for c in log.read_text().splitlines() if c.startswith(("cp ", "restart"))]
+
+
+def test_restoring_a_backup_keeps_the_app_folder_owner_and_mode(tmp_path: pathlib.Path):
+    """put_tree (rollback, automatic restore) must not copy the backup folder's mode onto the app folder.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    gnu = {n: shutil.which(f"g{n}") for n in ("cp", "stat", "chown", "chmod")}
+    if not all(gnu.values()) or os.path.realpath(gnu["cp"]).endswith("git"):
+        pytest.skip("needs GNU coreutils (gcp, gstat, gchown, gchmod)")
+    shims = tmp_path / "gnu"
+    shims.mkdir()
+    for n, p in gnu.items():
+        (shims / n).symlink_to(p)
+    app, code = tmp_path / "app", tmp_path / "bk" / "code"
+    app.mkdir()
+    code.mkdir(parents=True)
+    (code / "main.py").write_text("old")
+    app.chmod(0o750)
+    code.chmod(0o755)
+    text = SITE.read_text()
+    funcs = "".join(re.search(rf"^{n}\(\) \{{.*?^\}}\n", text, re.S | re.M).group(0) for n in ("asowner", "put_tree")) + re.search(r"^set_mode\(\) .*\n", text, re.M).group(0)
+    script = f'INSTALL_KIND=native APPDIR="{app}"\n{funcs}put_tree "{code}"'
+    subprocess.run(["bash", "-c", script], env={**os.environ, "PATH": f"{shims}:{os.environ['PATH']}"}, check=True)
+    assert oct(app.stat().st_mode & 0o777) == "0o750"
+    assert (app / "main.py").read_text() == "old"
+
+
+def test_after_a_sudo_run_a_plain_run_says_to_use_sudo_again(tmp_path: pathlib.Path):
+    """kit/.lock left root-owned by `sudo bash kit/run.sh apply`: say so, not "another apply is running".
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    if os.geteuid() == 0:
+        pytest.skip("root can write anything")
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    (kit / ".lock").write_text("")
+    (kit / ".lock").chmod(0o444)
+    env["SITE_ME"] = "bash kit/run.sh"
+    r = subprocess.run(["bash", str(kit / "site.sh"), "rollback"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "an earlier run used sudo" in r.stdout and "sudo bash kit/run.sh rollback" in r.stdout, r.stdout
+    assert "still running" not in r.stdout + r.stderr
+
+
+def test_health_check_ignores_proxy_settings_in_the_container(tmp_path: pathlib.Path):
+    """Docker can inject http_proxy; /health on 127.0.0.1 must still be read directly.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    import http.server
+    import sys
+    import threading
+
+    class Health(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"status":"healthy"}')
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Health)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    body = re.search(r'^health\(\) \{\n  inapp "\$PY" -c "\n(.*?)"\n\}', SITE.read_text(), re.S | re.M).group(1)
+    code = body.replace("$INNER_PORT", str(srv.server_port))
+    env = {**os.environ, "http_proxy": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "no_proxy": "", "NO_PROXY": ""}
+    try:
+        r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=30)
+    finally:
+        srv.shutdown()
+    assert r.returncode == 0 and "healthy" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_failed_systemd_reload_after_the_unit_is_written_says_the_api_was_changed(tmp_path: pathlib.Path):
+    """The unit file is in /etc/systemd/system when daemon-reload fails: STOPPED must not say nothing changed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    src = SITE.read_text()
+    msgs = "".join(re.search(rf"^{n}\(\) .*\n", src, re.M).group(0) for n in ("die", "changed"))
+    a = src.index("BOOT_DIR=")
+    fns = src[a : src.index("\n}\n", src.index("install_systemd() {")) + 3]
+    unitf = tmp_path / "traffic-ai-api.service"
+    home = tmp_path / "home"
+    home.mkdir()
+    script = "WROTE=0; LOG=/dev/null\n" + msgs + fns + (
+        f'UNITF="{unitf}"; SUDO=""\n'
+        "say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }\n"
+        "listen_pids() { :; }; port_busy() { return 0; }\n"
+        'systemctl() { [ "$1" != daemon-reload ]; }\n'
+        "restart_native() { :; }\n"
+        'install() { cp "${@: -2:1}" "${@: -1}"; }\n'
+        'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
+        "KIT=/kit; APPDIR=/srv/api; PORT=7862; INSTALL_KIND=native\n"
+        'install_systemd || die "$PROBLEM"\n'
+    )
+    r = subprocess.run(["bash", "-c", script], env={**os.environ, "HOME": str(home)}, capture_output=True, text=True)
+    assert unitf.exists(), r.stdout + r.stderr
+    assert "HAD changed" in r.stdout and "Nothing was changed" not in r.stdout, r.stdout + r.stderr
+
+
+def test_an_automatic_rollback_after_the_new_code_died_starts_the_container_before_cleaning_up(tmp_path: pathlib.Path):
+    """New code exits at start: docker exec cannot run in a stopped container, so restore starts it first.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(tmp_path, "apply", STUB_CODE="a29522e", STUB_DIES="1", SITE_HEALTH_WAIT="2")
+    assert ">>> ROLLED BACK" in out, out
+    assert "start id-new" in calls, calls
+    after = calls[calls.index("start id-new"):]
+    assert [c for c in after if c.startswith("exec") and "rm -rf .site_new" in c], calls
+
+
+def test_a_stopped_container_rollback_puts_back_the_recorded_folder_owner_and_mode(tmp_path: pathlib.Path):
+    """The copy into a stopped container already changed the folder: the mode comes from the backup, not the live folder.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
+    b = kit / "backups" / "20261214-000000"
+    (b / "IN_PROGRESS").unlink()
+    (b / "COMPLETE").write_text("")
+    (b / "app_mode").write_text("1000:1000 750\n")
+    env["STUB_STATE"] = "false"
+    subprocess.run(["bash", str(kit / "site.sh"), "rollback"], env=env, capture_output=True, text=True, timeout=60)
+    text = "".join(p.read_text() for p in (kit / "logs").glob("rollback-*.log"))
+    calls = log.read_text().splitlines()
+    assert [c for c in calls if c.startswith("exec") and "chown 1000:1000 . && chmod 750 ." in c], calls
+    assert "is the last backup" in text and "was not finished" not in text, text
+
+
+def test_check_on_a_stopped_container_with_a_cut_off_update_names_the_way_out(tmp_path: pathlib.Path):
+    """After a cut-off apply and a reboot the container is exited: check says apply or rollback, not "ask Claude".
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    env.pop("SITE_DETACHED")
+    env.update(STUB_STATUS="exited", STUB_STATE="false", SITE_ME="bash kit/run.sh")
+    for mode in ("check", "status"):
+        r = subprocess.run(["bash", str(kit / "site.sh"), mode], env=env, capture_output=True, text=True, timeout=60,
+                           stdin=subprocess.DEVNULL)
+        assert "To finish it: bash kit/run.sh apply" in r.stdout, (mode, r.stdout)
+        assert "bash kit/run.sh rollback" in r.stdout and "ask Claude" not in r.stdout, (mode, r.stdout)
+
+
+def test_status_while_a_detached_apply_runs_says_wait(tmp_path: pathlib.Path):
+    """README step 5 after an SSH drop: status during a running apply says so instead of "API not found".
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    if not shutil.which("flock"):
+        pytest.skip("needs flock")
+    kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
+    env.pop("SITE_DETACHED")
+    env.update(STUB_STATUS="exited", STUB_STATE="false", SITE_ME="bash kit/run.sh")
+    (kit / ".lock").write_text("")
+    holder = subprocess.Popen(["flock", str(kit / ".lock"), "sleep", "30"])
+    try:
+        import time
+        time.sleep(1)
+        r = subprocess.run(["bash", str(kit / "site.sh"), "status"], env=env, capture_output=True, text=True, timeout=60)
+    finally:
+        holder.kill()
+    assert ">>> WAIT: an apply or rollback from this kit is still running" in r.stdout, r.stdout
+    assert "ask Claude" not in r.stdout, r.stdout

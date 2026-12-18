@@ -42,9 +42,15 @@ NẾU THẤY
   ">>> STOPPED ... Nothing was changed"
                               đọc lý do, làm theo lệnh được in ra, rồi
                               chạy lại bước 3
-  "ROLLBACK" hoặc "ROLLED BACK"
-                              bản cũ đã được khôi phục và đang chạy;
+  "ROLLED BACK"               bản cũ đã được khôi phục và đang chạy;
                               mang file kết quả về
+  "ROLLBACK DID NOT COME BACK HEALTHY"
+                              API đang ngừng: chạy
+                              bash kit/run.sh rollback
+                              rồi mang kit/logs/ về
+  "This step HAD changed the API"
+                              chạy bash kit/run.sh rollback, rồi mang
+                              kit/logs/ về
   "[WARN] running code: <commit>, not @BASE@"
                               máy chủ chạy một phiên bản khác của repo;
                               vẫn cập nhật được và DONE ghi commit đó.
@@ -52,6 +58,10 @@ NẾU THẤY
   "not enough disk space"     giải phóng chỗ trong thư mục nó nêu, hoặc
                               chép thư mục sang ổ lớn hơn
   "NO OPTION I CAN RECOMMEND" chọn "Do nothing"; mang file kết quả về
+  ">>> WAIT"                  apply hoặc rollback vẫn đang chạy (sau khi
+                              mất SSH): vài phút sau chạy lại
+                              bash kit/run.sh status
+  "NO SAFE OPTION"            không thay đổi gì; mang kit/logs/ về
   "ALREADY INSTALLED"         không cần làm gì; nó cũng in >>> DONE
   "NOTE GPU lock: not shared" bình thường, xem GIỚI HẠN bên dưới
   Trường hợp khác: không tự xử lý. Mang kit/logs/ về.
@@ -71,7 +81,10 @@ THAY ĐỔI GÌ
          thêm runtime.env và DEPLOYED_VERSION
   Sao lưu: main.py, utils/, tracking/ (gồm weights, khoảng 60 MB) vào
          kit/backups/ trước; dừng nếu ổ đĩa không đủ chỗ
+         (trừ script probe: nó ở lại sau rollback, không được dùng)
   Giữ:   image, weights, volume, tham số chạy, cấu hình container
+         (lựa chọn có ghi "docker update --restart" còn đặt restart
+         policy thành unless-stopped; rollback giữ nguyên thiết lập đó)
   Sau đó: model rời GPU sau 60 giây rảnh, nên request đầu tiên sau
          khi nghỉ phải chờ nạp model (37 giây trên box 222)
 
