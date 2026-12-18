@@ -148,9 +148,11 @@ def test_base_and_known_code_identify_the_base(built: pathlib.Path):
     ).stdout
     assert twin["main.py"] == hashlib.sha256(blob).hexdigest()
     assert "utils/traffic_analysis.py" in twin and "utils/gpu_admission.py" not in twin
+    assert "tracking/sort.py" in twin and "tracking/deep_sort/deep_sort.py" in twin
+    assert not [p for p in twin if p.startswith("tracking/") and not p.endswith(".py")], twin
     assert {c for c, _, _ in rows} >= {
         "a29522e",
-        _git("log", "-1", "--format=%h", "--abbrev=7", "--", "main.py", "utils"),
+        _git("log", "-1", "--format=%h", "--abbrev=7", "--", "main.py", "utils", "tracking"),
     }
 
 

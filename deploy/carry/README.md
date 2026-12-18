@@ -17,10 +17,18 @@ bash ~/.claude/skills/carry/scripts/verify_carry.sh --repo . dist/<name>.zip
 scripts always come from the working tree, which must be committed.
 
 - **Which code runs.** c09's version is inferred, not read, so `kit/known_code.txt` lists the
-  sha256 of every `main.py`/`utils/` file of each commit that changed one. The kit installs the
-  paths in `deploy/code_paths.txt` (main.py, utils/, the `.py` files of tracking/); the server keeps its own tracking weights. `check` and `apply`
-  name the matching commit (`kit/identify_commit.py` does the matching): the base (or `BASE`'s twin with the same code) goes ahead, another
-  commit of this repo gets a warning, anything else stops before a change.
+  sha256 of every `main.py`, `utils/` and `tracking/**/*.py` file of each commit that changed
+  one. The kit installs the paths in `deploy/code_paths.txt` (the same set); the server keeps
+  its own tracking weights. `check` and `apply` name the matching commit
+  (`kit/identify_commit.py`): the base (or its twin with the same code) goes ahead; another
+  commit of this repo gets a warning and the DONE line names that commit; anything else stops
+  before a change.
+- **Backup and disk.** `apply` stops before the backup unless the kit's disk holds main.py,
+  utils/ and tracking/ (weights included) plus 20 MB. A backup that fails halfway is deleted;
+  a finished one gets a `COMPLETE` marker, and `rollback` only restores complete backups.
+- **Stopped container.** When the container is stopped (new code died at start, or a reboot
+  cut an apply off), `rollback` and a resumed `apply` copy the backup into the stopped
+  container with `docker cp`, start it, and go on.
 - **Packages.** The build stops unless every dependency line new since `<base>` is already
   pinned, at an accepted version, in `<base>`'s `uv.lock`. On site, `apply` also imports the
   new code with the API's own python before it touches anything.

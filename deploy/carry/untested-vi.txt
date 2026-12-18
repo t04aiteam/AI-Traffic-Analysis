@@ -4,3 +4,4 @@ nhu cầu GPU của fast-plate-ocr: 300 MiB là ước lượng, chưa đo
 khóa GPU dùng chung với audio-api và chi-ban (cần mount -v)
 CUDA của image so với driver c09 (image trên box 222 chỉ có CPU)
 model rời GPU về 0 MiB trên L40: bash kit/run.sh probe
+gói python trên c09: box 222 có gói của f534a0d; check thử import

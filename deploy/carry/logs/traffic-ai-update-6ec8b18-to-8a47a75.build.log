@@ -1,0 +1,62 @@
+build traffic-ai-update-6ec8b18-to-8a47a75 (2026-12-17 22:39:15)
+new in requirements.txt: httpx>=0.28.1; 6ec8b18's uv.lock already pins httpx 0.28.1
+uv.lock: every package 8a47a75 pins is pinned the same at 6ec8b18
+on site, apply also imports the new code with the API's own python before changing anything
+PACKAGES OK
+known code: 81 commits; base 6ec8b18 = a29522e
+kit id 0c121bec4f52f31b2df54286f7594d8883d71f3fa89eb0dd15b34333ee48da47
+kit: dist/traffic-ai-update-6ec8b18-to-8a47a75/kit (744 KB)
+  ./main.py
+  ./runtime.env
+  ./tracking/sort.py
+  ./tracking/tracker_kind.py
+  ./tracking/deep_sort/__init__.py
+  ./tracking/deep_sort/deep_sort.py
+  ./tracking/deep_sort/deep/__init__.py
+  ./tracking/deep_sort/deep/test.py
+  ./tracking/deep_sort/deep/model.py
+  ./tracking/deep_sort/deep/feature_extractor.py
+  ./tracking/deep_sort/deep/train.py
+  ./tracking/deep_sort/deep/evaluate.py
+  ./tracking/deep_sort/deep/original_model.py
+  ./tracking/deep_sort/sort/detection.py
+  ./tracking/deep_sort/sort/track.py
+  ./tracking/deep_sort/sort/linear_assignment.py
+  ./tracking/deep_sort/sort/__init__.py
+  ./tracking/deep_sort/sort/preprocessing.py
+  ./tracking/deep_sort/sort/iou_matching.py
+  ./tracking/deep_sort/sort/tracker.py
+  ./tracking/deep_sort/sort/nn_matching.py
+  ./tracking/deep_sort/sort/kalman_filter.py
+  ./tracking/utils/json_logger.py
+  ./tracking/utils/log.py
+  ./tracking/utils/evaluation.py
+  ./tracking/utils/tools.py
+  ./tracking/utils/io.py
+  ./tracking/utils/__init__.py
+  ./tracking/utils/parser.py
+  ./tracking/utils/asserts.py
+  ./tracking/utils/draw.py
+  ./tracking/bytetrack/adapter.py
+  ./tracking/bytetrack/matching.py
+  ./tracking/bytetrack/byte_tracker.py
+  ./tracking/bytetrack/basetrack.py
+  ./tracking/bytetrack/kalman_filter.py
+  ./scripts/gpu_residency_probe.py
+  ./utils/gpu_admission.py
+  ./utils/ppocr_configs.yaml
+  ./utils/__init__.py
+  ./utils/plate_router.py
+  ./utils/ocr.py
+  ./utils/runtime_env.py
+  ./utils/sr.py
+  ./utils/utils.py
+  ./utils/plate_burst.py
+  ./utils/defaults.py
+  ./utils/traffic_analysis.py
+  ./utils/idle_worker.py
+  ./utils/fusion_client.py
+  ./utils/progress.py
+  ./utils/serialized.py
+  ./utils/idle_model.py
+  ./utils/plate_text.py

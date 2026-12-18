@@ -54,7 +54,12 @@ say()  { printf '%s\n' "$*"; }
 ok()   { printf '  [ OK ] %s\n' "$*"; }
 bad()  { printf '  [FAIL] %s\n' "$*"; }
 die()  { printf '\n>>> STOPPED: %s\n>>> Nothing was changed by this step. Log: %s\n' "$*" "$LOG"; exit 1; }
-carry_done() { [ -f "$KIT/CARRY" ] && say ">>> DONE: $(head -1 "$KIT/CARRY")"; return 0; }
+changed() { printf '\n>>> STOPPED: %s\n>>> This step HAD changed the API before it stopped: bring back this log and ask Claude. Log: %s\n' "$*" "$LOG"; exit 1; }
+carry_done() {
+  [ -f "$KIT/CARRY" ] || return 0
+  local c; c="$(head -1 "$KIT/CARRY")"
+  if [ "${CODE_KIND:-}" = known ]; then say ">>> DONE: traffic-ai $CODE -> ${c##* } (this kit was made for $BASE_NAME)"; else say ">>> DONE: $c"; fi
+}
 CODE=""; CODE_KIND=""; BASE_NAME=""; CUDA_PROBLEM=""
 
 usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -282,7 +287,9 @@ survey() {
   [ "$found" = 1 ] || say "    none"
   boot_report
   if command -v docker >/dev/null; then
-    say "  Running containers:"; docker ps --format '    {{.Names}}  {{.Image}}  {{.Ports}}' 2>/dev/null || say "    (docker not usable)"
+    say "  Containers publishing port $PORT (others on this host are not listed):"
+    docker ps -a --filter "publish=$PORT" --format '    {{.Names}}  {{.Image}}  {{.Status}}' 2>/dev/null || say "    (docker not usable)"
+    say "  other containers running: $(docker ps -q 2>/dev/null | wc -l | tr -d ' ') in total"
   else say "  Docker: not installed"; fi
 }
 
@@ -307,12 +314,32 @@ adopt_native_backup() {
   say "  the API is not running; using the folder recorded in $b: $APPDIR"
 }
 
+adopt_docker_backup() {
+  local b="$1" id name appdir
+  id="$(cat "$b/container_id" 2>/dev/null)"; name="$(cat "$b/container" 2>/dev/null)"
+  [ -n "$id" ] && [ -n "$name" ] && command -v docker >/dev/null || return 1
+  [ "$(docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null)" = false ] || return 1
+  appdir="$(docker inspect -f '{{.Config.WorkingDir}}' "$id")"; appdir="${appdir:-/app}"
+  case "$appdir" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  say "  container $name is stopped and $b was not finished: copying its backed-up code back, then starting it"
+  docker cp "$b/code/." "$id:$appdir/" || changed "could not copy the backup into the stopped container $name"
+  docker start "$id" >/dev/null || changed "the backed-up code is back in $name, but starting it failed"
+  CONTAINER="$name"; PROBLEM=""
+  find_docker || changed "$name is started with its backed-up code, but: $PROBLEM"
+}
+
+latest_backup() {  # newest backup that finished (COMPLETE); a backup cut off by a full disk is skipped
+  local d last=""; for d in "$KIT"/backups/*/; do [ -f "${d}COMPLETE" ] && last="${d%/}"; done; printf '%s' "$last"
+}
 need_api() { detect_install_kind && return 0
-  if [ -z "$PROBLEM" ] && { [ "$MODE" = rollback ] || [ "$MODE" = apply ]; }; then
+  local saved="$PROBLEM"
+  if { [ -z "$PROBLEM" ] || case "$PROBLEM" in *" is not running") true ;; *) false ;; esac; } && { [ "$MODE" = rollback ] || [ "$MODE" = apply ]; }; then
     local b="" m; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && b="${m%/IN_PROGRESS}"; done
-    [ -z "$b" ] && [ "$MODE" = rollback ] && { b="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; b="${b%/}"; }
+    [ -z "$b" ] && [ "$MODE" = rollback ] && b="$(latest_backup)"
+    [ -n "$b" ] && adopt_docker_backup "$b" && return 0
     [ -n "$b" ] && adopt_native_backup "$b" && return 0
   fi
+  PROBLEM="$saved"
   [ -n "$PROBLEM" ] || { survey; PROBLEM="the API was not found on port $PORT (not a container, not a program on this host). If it uses another port: PORT=<port> $ME $MODE ; otherwise bring back this log and ask Claude."; }; die "$PROBLEM"; }
 
 inapp() {
@@ -332,7 +359,7 @@ put_tree() {
 }
 fix_owner() {
   if [ "$INSTALL_KIND" = docker ]; then
-    asowner "o=\$(stat -c %u:%g '$APPDIR'); chown -R \$o main.py utils tracking scripts runtime.env DEPLOYED_VERSION 2>/dev/null; true"
+    asowner "o=\$(stat -c %u:%g '$APPDIR'); chown -R \$o main.py utils runtime.env DEPLOYED_VERSION 2>/dev/null; find tracking scripts -name '*.py' -exec chown \$o {} + 2>/dev/null; true"
   fi
 }
 unpack_new() {
@@ -345,6 +372,13 @@ try: t.extractall(sys.argv[2], filter='data')
 except TypeError: t.extractall(sys.argv[2])" "$KIT/code.tar" "$APPDIR/.site_new" || return 1
   fi
   asowner "chmod -R a+rX .site_new"
+}
+
+container_gpu_mib() {  # MiB on the GPU held by the container's processes; fails without nvidia-smi
+  local pids rows
+  rows="$(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits 2>/dev/null)" || return 1
+  pids=" $(docker top "$CONTAINER_ID" -eo pid 2>/dev/null | awk 'NR > 1 { printf "%s ", $1 }')"
+  printf '%s\n' "$rows" | awk -F', *' -v p="$pids" 'index(p, " " $1 " ") { s += $2 } END { print s + 0 }'
 }
 
 health() {
@@ -702,13 +736,13 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   if [ "$INSTALL_KIND" = docker ]; then
     say "  Container GPU access: $(docker inspect -f '{{json .HostConfig.DeviceRequests}}' "$CONTAINER_ID")"
     say "  Container env (no secrets printed):"
-    docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID" | grep -E '^(ALPR_DEVICE|MODEL_|CUDA_VISIBLE|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed 's/^/    /'
+    docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID" | grep -E '^(ALPR_DEVICE|MODEL_[A-Z0-9_]*|CUDA_VISIBLE_DEVICES|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST)=' | sed -E 's/^([^=]*(KEY|TOKEN|SECRET|PASS)[^=]*)=.*/\1=***/; s/^/    /'
   fi
   say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
   reboot_report
   gpu_lock_report
   cuda_report
-  last_backup="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; last_backup="${last_backup%/}"
+  last_backup="$(latest_backup)"
   pending=""; for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && pending="${M%/IN_PROGRESS}"; done
 
   option_texts=(); option_actions=(); REC=0; WHY=""
@@ -815,11 +849,35 @@ if [ "$MODE" = probe ]; then
   inapp test -f scripts/gpu_residency_probe.py || die "probe not installed; run the update first"
   mkdir -p "$KIT/reports"; out="probe-$TS.json"
   result=0
-  inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "$PY" scripts/gpu_residency_probe.py --api-port "$INNER_PORT" --out "/tmp/$out" || { bad "probe reported failures (see above)"; result=1; }
+  probe_cmd=("$PY" scripts/gpu_residency_probe.py --api-port "$INNER_PORT" --out "/tmp/$out")
+  if [ "$INSTALL_KIND" = docker ]; then
+    # A container often hides its GPU PIDs, so its GPU memory is read here: host nvidia-smi
+    # rows whose PID belongs to the container (the host PIDs from docker top).
+    gpu_log="$KIT/reports/probe-$TS.gpu.txt"; : > "$gpu_log"
+    inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "${probe_cmd[@]}" --gpu-from-host &
+    probe_pid=$!
+    peak=0
+    while kill -0 "$probe_pid" 2>/dev/null; do
+      mib="$(container_gpu_mib)" || mib=""
+      printf '%s %s\n' "$(date +%s)" "${mib:-?}" >> "$gpu_log"
+      case "$mib" in ''|*[!0-9]*) ;; *) [ "$mib" -gt "$peak" ] && peak="$mib" ;; esac
+      sleep 2
+    done
+    wait "$probe_pid" || { bad "probe reported failures (see above)"; result=1; }
+    sleep 5
+    idle_mib="$(container_gpu_mib)" || idle_mib=""
+    printf '%s %s idle\n' "$(date +%s)" "${idle_mib:-?}" >> "$gpu_log"
+    if [ -z "$idle_mib" ]; then bad "host nvidia-smi gave no GPU process list; GPU memory of $CONTAINER_NAME not measured"; result=1
+    elif [ "$peak" -le 0 ]; then bad "no GPU memory seen for $CONTAINER_NAME while busy (is it on the GPU? ALPR_DEVICE)"; result=1
+    elif [ "$idle_mib" -ne 0 ]; then bad "GPU memory of $CONTAINER_NAME: peak $peak MiB while busy, still $idle_mib MiB when idle (must be 0)"; result=1
+    else ok "GPU memory of $CONTAINER_NAME: peak $peak MiB while busy, 0 MiB when idle"; fi
+    ok "GPU timeline: $gpu_log"
+  else
+    inapp sh -c 'if command -v timeout >/dev/null; then exec timeout "$@"; else shift; exec "$@"; fi' sh 900 "${probe_cmd[@]}" || { bad "probe reported failures (see above)"; result=1; }
+  fi
   get_file "/tmp/$out" "$KIT/reports/$out" && ok "report: $KIT/reports/$out  (bring this file back)"
   asowner "rm -f '/tmp/$out'"
-  # A container often hides its GPU PIDs from nvidia-smi: list both sides so they can be matched.
-  if [ "$INSTALL_KIND" = docker ]; then say "  processes in container $CONTAINER_NAME (docker top):"; docker top "$CONTAINER_ID" 2>&1 | sed 's/^/    /'; fi
+  if [ "$INSTALL_KIND" = docker ]; then say "  processes in container $CONTAINER_NAME (docker top, host PID and name only):"; docker top "$CONTAINER_ID" -eo pid,comm 2>&1 | sed 's/^/    /'; fi
   say "  GPU processes on the host (nvidia-smi):"
   (nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader 2>/dev/null || say "nvidia-smi not available") | sed 's/^/    /'
   exit "$result"
@@ -847,13 +905,13 @@ fi
 
 if [ "$MODE" = rollback ]; then
   need_api
-  B="$(ls -1d "$KIT"/backups/*/ 2>/dev/null | tail -1)"; B="${B%/}"
+  B="$(latest_backup)"
   for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && B="${M%/IN_PROGRESS}"; done
   [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups"
   [ "$(cat "$B/container")" = "$INSTALL_OWNER" ] || die "backup $B is for $(cat "$B/container"), not $INSTALL_OWNER"
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B"
-  restore_backup "$B" || die "could not copy the backup back"
+  restore_backup "$B" || changed "could not copy the whole backup back; run: $ME rollback again"
   if wait_healthy 300; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"; exit 0; fi
   bad "restored, but /health does not answer. Look at: ${CONTAINER_ID:+docker logs --tail 100 $CONTAINER_NAME}${APP_PID:+the API output in $(cat "$B/launch.out" 2>/dev/null)}"; exit 1
 fi
@@ -872,7 +930,7 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
     mv "$M" "$P/OBSOLETE_container_recreated"; continue
   fi
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
-  restore_backup "$P" && wait_healthy 300 || die "could not restore the interrupted update's backup; run: $ME rollback"
+  restore_backup "$P" && wait_healthy 300 || changed "could not restore the interrupted update's backup; run: $ME rollback"
   rm -f "$M"; ok "old code restored and healthy"
 done
 running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
@@ -888,17 +946,26 @@ if ! health >/dev/null; then
   say "  [WARN] API is not healthy before the update; going ahead because you chose to"
 else ok "API healthy before update"; fi
 
+need_kb="$(inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }')"
+need_kb=$(( need_kb + 20480 ))
+free_kb="$(df -Pk "$KIT" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+case "$free_kb" in ''|*[!0-9]*) say "  [WARN] could not read the free disk space of $KIT; the backup needs about $(( need_kb / 1024 )) MB" ;;
+  *) [ "$free_kb" -ge "$need_kb" ] || die "not enough disk space for the backup: $(( free_kb / 1024 )) MB free in $KIT, needs about $(( need_kb / 1024 )) MB (main.py, utils/, tracking/ with its weights). Free some space or copy the kit to a bigger disk"
+     ok "disk space for the backup: $(( free_kb / 1024 )) MB free, needs about $(( need_kb / 1024 )) MB" ;;
+esac
 B="$KIT/backups/$TS"; mkdir -p "$B/code"
+backup_failed() { rm -rf "$B"; die "$1"; }
 printf '%s' "$INSTALL_OWNER" > "$B/container"
 printf '%s' "$INSTALL_OWNER_ID" > "$B/container_id"
-save_launch "$B" || die "could not record how the API was started"
+save_launch "$B" || backup_failed "could not record how the API was started"
 get_file "$APPDIR/main.py" "$B/code/main.py" && get_file "$APPDIR/utils" "$B/code/utils" \
   && { inapp test ! -d tracking || get_file "$APPDIR/tracking" "$B/code/tracking"; } \
-  || die "could not back up the running code"
-if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runtime.env"
+  || backup_failed "could not back up the running code (disk full?)"
+if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runtime.env" || backup_failed "could not back up runtime.env"
 else : > "$B/no_runtime_env"; fi
-inapp test -f DEPLOYED_VERSION && get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION"
-[ -s "$B/code/main.py" ] || die "backup is empty"
+if inapp test -f DEPLOYED_VERSION; then get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION" || backup_failed "could not back up DEPLOYED_VERSION"; fi
+[ -s "$B/code/main.py" ] || backup_failed "backup is empty"
+: > "$B/COMPLETE"
 : > "$B/IN_PROGRESS"
 ok "backup of running code: $B"
 

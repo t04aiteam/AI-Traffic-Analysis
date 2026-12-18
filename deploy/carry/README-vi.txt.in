@@ -1,8 +1,9 @@
 CẬP NHẬT TRAFFIC-AI @BASE@ -> @HEAD@ (đóng gói @DATE@)
 ==========================================================
 
-DỪNG (STOP) nếu máy chủ không chạy traffic-ai @BASE@. Khi đó không cài
-bản này. Chạy "bash kit/run.sh check" và mang về kết quả cùng kit/logs/.
+DỪNG (STOP) nếu check báo code đang chạy không thuộc repo này (bị sửa
+trên máy chủ). Phiên bản khác của repo này vẫn được, xem bên dưới.
+Chạy "bash kit/run.sh check" và mang về kết quả cùng kit/logs/.
 Lệnh check cho biết code đang chạy. "running code: a29522e" là đúng:
 @BASE@ chỉ sửa tài liệu, code của nó là code của a29522e.
 
@@ -11,7 +12,8 @@ CẦN MANG THEO
   @NAME@.zip.sha256 mã kiểm tra
 
 TRƯỚC KHI ĐI
-  - Máy chủ phải chạy traffic-ai @BASE@ (hồ sơ site: 2026-12-16).
+  - Dự kiến máy chủ chạy traffic-ai @BASE@ (suy ra; hồ sơ site
+    2026-12-16). Lệnh check xác nhận.
   - Đã chạy thử trên box @BOX@ ngày @REHEARSED@: cài, kiểm tra,
     hoàn tác, chạy lại.
   - Kiểm tra tại site (máy chạy thử không kiểm tra được):
@@ -45,8 +47,10 @@ NẾU THẤY
                               mang file kết quả về
   "[WARN] running code: <commit>, not @BASE@"
                               máy chủ chạy một phiên bản khác của repo;
-                              vẫn cập nhật được. Ghi commit đó vào
-                              kit/notes.txt
+                              vẫn cập nhật được và DONE ghi commit đó.
+                              Ghi commit đó vào kit/notes.txt
+  "not enough disk space"     giải phóng chỗ trong thư mục nó nêu, hoặc
+                              chép thư mục sang ổ lớn hơn
   "NO OPTION I CAN RECOMMEND" chọn "Do nothing"; mang file kết quả về
   "ALREADY INSTALLED"         không cần làm gì; nó cũng in >>> DONE
   "NOTE GPU lock: not shared" bình thường, xem GIỚI HẠN bên dưới
@@ -62,8 +66,11 @@ MANG VỀ
   status" sau đó để đưa nó vào file kết quả.
 
 THAY ĐỔI GÌ
-  Thay:  main.py, utils/, scripts/gpu_residency_probe.py trong /app
-         của container; thêm runtime.env và DEPLOYED_VERSION
+  Thay:  main.py, utils/, các file .py của tracking/ và
+         scripts/gpu_residency_probe.py trong /app của container;
+         thêm runtime.env và DEPLOYED_VERSION
+  Sao lưu: main.py, utils/, tracking/ (gồm weights, khoảng 60 MB) vào
+         kit/backups/ trước; dừng nếu ổ đĩa không đủ chỗ
   Giữ:   image, weights, volume, tham số chạy, cấu hình container
   Sau đó: model rời GPU sau 60 giây rảnh, nên request đầu tiên sau
          khi nghỉ phải chờ nạp model (37 giây trên box 222)

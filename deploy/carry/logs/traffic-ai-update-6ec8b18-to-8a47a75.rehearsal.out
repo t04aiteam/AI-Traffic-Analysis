@@ -1,0 +1,95 @@
+setup: carry-rehearse-traffic-ai on 127.0.0.1:17881 from traffic-ai:cpu-f534a0d, running 6ec8b18's main.py and utils/
+  check| == traffic-ai site kit: check  (2026-12-17 15:40:12)
+  check|    kit version: 8a47a75 2026-12-17 fix(carry): disk preflight, stopped-container rollback, host-side GPU probe, interrogate findings
+  check| 
+  check| == What I found
+  check|   [ OK ] the API runs in Docker container carry-rehearse-traffic-ai (image traffic-ai:cpu-f534a0d, code in /app)
+  check|   API python: /app/.venv/bin/python
+  check|   [ OK ] kit files intact (checksums match, checked on host)
+  check|   running version: not installed by this kit before
+  check|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
+  check|   [ OK ] API answers /health
+  check|   GPUs:
+  check|     0, NVIDIA GeForce RTX 3090, 13630 MiB, 24576 MiB
+  check|   Container GPU access: null
+  check|   Container env (no secrets printed):
+  check|     CUDA_VISIBLE_DEVICES=
+  check|     ALPR_DEVICE=cpu
+  check|   Disk free for backups: /dev/mapper/ubuntu--vg-lv--0  936G  841G   49G  95% /
+  check|   [ OK ] after a reboot: Docker restarts it by itself (restart policy: unless-stopped)
+  check|   Started at boot by crontab (@reboot):
+  check|     (no crontab command)
+  check|   systemd services that look related:
+  check|     none
+  check|   NOTE GPU lock: not shared with audio-api and chi-ban (inside the container, /tmp/tts-gpu0.lock is its own file).
+  check|        Each model load still checks free GPU memory first, but it can race another service's load.
+  check|        To share it the next time the container is re-created (this kit never re-creates it):
+  check|          on the host, once: touch /tmp/tts-gpu0.lock && chmod 666 /tmp/tts-gpu0.lock
+  check|          docker run ... -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock ...
+  check|   CUDA: the image names no CUDA_VERSION (a CPU image?); the driver supports up to 12.9
+  check| 
+  check| == Options
+  check|   1) Update to 8a47a75: back up the running code, install, test with an image, undo by itself on failure   <- recommended
+  check|   2) Do nothing now
+  check| 
+  check| >>> RECOMMENDED: 1, because the API is healthy and Docker brings it back after a reboot.
+  check| >>> READY. To do it: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/run.sh   (then pick 1)
+  check| 
+  check| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/results-tntrinamai-20261217-154012.tar.gz
+  apply| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/logs/apply-20261217-154016.log)
+  apply| == traffic-ai site kit: apply  (2026-12-17 15:40:16)
+  apply|    kit version: 8a47a75 2026-12-17 fix(carry): disk preflight, stopped-container rollback, host-side GPU probe, interrogate findings
+  apply|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
+  apply|   [ OK ] kit files intact (checksums match, checked on host)
+  apply|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
+  apply|   CUDA: the image names no CUDA_VERSION (a CPU image?); the driver supports up to 12.9
+  apply|   [ OK ] API healthy before update
+  apply|   [ OK ] disk space for the backup: 49312 MB free, needs about 75 MB
+  apply|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/backups/20261217-154016
+  apply|   [ OK ] new code imports cleanly with the API's python
+  apply|   installing and restarting the API ...
+  apply|   [ OK ] new version answers /health
+  apply|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  apply|   [ OK ] test image read OK
+  apply| 
+  apply| >>> DONE. Running: 8a47a75 2026-12-17 fix(carry): disk preflight, stopped-container rollback, host-side GPU probe, interrogate findings
+  apply| >>> DONE: traffic-ai 6ec8b18 -> 8a47a75
+  apply|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/run.sh rollback
+  apply| 
+  apply| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/results-tntrinamai-20261217-154016.tar.gz
+PASS install
+PASS health
+  rollback| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/logs/rollback-20261217-154131.log)
+  rollback| == traffic-ai site kit: rollback  (2026-12-17 15:41:31)
+  rollback|    kit version: 8a47a75 2026-12-17 fix(carry): disk preflight, stopped-container rollback, host-side GPU probe, interrogate findings
+  rollback|   restoring /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/backups/20261217-154016
+  rollback|   [ OK ] old code is back and healthy
+  rollback| 
+  rollback| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/results-tntrinamai-20261217-154130.tar.gz
+PASS rollback
+  cut off:   installing and restarting the API ...
+  rerun| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/logs/apply-20261217-154233.log)
+  rerun| == traffic-ai site kit: apply  (2026-12-17 15:42:33)
+  rerun|    kit version: 8a47a75 2026-12-17 fix(carry): disk preflight, stopped-container rollback, host-side GPU probe, interrogate findings
+  rerun|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
+  rerun|   [ OK ] kit files intact (checksums match, checked on host)
+  rerun|   a previous apply was interrupted (/home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/backups/20261217-154208); restoring the code it backed up first
+  rerun|   [ OK ] old code restored and healthy
+  rerun|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
+  rerun|   CUDA: the image names no CUDA_VERSION (a CPU image?); the driver supports up to 12.9
+  rerun|   [ OK ] API healthy before update
+  rerun|   [ OK ] disk space for the backup: 49133 MB free, needs about 75 MB
+  rerun|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/backups/20261217-154233
+  rerun|   [ OK ] new code imports cleanly with the API's python
+  rerun|   installing and restarting the API ...
+  rerun|   [ OK ] new version answers /health
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  rerun|   [ OK ] test image read OK
+  rerun| 
+  rerun| >>> DONE. Running: 8a47a75 2026-12-17 fix(carry): disk preflight, stopped-container rollback, host-side GPU probe, interrogate findings
+  rerun| >>> DONE: traffic-ai 6ec8b18 -> 8a47a75
+  rerun|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/run.sh rollback
+  rerun| 
+  rerun| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-8a47a75/traffic-ai-update-6ec8b18-to-8a47a75/kit/results-tntrinamai-20261217-154232.tar.gz
+PASS rerun
+results files: 7

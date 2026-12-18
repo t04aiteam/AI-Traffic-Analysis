@@ -1,7 +1,8 @@
 TRAFFIC-AI UPDATE @BASE@ -> @HEAD@ (built @DATE@)
 ==========================================================
 
-STOP if the server does not run traffic-ai @BASE@. Then do not apply this.
+STOP if check says the running code is not this repo's (edited on the
+server). Another version of this repo is fine: see IF IT SAYS.
 Run "bash kit/run.sh check" and bring home its output and kit/logs/.
 The check names the code it finds. "running code: a29522e" is fine:
 @BASE@ changed only documents, its code is a29522e's.
@@ -11,7 +12,8 @@ WHAT TO BRING
   @NAME@.zip.sha256 its checksum
 
 BEFORE YOU GO
-  - The server must run traffic-ai @BASE@ (site profile: 2026-12-16).
+  - Expected: the server runs traffic-ai @BASE@ (inferred; site profile
+    2026-12-16). check confirms it.
   - Rehearsed on box @BOX@ on @REHEARSED@: install, health, rollback, rerun.
   - Probe on site (the rehearsal box could not test these):
 @PROBE_ITEMS@
@@ -43,8 +45,11 @@ IF IT SAYS
                               bring home the results file
   "[WARN] running code: <commit>, not @BASE@"
                               the server runs another version of this
-                              repo; the update still works. Write the
-                              commit in kit/notes.txt
+                              repo; the update still works and DONE
+                              names that commit. Write it in
+                              kit/notes.txt
+  "not enough disk space"     free space in the folder it names, or
+                              copy the folder to a bigger disk
   "NO OPTION I CAN RECOMMEND" pick "Do nothing"; bring home the results
   "ALREADY INSTALLED"         nothing to do; it also prints >>> DONE
   "NOTE GPU lock: not shared" expected, see LIMITS below
@@ -60,8 +65,11 @@ BRING HOME
   file if you run "bash kit/run.sh status" afterwards.
 
 WHAT IT CHANGES
-  Replaces: main.py, utils/, scripts/gpu_residency_probe.py in the
-            container's /app; adds runtime.env and DEPLOYED_VERSION
+  Replaces: main.py, utils/, the .py files of tracking/ and
+            scripts/gpu_residency_probe.py in the container's /app;
+            adds runtime.env and DEPLOYED_VERSION
+  Backs up: main.py, utils/, tracking/ (with its weights, about 60 MB)
+            into kit/backups/ first; it stops if the disk is too full
   Keeps:    the image, weights, volumes, run flags, container settings
   After it: models leave the GPU after 60 idle seconds, so the first
             request after a pause waits for a load (37 s on box 222)
