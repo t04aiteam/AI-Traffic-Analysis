@@ -1,0 +1,15 @@
+KIT_ID 191e3f225abe8aab38b07f4791458bef494b5ee4abea892651055907d4bfa7ff
+BOX 222
+DATE 2026-12-18
+IMAGE traffic-ai:cpu-f534a0d (prod image of traffic-ai-7862 on box 222, CPU)
+PASS install
+PASS health
+PASS rollback
+PASS rerun
+UNTESTED c09 runs 6ec8b18: inferred from commit dates; check confirms it
+UNTESTED peak VRAM of each model on the L40 (box 222 ran the API on CPU)
+UNTESTED fast-plate-ocr GPU need: 300 MiB is an estimate, not measured
+UNTESTED GPU lock shared with audio-api and chi-ban (needs a -v mount)
+UNTESTED image CUDA against the c09 driver (box 222's image is CPU-only)
+UNTESTED idle unload to 0 MiB on the L40: bash kit/run.sh probe
+UNTESTED c09 python packages: box 222 had f534a0d's; apply tests imports first

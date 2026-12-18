@@ -265,6 +265,8 @@ def test_package_writes_readmes_that_hold_the_contract(built: pathlib.Path):
         assert not re.search(r"@[A-Z_]+@", text)
         assert max(len(line) for line in text.splitlines()) <= 80
         assert "./kit" not in text
+        assert '"ROLLBACK DID NOT COME BACK HEALTHY"' in text and '"ROLLBACK" ' not in text
+        assert '"This step HAD changed the API"' in text
     assert "STOP" in en and "DỪNG" in vi
     pattern = r"bash kit/run\.sh(?: [a-z]+)?"
     commands = set(re.findall(pattern, en))
