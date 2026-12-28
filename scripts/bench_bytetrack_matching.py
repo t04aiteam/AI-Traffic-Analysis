@@ -3,7 +3,7 @@
 Micro: `linear_assignment`, `ious` and `iou_distance` on n x n inputs, the two
 implementations timed in alternating rounds on the same inputs (median and range of
 the rounds' per-call times, warm-up excluded). End to end: the service's ByteTrack
-(built by `TrafficAnalysisService._init_tracker`) run over the cached real-video
+(built by `TrafficAnalysisService.new_stream`) run over the cached real-video
 detections once with each matching module, comparing the emitted track ids and
 boxes frame by frame and timing every tracker call.
 
