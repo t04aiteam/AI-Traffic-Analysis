@@ -40,6 +40,7 @@ from ultralytics.engine.results import Boxes
 from tracking.bytetrack.basetrack import BaseTrack
 from tracking.deep_sort.deep.feature_extractor import Extractor
 from tracking.sort import KalmanBoxTracker
+from utils.gpu_admission import GpuBusy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PLATE = {"A": "51A11111", "B": "30B22222"}
@@ -287,6 +288,17 @@ def test_deepsort_shares_one_reid_model_one_call_at_a_time(app: ModuleType) -> N
         _post(app, "/reset")
     assert load.call_count == 0
     assert overlaps and max(overlaps) == 1
+
+
+@pytest.mark.parametrize("app", ["deepsort"], indirect=True)
+def test_refused_reid_load_is_not_an_empty_result(app: ModuleType) -> None:
+    """A ReID model that cannot load answers 503, not a scene without vehicles."""
+    app.traffic_service.model_slots()["deepsort_reid"].unload()
+    with mock.patch.object(Extractor, "__init__", side_effect=GpuBusy("GPU full")):
+        response = TestClient(app.app).post(
+            "/predict/batch?format=json", files={"files": ("v.mp4", _mp4("A"))}
+        )
+    assert response.status_code == 503, response.text
 
 
 def _new_sort_id() -> int:

@@ -116,7 +116,9 @@ def gen_frames(
                     traffic_service.opts.vconf = float(vconf)
                 if pconf is not None:
                     traffic_service.opts.pconf = float(pconf)
-                frame = traffic_service.process_frame(frame)
+                frame = traffic_service.process_frame(
+                    frame, traffic_service.live_stream
+                )
         _, buffer = cv2.imencode('.jpg', frame)
         yield (b'--frame\r\n'
                b'Content-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
@@ -178,7 +180,9 @@ class ALPRWebRTCVideoTrack(VideoStreamTrack):
                     traffic_service.opts.vconf = self._vconf
                 if self._pconf is not None:
                     traffic_service.opts.pconf = self._pconf
-                frame = traffic_service.process_frame(frame)
+                frame = traffic_service.process_frame(
+                    frame, traffic_service.live_stream
+                )
 
         pts, time_base = await self.next_timestamp()
         video_frame = av.VideoFrame.from_ndarray(frame, format="bgr24")
@@ -380,7 +384,7 @@ async def webrtc_offer(payload: dict):
 async def alpr(file: UploadFile = File(...)):
     data = await file.read()
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    result = traffic_service.process_image(img)
+    result = traffic_service.process_frame(img, traffic_service.new_stream())
     _, buffer = cv2.imencode('.jpg', result)
     return Response(content=buffer.tobytes(), media_type="image/jpeg")
 

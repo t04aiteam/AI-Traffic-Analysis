@@ -138,10 +138,12 @@ là `null` khi không đọc được biển.
 
 ### `batch` vs `frame`
 
-`/predict/batch` **không trạng thái** — reset tracker theo từng file.
-`/predict/frame` **giữ** trạng thái tracking, nên `track_id` duy trì qua các lần
-gọi khi bạn nạp chuỗi ảnh frame-by-frame — gọi `POST /reset` trước khi bắt đầu
-một clip không liên quan.
+`/predict/batch` **không trạng thái** — mỗi file có tracker riêng, mỗi lần gọi
+`/predict/plates/video` cũng vậy. `/predict/frame` **giữ** trạng thái tracking,
+nên `track_id` duy trì qua các lần gọi khi bạn nạp chuỗi ảnh frame-by-frame — gọi
+`POST /reset` trước khi bắt đầu một clip không liên quan. `/reset` chỉ xóa trạng
+thái của `/predict/frame`, và các lần gọi batch hay plate-video không bao giờ
+thay đổi trạng thái đó.
 
 ### Phản hồi `/predict/plates/auto` (kịch bản 18-21) — cần kiểm tra gì
 
@@ -203,5 +205,5 @@ Các kết quả **không phải lỗi** thường gặp:
 - `/predict/plates/video` trả về **`[]`** → không track biển nào đạt `min_frames`;
   thử clip dài hơn hoặc giảm `min_frames`.
 - Request đầu tiên **chậm** → model đang khởi động (YOLO + OCR nạp lười); thử lại.
-- `track_id` reset giữa các frame → `/predict/batch` không trạng thái (reset
-  theo từng file). Dùng `/predict/frame` cho chuỗi ảnh trực tiếp.
+- `track_id` reset giữa các frame → `/predict/batch` không trạng thái (mỗi file
+  một tracker mới). Dùng `/predict/frame` cho chuỗi ảnh trực tiếp.

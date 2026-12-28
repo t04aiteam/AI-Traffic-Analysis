@@ -17,6 +17,7 @@ Usage:
 """
 
 import argparse
+import itertools
 import importlib.metadata
 import pathlib
 import sys
@@ -139,7 +140,7 @@ def micro(orig) -> list[dict]:
 def run_with(module, seq, arm):
     """Run the service's ByteTrack over seq with byte_tracker using module for matching."""
     byte_tracker.matching = module
-    BaseTrack._count = 0
+    BaseTrack._ids = itertools.count(1)
     try:
         return run_arm(seq, arm)
     finally:

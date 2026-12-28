@@ -87,7 +87,7 @@ def app_main() -> Iterator[ModuleType]:
         import main
 
         main.traffic_service.process_frame = mock.MagicMock()
-        main.traffic_service.vehicles = {}
+        main.traffic_service.live_stream.vehicles = {}
         yield main
     sys.modules.pop("main", None)
 
@@ -290,11 +290,14 @@ def test_video_frames_are_streamed_not_listed(
     """
     seen = []
 
-    def consume(frames: Iterator[np.ndarray], min_frames: int, max_frames: int) -> dict:
+    def consume(
+        frames: Iterator[np.ndarray], stream: object, min_frames: int, max_frames: int
+    ) -> dict:
         """Iterate the frames like collect_plate_bursts does.
 
         Args:
             frames: frame iterable.
+            stream: unused.
             min_frames: unused.
             max_frames: unused.
 

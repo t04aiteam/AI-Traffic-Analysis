@@ -146,7 +146,7 @@ def bytetrack_service() -> object:
         svc.opts = types.SimpleNamespace(device="cpu", vconf=0.6, pconf=0.25)
         svc.tracker_kind = TrackerKind.BYTETRACK
         svc._is_cuda = False
-        svc._init_tracker()
+        svc._reid = svc._create_reid()
         return svc
 
 
@@ -179,7 +179,9 @@ def test_video_path_tracks_vehicles_with_bytetrack(bytetrack_service: object) ->
         side_effect=lambda crops, **k: [_plate_result([5, 5, 40, 20]) for _ in crops]
     )
 
-    bursts = svc.collect_plate_bursts(frames, min_frames=8, max_frames=64)
+    bursts = svc.collect_plate_bursts(
+        frames, svc.new_stream(), min_frames=8, max_frames=64
+    )
 
     assert len(bursts) == 2
     assert all(len(crops) == N_FRAMES for crops in bursts.values())
@@ -189,11 +191,12 @@ def test_sort_path_unchanged(bytetrack_service: object) -> None:
     """The SORT branch still passes xyxy only and returns int rows."""
     svc = bytetrack_service
     svc.tracker_kind = TrackerKind.SORT
-    svc.tracker = mock.MagicMock()
-    svc.tracker.update.return_value = np.array([[1.0, 2.0, 3.0, 4.0, 5.0]])
-    out = svc._update_tracker(_boxes_for(0), np.zeros(FRAME_SHAPE, np.uint8))
+    stream = svc.new_stream()
+    stream.tracker = mock.MagicMock()
+    stream.tracker.update.return_value = np.array([[1.0, 2.0, 3.0, 4.0, 5.0]])
+    out = svc._update_tracker(stream, _boxes_for(0), np.zeros(FRAME_SHAPE, np.uint8))
     assert out.dtype.kind == "i"
-    assert len(svc.tracker.update.call_args.args) == 1
+    assert len(stream.tracker.update.call_args.args) == 1
 
 
 def _health_body(env: dict) -> dict:

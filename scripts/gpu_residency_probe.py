@@ -177,7 +177,7 @@ def run_all(svc: Any, frame: Any, crop: Any) -> Dict[str, float]:
     """
     times = {}
     for name, fn in (
-        ("process_frame", lambda: svc.process_frame(frame)),
+        ("process_frame", lambda: svc.process_frame(frame, svc.live_stream)),
         ("detect_plates_dual_ocr", lambda: svc.detect_plates_dual_ocr(frame)),
         ("dual_fpo", lambda: svc._ocr_plates_fpo(crop)),
         ("dual_ppocr", lambda: svc._ocr_plates_ppocr(crop)),

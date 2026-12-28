@@ -2,7 +2,7 @@
 
 A `Sequence` is a run of frames with detections, from the real-video cache or the
 synthetic generator. `run_arm` feeds one to a tracker built and called exactly as
-`TrafficAnalysisService` builds and calls it (`_init_tracker`, `_update_tracker`
+`TrafficAnalysisService` builds and calls it (`new_stream`, `_update_tracker`
 with ultralytics `Boxes`), timing only the tracker call.
 """
 
@@ -109,7 +109,7 @@ def load_sequence(path: pathlib.Path) -> Sequence:
 
 
 def service_with_tracker(kind: TrackerKind) -> TrafficAnalysisService:
-    """A TrafficAnalysisService with only its tracker set up, by its own _init_tracker.
+    """A TrafficAnalysisService with only its tracker parts set up, as __init__ does.
 
     Models are not built: the benchmark feeds cached detections. use_cuda is off,
     as on a CPU host.
@@ -118,7 +118,9 @@ def service_with_tracker(kind: TrackerKind) -> TrafficAnalysisService:
     svc.tracker_kind = kind
     svc.dsort_weight = str(DSORT_WEIGHT)
     svc._is_cuda = False
-    svc._init_tracker()
+    svc._reid = svc._create_reid()
+    if svc._reid is not None:
+        svc._reid.warm()  # keep the checkpoint load out of the first frame's time
     return svc
 
 
@@ -141,6 +143,7 @@ def run_arm(
     counts as a frame with no tracks.
     """
     svc = service_with_tracker(arm.kind)
+    stream = svc.new_stream()
     blank = np.zeros((*seq.size, 3), dtype=np.uint8)
     images: Iterator[np.ndarray] = iter(frames) if frames is not None else iter(())
     ids, out_boxes = [], []
@@ -153,7 +156,7 @@ def run_arm(
         boxes = as_boxes(*seq.frame(i, arm.min_score), seq.size)
         t0 = time.perf_counter()
         try:
-            out = svc._update_tracker(boxes, image)
+            out = svc._update_tracker(stream, boxes, image)
         except Exception:
             out = np.empty((0, 5))
             errors += 1

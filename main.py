@@ -439,10 +439,11 @@ async def predict_frame(
         if frame is None:
             raise HTTPException(status_code=400, detail="Invalid frame")
 
-        _ = traffic_service.process_frame(frame)
+        stream = traffic_service.live_stream
+        _ = traffic_service.process_frame(frame, stream)
 
         detections = []
-        for track_id, vehicle in traffic_service.vehicles.items():
+        for track_id, vehicle in stream.vehicles.items():
             bbox_xyxy = vehicle.bbox_xyxy
 
             detection = VehicleDetection(
@@ -873,9 +874,9 @@ def _vehicle_entry(track_id, vehicle):
 
 
 def _detections_image(img):
-    traffic_service.reset()
-    traffic_service.process_frame(img)
-    return [_vehicle_entry(tid, v) for tid, v in traffic_service.vehicles.items()]
+    stream = traffic_service.new_stream()
+    traffic_service.process_frame(img, stream)
+    return [_vehicle_entry(tid, v) for tid, v in stream.vehicles.items()]
 
 
 def _tracks_video(name: str, frames: Iterator[np.ndarray], stride: int) -> dict:
@@ -889,15 +890,15 @@ def _tracks_video(name: str, frames: Iterator[np.ndarray], stride: int) -> dict:
     Returns:
         {source, kind, n_frames, stride, tracks}.
     """
-    traffic_service.reset()
+    stream = traffic_service.new_stream()
     tracks: dict[int, dict] = {}
     n_frames = 0
     for idx, frame in enumerate(frames):
         n_frames += 1
         if idx % stride:
             continue
-        traffic_service.process_frame(frame)
-        for tid, v in traffic_service.vehicles.items():
+        traffic_service.process_frame(frame, stream)
+        for tid, v in stream.vehicles.items():
             e = tracks.setdefault(int(tid), {"frames_seen": 0})
             e.update(_vehicle_entry(tid, v))
             e["frames_seen"] = e.get("frames_seen", 0) + 1
@@ -1544,7 +1545,10 @@ def predict_plates_video(
         if frames is None:
             raise HTTPException(status_code=400, detail="could not decode video")
         bursts = traffic_service.collect_plate_bursts(
-            frames, min_frames=min_frames, max_frames=max_frames
+            frames,
+            traffic_service.new_stream(),
+            min_frames=min_frames,
+            max_frames=max_frames,
         )
 
     results = []
