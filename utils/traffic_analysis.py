@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Union
+import os
 import re
 
 import cv2
@@ -81,7 +82,7 @@ class TrafficAnalysisService:
     - Detects vehicles and plates with YOLO
     - Tracks with SORT/DeepSORT
     - OCR with PaddleOCR
-    - Exposes `process_frame` and `process_image`
+    - Exposes `process_frame` and `collect_plate_bursts`, on a caller's StreamState
     """
 
     def __init__(self, opts: object) -> None:
@@ -245,9 +246,15 @@ class TrafficAnalysisService:
 
         Returns:
             The slot, or None when the tracker needs no appearance model.
+
+        Raises:
+            FileNotFoundError: the checkpoint is missing. Checked here so that a
+                wrong path stops startup although the model loads on first use.
         """
         if self.tracker_kind is not TrackerKind.DEEPSORT:
             return None
+        if not os.path.isfile(self.dsort_weight):
+            raise FileNotFoundError(f"DeepSORT checkpoint not found: {self.dsort_weight}")
         return IdleModel(
             "deepsort_reid",
             lambda: Extractor(self.dsort_weight, use_cuda=self._is_cuda),
