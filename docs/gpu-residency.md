@@ -32,7 +32,8 @@ OCR never loses a model between the two calls. Holding does not reset a model's 
 clock counts from the model's last actual call, so traffic that never uses a model (or polls
 `/health`, `/config`) cannot keep it loaded.
 
-`GET /health` reports `models_resident` (slot → loaded) and `model_idle_unload_s`.
+`GET /health` reports `models_resident` (slot → loaded), `model_idle_unload_s` and where fast-plate-ocr
+runs (`fpo_device`, `fpo_cpu_fallback`).
 
 | Env | Default | Prod GPU (docker-compose.yml) |
 |---|---|---|
@@ -41,10 +42,19 @@ clock counts from the model's last actual call, so traffic that never uses a mod
 | `MODEL_PRELOAD` | `true` (detectors and primary OCR load at startup) | child forces `false` |
 | `ALPR_DEVICE` | `auto` → `cuda:0` | `cuda:0`. Each service sees one GPU (`device_ids`): API on GPU 0, webapp on GPU 1. The webapp is behind the `webapp` compose profile, so `docker compose up` starts the API only |
 | `YOLO_OFFLINE` | unset | `true` (no ultralytics analytics or online checks) |
+| `FPO_DEVICE` | `auto` (fast-plate-ocr on the same device as the rest) | `auto`; `cpu` keeps it off the GPU |
 
 `cuda:N` now reaches every backend: YOLO uses `.to()`, fast-plate-ocr uses the ORT
 `CUDAExecutionProvider` with `device_id: N`, and Paddle uses `device="gpu:N"`. Before this change,
 fast-plate-ocr and Paddle always ran on GPU 0.
+
+fast-plate-ocr needs the CUDA build of ONNX Runtime. `onnxruntime` and `onnxruntime-gpu` install the
+same Python package, so an environment gets exactly one: `onnxruntime-gpu` on Linux x86_64,
+`onnxruntime` elsewhere. The CUDA major version must match a CUDA that is already loaded or on the
+library path: `uv.lock` has torch with CUDA 13 and `onnxruntime-gpu` 1.27 (CUDA 13, NVIDIA driver 580
+or later); the Docker image is Python 3.10 with CUDA 12.6, where pip picks 1.23.2 (CUDA 12). When the
+CUDA session cannot start, ONNX Runtime uses the CPU. The service then logs one warning and
+`GET /health` reports `fpo_device: "cpu"` with `fpo_cpu_fallback: true`.
 
 ## Historical measurements with per-model unloading only
 

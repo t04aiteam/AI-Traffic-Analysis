@@ -59,7 +59,8 @@ No params. Send. Expect `200` and JSON like:
 ```json
 { "status": "healthy", "device": "cuda:0", "models_loaded": true,
   "models_resident": { "vehicle_detector": true, "plate_detector": true, "ocr_paddle": true, "dual_fpo": false, "dual_ppocr": false },
-  "model_idle_unload_s": 0.0, "tracker": "sort" }
+  "model_idle_unload_s": 0.0, "tracker": "sort",
+  "fpo_device": null, "fpo_cpu_fallback": false }
 ```
 
 **This is your first test — if it fails, nothing else will work.**

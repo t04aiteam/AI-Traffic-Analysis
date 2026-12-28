@@ -169,6 +169,18 @@ def test_build_log_says_packages_ok_and_why(built: pathlib.Path):
     ), log
 
 
+def test_build_lets_the_cuda_onnxruntime_be_missing_on_site(built: pathlib.Path):
+    """The code falls back to the CPU without onnxruntime-gpu, so its lines do not stop a carry.
+
+    Args:
+        built: the shared build.
+    """
+    log = (built / "logs" / f"{NAME}.build.log").read_text()
+    lines = [line for line in log.splitlines() if line.startswith("OPTIONAL")]
+    assert lines and all("onnxruntime-gpu" in line for line in lines), log
+    assert "MISSING" not in log
+
+
 def test_build_never_overwrites_a_carry(built: pathlib.Path):
     """A second build of the same name stops and leaves the first kit as it was.
 

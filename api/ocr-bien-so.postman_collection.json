@@ -44,7 +44,7 @@
             "health"
           ]
         },
-        "description": "Liveness and setup: status, device, models_resident, and tracker (sort, deepsort or bytetrack; env TRACKER)."
+        "description": "Liveness and setup: status, device, models_resident, tracker (sort, deepsort or bytetrack; env TRACKER), fpo_device (where fast-plate-ocr runs) and fpo_cpu_fallback."
       },
       "id": "5e30e700-f6f8-4d23-a7f0-78395765851f"
     },

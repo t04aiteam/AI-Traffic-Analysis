@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc 3.14" />
+  <meta name="generator" content="pandoc 3.15" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Computer Vision API — Traffic AI Service (`traffic-ai`)</title>
   <style>
@@ -60,7 +60,7 @@ padding: 0 4px; width: 4em;
 color: #aaaaaa;
 }
 pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
-div.sourceCode
+div.sourceCode, :not(pre) > code.sourceCode
 { }
 @media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
@@ -94,27 +94,7 @@ code span.st { color: #4070a0; }
 code span.va { color: #19177c; } 
 code span.vs { color: #4070a0; } 
 code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
-@media print {
-html {
-color-scheme: light only;
-}
-html, body, pre, code {
-background-color: transparent;
-}
-body, a, a:visited, blockquote {
-color: black;
-}
-pre, code {
-padding: 0;
-}
-p, h2, h3 {
-orphans: 3;
-widows: 3;
-}
-h2, h3, h4 {
-page-break-after: avoid;
-}
-} </style>
+</style>
   <style type="text/css">body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
 h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
 h1 { font-size: 1.8rem; margin-top: 0; }
@@ -390,6 +370,20 @@ giờ</td>
 <td>str</td>
 <td>tracker đang chạy: <code>sort</code>, <code>deepsort</code> hoặc
 <code>bytetrack</code> (biến <code>TRACKER</code>)</td>
+</tr>
+<tr>
+<td>fpo_device</td>
+<td>str hoặc null</td>
+<td>nơi fast-plate-ocr đang chạy: <code>cuda:N</code> hoặc
+<code>cpu</code>; <code>null</code> khi chưa nạp lần nào</td>
+</tr>
+<tr>
+<td>fpo_cpu_fallback</td>
+<td>bool</td>
+<td><code>true</code> khi fast-plate-ocr được yêu cầu chạy GPU nhưng
+ONNX Runtime chuyển sang CPU (thiếu bản ONNX Runtime CUDA, hoặc không
+nạp được thư viện CUDA). Vẫn đọc biển bình thường nhưng chậm hơn; log có
+một cảnh báo mỗi lần nạp</td>
 </tr>
 </tbody>
 </table>
@@ -1137,6 +1131,12 @@ nhỏ/xa trong frame rộng cần giá trị này cao hơn 640 gốc của weigh
 <td><code>FPO_MODEL</code></td>
 <td><code>cct-s-v2-global-model</code></td>
 <td>model fast-plate-ocr</td>
+</tr>
+<tr>
+<td><code>FPO_DEVICE</code></td>
+<td><code>auto</code></td>
+<td><code>auto</code>: fast-plate-ocr chạy trên
+<code>ALPR_DEVICE</code>; <code>cpu</code>: luôn chạy CPU</td>
 </tr>
 <tr>
 <td><code>SR_ENGINE</code> / <code>SR_SCALE</code></td>

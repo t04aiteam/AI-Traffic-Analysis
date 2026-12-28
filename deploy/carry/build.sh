@@ -46,6 +46,14 @@ specs() {
 spec_name() { printf '%s' "$1" | sed -E 's/[][<>=!~;( ].*//' | tr 'A-Z_.' 'a-z--'; }
 ver_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$2" ]; }
 
+# Packages the code runs without: a site that lacks one gets the carry, and the log says what it loses.
+degraded_without() {
+  case "$1" in
+    onnxruntime-gpu) echo "fast-plate-ocr stays on the CPU unless the image already has a CUDA build; /health shows it as fpo_device" ;;
+    *) return 1 ;;
+  esac
+}
+
 ok_pkgs=1
 base_lock="$(lock_versions "$base")"
 [ -n "$base_lock" ] || { log "no uv.lock at $base: cannot tell what the site's environment holds"; ok_pkgs=0; }
@@ -55,15 +63,21 @@ while IFS= read -r s; do
   [ -n "$s" ] || continue
   n="$(spec_name "${s#*: }")"
   have="$(awk -v n="$n" '$1 == n { print $2; exit }' <<<"$base_lock")"
+  if [ -z "$have" ] && loses="$(degraded_without "$n")"; then log "OPTIONAL $s: not in $base's uv.lock; $loses"; continue; fi
   if [ -z "$have" ]; then log "MISSING $s: not in $base's uv.lock"; ok_pkgs=0; continue; fi
   min="$(printf '%s' "$s" | sed -nE 's/.*>=([0-9][0-9.]*).*/\1/p')"
   if [ -n "$min" ] && ! ver_ge "$have" "$min"; then log "MISSING $s: $base's uv.lock has $n $have"; ok_pkgs=0; continue; fi
   log "new in ${s%%: *}: ${s#*: }; $base's uv.lock already pins $n $have"
 done <<<"$new_specs"
 newer="$(LC_ALL=C comm -13 <(LC_ALL=C sort <<<"$base_lock") <(lock_versions "$head" | LC_ALL=C sort))"
-if [ -n "$newer" ]; then
-  log "MISSING: uv.lock at $head pins versions $base's does not: $(echo $newer)"; ok_pkgs=0
-else log "uv.lock: every package $head pins is pinned the same at $base"; fi
+required=""
+while read -r n v; do
+  [ -n "$n" ] || continue
+  if ! grep -q "^$n " <<<"$base_lock" && degraded_without "$n" >/dev/null; then log "OPTIONAL uv.lock: $n $v, not in $base's"; else required="$required $n $v"; fi
+done <<<"$newer"
+if [ -n "$required" ]; then
+  log "MISSING: uv.lock at $head pins versions $base's does not:$required"; ok_pkgs=0
+else log "uv.lock: every package $head needs is pinned the same at $base"; fi
 [ "$ok_pkgs" = 1 ] || die "the new code needs packages the site may lack (above): this needs a full image, not a carry"
 log "on site, apply also imports the new code with the API's own python before changing anything"
 log "PACKAGES OK"

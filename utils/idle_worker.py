@@ -279,6 +279,8 @@ class IdleWorker:
                 models_resident=data.get("models_resident", {}),
                 model_idle_unload_s=self.idle,
                 tracker=tracker,
+                fpo_device=data.get("fpo_device"),
+                fpo_cpu_fallback=data.get("fpo_cpu_fallback", False),
             )
         )
 
