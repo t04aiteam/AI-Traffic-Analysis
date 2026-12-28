@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from threading import Lock
 from tracking.tracker_kind import TrackerKind
 from utils.idle_model import optional_seconds
-from utils.traffic_analysis import TrafficAnalysisService
+from utils.traffic_analysis import StreamState, TrafficAnalysisService
 import os
 from typing import List
 import av
@@ -95,6 +95,29 @@ def _serialize_weight_path(path: Path) -> dict:
     }
 
 
+class SessionStream:
+    """Tracking state of one open camera session."""
+
+    def __init__(self) -> None:
+        """Start empty; the first processed frame creates the stream."""
+        self._detector: Optional[object] = None
+        self._stream: Optional[StreamState] = None
+
+    def current(self) -> StreamState:
+        """This session's stream, started over after a vehicle model swap.
+
+        set_vehicle_weight replaces traffic_service.vehicle_detector, so a new
+        detector object means a swap. Call under ALPR_PROCESS_LOCK.
+
+        Returns:
+            The stream to pass to process_frame.
+        """
+        if self._detector is not traffic_service.vehicle_detector:
+            self._detector = traffic_service.vehicle_detector
+            self._stream = traffic_service.new_stream()
+        return self._stream
+
+
 def gen_frames(
     url: str,
     process: bool = False,
@@ -103,6 +126,7 @@ def gen_frames(
     read_plate: Optional[bool] = None,
 ):
     cap = cv2.VideoCapture(url)
+    session = SessionStream()
     while True:
         ret, frame = cap.read()
         if not ret:
@@ -116,9 +140,7 @@ def gen_frames(
                     traffic_service.opts.vconf = float(vconf)
                 if pconf is not None:
                     traffic_service.opts.pconf = float(pconf)
-                frame = traffic_service.process_frame(
-                    frame, traffic_service.live_stream
-                )
+                frame = traffic_service.process_frame(frame, session.current())
         _, buffer = cv2.imencode('.jpg', frame)
         yield (b'--frame\r\n'
                b'Content-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
@@ -139,6 +161,7 @@ class ALPRWebRTCVideoTrack(VideoStreamTrack):
     ):
         super().__init__()
         self._url = url
+        self._session = SessionStream()
         self._process = process
         self._vconf = float(vconf) if vconf is not None else None
         self._pconf = float(pconf) if pconf is not None else None
@@ -180,9 +203,7 @@ class ALPRWebRTCVideoTrack(VideoStreamTrack):
                     traffic_service.opts.vconf = self._vconf
                 if self._pconf is not None:
                     traffic_service.opts.pconf = self._pconf
-                frame = traffic_service.process_frame(
-                    frame, traffic_service.live_stream
-                )
+                frame = traffic_service.process_frame(frame, self._session.current())
 
         pts, time_base = await self.next_timestamp()
         video_frame = av.VideoFrame.from_ndarray(frame, format="bgr24")
