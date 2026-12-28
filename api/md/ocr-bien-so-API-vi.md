@@ -141,6 +141,8 @@ Trả về tên service, version, và danh sách endpoint ngắn gọn. Không t
 | models_resident | object | tên model → `true` nếu trọng số đang nằm trong bộ nhớ. Khi `MODEL_IDLE_UNLOAD_S` > 0, model không dùng quá số giây đó sẽ được giải phóng, request kế tiếp cần nó sẽ nạp lại (phản hồi đầu chậm hơn) |
 | model_idle_unload_s | number | số giây rảnh trước khi giải phóng model; `0` = không bao giờ |
 | tracker | str | tracker đang chạy: `sort`, `deepsort` hoặc `bytetrack` (biến `TRACKER`) |
+| fpo_device | str hoặc null | nơi fast-plate-ocr đang chạy: `cuda:N` hoặc `cpu`; `null` khi chưa nạp lần nào |
+| fpo_cpu_fallback | bool | `true` khi fast-plate-ocr được yêu cầu chạy GPU nhưng ONNX Runtime chuyển sang CPU (thiếu bản ONNX Runtime CUDA, hoặc không nạp được thư viện CUDA). Vẫn đọc biển bình thường nhưng chậm hơn; log có một cảnh báo mỗi lần nạp |
 
 **Postman:** GET `{{base_url}}/health`
 
@@ -537,6 +539,7 @@ kill $(ss -ltnp | grep ':7862' | grep -oP 'pid=\K[0-9]+')
 | `OCR_THRESHOLD` | `0.9` | ngưỡng chấp nhận OCR |
 | `OCR_ENGINE` | `paddle` | engine OCR biển số |
 | `FPO_MODEL` | `cct-s-v2-global-model` | model fast-plate-ocr |
+| `FPO_DEVICE` | `auto` | `auto`: fast-plate-ocr chạy trên `ALPR_DEVICE`; `cpu`: luôn chạy CPU |
 | `SR_ENGINE` / `SR_SCALE` | `none` / `2` | super-resolution tùy chọn trước OCR |
 | `TRACKER` | `sort` | `sort`, `deepsort` hoặc `bytetrack`; ByteTrack không cần cài thêm hay weights; track mới bắt đầu từ detection có độ tin cậy 0.6 trở lên và được báo từ frame thứ hai |
 | `USE_DEEPSORT` | `false` | alias cũ: `true` nghĩa là `TRACKER=deepsort`; khởi động lỗi nếu mâu thuẫn với `TRACKER` |

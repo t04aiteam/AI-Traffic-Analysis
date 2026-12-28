@@ -20,6 +20,21 @@
 
 ## Log
 
+### 2026-12-28 · fast-plate-ocr on CUDA, measured GPU need for ReID and FPO (not deployed) [done]
+- **Goal:** on a GPU server fast-plate-ocr (FPO) really runs on the GPU, and DeepSORT's ReID slot asks for the memory it uses
+- **Cause:** the project installed the CPU-only `onnxruntime`, so the CUDA request fell back to the CPU with a Python warning. `deepsort_reid` (98da916) had no entry in the need table and got the 1000 MiB default
+- **Per crop (3090, 10 interleaved rounds of 40 crops, median [range], p50 ms):** CUDA 2.8 [2.4, 4.6]; CPU 23.1 [20.7, 33.8] with ONNX Runtime's default threads, 14.9 [13.7, 21.5] with 8 threads (best of 1, 4, 8, default). Same text on 40/40 crops. First CUDA read after a load 0.5 s. Box load average 15 to 38, processes at nice 19
+- **Per scene of 3 plates (`detect_plates_dual_ocr`, 12 interleaved rounds):** CUDA 122 ms [114, 146], CPU 236 [211, 294]. FPO is 89 -> 11 ms of that. The other 38 ms is PP-OCR and YOLO running slower beside ONNX Runtime's busy-waiting CPU threads (spinning off: 120 vs 149 ms for the rest). So `FPO_DEVICE=auto` (same device as the service) is the default; `cpu` keeps FPO off the GPU
+- **Need (one process per slot, load + first inference, 3 runs, identical):** context 300; ReID over context 68 / 110 / 186 / 306 MiB for 1 / 10 / 30 / 60 vehicle crops in a frame; table uses 30 crops: 186 -> asks 300. FPO 50 over existing contexts (8 when FPO is alone in the process) -> asks 100. Data and scripts in `evals/gpu_residency/`
+- **Structure:** no default need any more: `TrafficAnalysisService._slot` refuses a slot name without an entry, on CPU too
+- **Dependencies:** `onnxruntime-gpu` on Linux x86_64, `onnxruntime` elsewhere, never both. Lock: 1.27.0, CUDA 13 like its torch 2.12 (driver 580+). Docker image (Python 3.10, CUDA 12.6): pip picks 1.23.2, CUDA 12. `requirements.txt` had no `fast-plate-ocr`; added. `ton-ocr` dropped: no code imports it and it pulls in `onnxruntime-gpu` next to `onnxruntime`
+- **Fallback is visible:** one warning per load, and `/health` has `fpo_device` and `fpo_cpu_fallback`
+- **Carry:** a site without `onnxruntime-gpu` still gets the carry (`OPTIONAL` in the build log)
+- **Checked on box 222:** smoke 27/27, `/health` `fpo_device: cuda:0`, 882 MiB with FPO on CUDA vs 780 on CPU; 30 crops read the same on CUDA, `FPO_DEVICE=cpu`, the CPU wheel (fallback reported) and the idle worker
+- **Not run:** the locked 1.27.0 / CUDA 13 pair (222's driver 575 is too old; 1.26.0 / CUDA 12.8 was used), the Docker image build, any L40
+- **Next:** on c09 read `fpo_device` in `/health` after one plate read. Its image came from `requirements.txt` with `ton-ocr`, so it may already hold a CUDA build. If it says `cpu`: `onnxruntime_gpu-1.23.2-cp310` (286 MiB) if the image is the repo's Dockerfile
+- **Open:** the vehicle detector measured 166 MiB over context here, the table says 100 (asks 150). `Extractor` loads ReID on GPU 0 even with `ALPR_DEVICE=cuda:1`. The lock cannot install on Python 3.10 (onnxruntime 1.24 has no cp310 wheel), before and after this change
+
 ### 2026-12-28 · M2: one tracking state per request (not deployed) [done]
 - **Goal:** concurrent requests never see each other's vehicles or plates; batch and plate-video calls leave the `/predict/frame` stream alone
 - **Cause:** one `tracker` and one `vehicles` dict for the whole process. Real HTTP server, fake models, on 600f8ed: 20/200 batch images correct at 2 clients, 8/200 at 4, two HTTP 500

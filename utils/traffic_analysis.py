@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Union
+from typing import Callable, Dict, List, Optional, Union
+import logging
 import os
 import re
 
@@ -15,7 +16,7 @@ from tracking.sort import Sort
 from tracking.tracker_kind import TrackerKind
 from utils.defaults import DEFAULT_PLATE_IMGSZ
 from utils.idle_model import IdleModel, optional_seconds
-from utils.gpu_admission import GpuAdmission
+from utils.gpu_admission import NEED_MIB, GpuAdmission
 from utils.utils import (
     BGR_COLORS,
     VEHICLES,
@@ -28,6 +29,8 @@ from utils.utils import (
     gettime,
     map_label,
 )
+
+log = logging.getLogger(__name__)
 
 PPOCR_DET_LONG_SIDE_PX = 960
 PPOCR_DET_CAP = dict(
@@ -58,6 +61,7 @@ def fpo_text_and_confidence(predictions: list) -> tuple[str, float]:
 
 FPO_NAMES = ("fpo", "fast-plate-ocr", "fastplateocr")
 PPV6_NAMES = ("ppv6", "ppocr-v6", "ppocrv6", "ppocr_v6")
+FPO_DEVICES = ("auto", "cpu")
 
 
 @dataclass
@@ -104,12 +108,16 @@ class TrafficAnalysisService:
         )
         self._idle_s = optional_seconds(getattr(self.opts, "model_idle_s", None))
 
+        fpo_device = str(getattr(self.opts, "fpo_device", "auto")).strip().lower()
+        if fpo_device not in FPO_DEVICES:
+            raise ValueError(f"FPO_DEVICE={fpo_device!r}: expected one of {FPO_DEVICES}")
+        self._fpo_wants_cuda = self._is_cuda and fpo_device == "auto"
+        self.fpo_device: Optional[str] = None
+        self.fpo_cpu_fallback = False
+
         self.vehicle_detector = self._create_vehicle_detector(self.opts.vehicle_weight)
-        self.plate_detector = IdleModel(
-            "plate_detector",
-            lambda: self._load_yolo(self.opts.plate_weight),
-            self._idle_s,
-            admit=self._gpu_admit,
+        self.plate_detector = self._slot(
+            "plate_detector", lambda: self._load_yolo(self.opts.plate_weight)
         )
 
         self.read_plate = bool(getattr(self.opts, "read_plate", True))
@@ -128,16 +136,12 @@ class TrafficAnalysisService:
         self._dual_fpo = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in FPO_NAMES
-            else IdleModel(
-                "dual_fpo", self._build_fpo, self._idle_s, admit=self._gpu_admit
-            )
+            else self._slot("dual_fpo", self._build_fpo, on_gpu=self._fpo_wants_cuda)
         )
         self._dual_ppocr = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in PPV6_NAMES
-            else IdleModel(
-                "dual_ppocr", self._build_ppv6, self._idle_s, admit=self._gpu_admit
-            )
+            else self._slot("dual_ppocr", self._build_ppv6)
         )
 
         self.tracker_kind: TrackerKind = getattr(self.opts, "tracker", TrackerKind.SORT)
@@ -217,13 +221,34 @@ class TrafficAnalysisService:
             detector.to(self.opts.device)
         return detector
 
-    def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
+    def _slot(
+        self, name: str, factory: Callable[[], object], on_gpu: bool = True
+    ) -> IdleModel:
+        """Model slot with this service's idle timeout and GPU admission.
+
+        Args:
+            name: slot name; needs an entry in gpu_admission.NEED_MIB.
+            factory: builds the model on first use.
+            on_gpu: False when the model stays on the CPU of a GPU server: no admission.
+
+        Returns:
+            An empty slot.
+
+        Raises:
+            ValueError: the slot has no GPU memory need. Checked on every device, so a
+                new slot fails in CPU tests and not on a full GPU.
+        """
+        if name not in NEED_MIB:
+            raise ValueError(f"model slot {name} has no entry in gpu_admission.NEED_MIB")
         return IdleModel(
-            "vehicle_detector",
-            lambda: self._load_yolo(weight_path),
-            self._idle_s,
-            admit=getattr(self, "_gpu_admit", None),
+            name,
+            factory,
+            getattr(self, "_idle_s", None),
+            admit=getattr(self, "_gpu_admit", None) if on_gpu else None,
         )
+
+    def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
+        return self._slot("vehicle_detector", lambda: self._load_yolo(weight_path))
 
     def _resolve_device(self, requested: Optional[str]) -> str:
         if requested is None:
@@ -255,11 +280,9 @@ class TrafficAnalysisService:
             return None
         if not os.path.isfile(self.dsort_weight):
             raise FileNotFoundError(f"DeepSORT checkpoint not found: {self.dsort_weight}")
-        return IdleModel(
+        return self._slot(
             "deepsort_reid",
             lambda: Extractor(self.dsort_weight, use_cuda=self._is_cuda),
-            getattr(self, "_idle_s", None),
-            admit=getattr(self, "_gpu_admit", None),
         )
 
     def new_stream(self) -> StreamState:
@@ -318,7 +341,10 @@ class TrafficAnalysisService:
         self.reset()
 
     def _build_fpo(self) -> object:
-        """Load fast-plate-ocr on the configured GPU (or CPU).
+        """Load fast-plate-ocr on the configured GPU (or CPU) and record where it runs.
+
+        ONNX Runtime falls back to the CPU when its CUDA provider is missing or cannot
+        load, so the session's own providers are checked, not the request.
 
         Returns:
             LicensePlateRecognizer.
@@ -326,11 +352,25 @@ class TrafficAnalysisService:
         from fast_plate_ocr import LicensePlateRecognizer
 
         model_name = str(getattr(self.opts, "fpo_model", "cct-s-v2-global-model"))
-        if not self._is_cuda:
-            return LicensePlateRecognizer(model_name, device="cpu")
+        if not self._fpo_wants_cuda:
+            recognizer = LicensePlateRecognizer(model_name, device="cpu")
+            self.fpo_device, self.fpo_cpu_fallback = "cpu", False
+            return recognizer
         # device="cuda" would always pick GPU 0; pin the configured ordinal.
         providers = [("CUDAExecutionProvider", {"device_id": self._cuda_index()})]
-        return LicensePlateRecognizer(model_name, providers=providers)
+        recognizer = LicensePlateRecognizer(model_name, providers=providers)
+        got = recognizer.model.get_providers()
+        self.fpo_cpu_fallback = "CUDAExecutionProvider" not in got
+        self.fpo_device = "cpu" if self.fpo_cpu_fallback else f"cuda:{self._cuda_index()}"
+        if self.fpo_cpu_fallback:
+            log.warning(
+                "fast-plate-ocr was asked for cuda:%d but runs on the CPU (session "
+                "providers: %s): install onnxruntime-gpu built for this machine's CUDA, "
+                "or set FPO_DEVICE=cpu",
+                self._cuda_index(),
+                got,
+            )
+        return recognizer
 
     def _paddle_device(self) -> str:
         """Paddle device string for the configured device.
@@ -381,30 +421,14 @@ class TrafficAnalysisService:
 
     def _init_ocr_engine(self) -> None:
         engine = self.ocr_engine_name
-        idle_s = getattr(self, "_idle_s", None)
         if engine == "paddle":
-            self.ocr = IdleModel(
-                "ocr_paddle",
-                self._build_paddle,
-                idle_s,
-                admit=getattr(self, "_gpu_admit", None),
-            )
+            self.ocr = self._slot("ocr_paddle", self._build_paddle)
             self._ocr_predict = self._ocr_predict_paddle
         elif engine in FPO_NAMES:
-            self.ocr = IdleModel(
-                "ocr_fpo",
-                self._build_fpo,
-                idle_s,
-                admit=getattr(self, "_gpu_admit", None),
-            )
+            self.ocr = self._slot("ocr_fpo", self._build_fpo, on_gpu=self._fpo_wants_cuda)
             self._ocr_predict = self._ocr_predict_fpo
         elif engine in PPV6_NAMES:
-            self.ocr = IdleModel(
-                "ocr_ppv6",
-                self._build_ppv6,
-                idle_s,
-                admit=getattr(self, "_gpu_admit", None),
-            )
+            self.ocr = self._slot("ocr_ppv6", self._build_ppv6)
             self._ocr_predict = self._ocr_predict_paddle
         elif engine == "none":
             self.ocr = None
@@ -437,7 +461,7 @@ class TrafficAnalysisService:
         if self.sr_engine_name in ("", "none"):
             self.sr_engine = None
             return
-        self.sr_engine = IdleModel(
+        self.sr_engine = self._slot(
             f"sr_{self.sr_engine_name}",
             lambda: create_sr_engine(
                 self.sr_engine_name,
@@ -445,8 +469,6 @@ class TrafficAnalysisService:
                 scale=self.sr_scale,
                 realesrgan_weight=getattr(self.opts, "realesrgan_weight", None),
             ),
-            self._idle_s,
-            admit=getattr(self, "_gpu_admit", None),
         )
 
     def _extract_plate_text(self, plate_image):

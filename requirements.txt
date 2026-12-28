@@ -4,14 +4,15 @@ pydantic
 ultralytics
 opencv-python-headless
 numpy
-ton-ocr
 aiortc
 paddleocr
 torch
 torchvision
 easydict
 onnx
-onnxruntime
+onnxruntime; sys_platform != 'linux' or platform_machine != 'x86_64'
+onnxruntime-gpu; sys_platform == 'linux' and platform_machine == 'x86_64'
+fast-plate-ocr>=1.1.0
 protobuf
 filterpy
 scikit-learn

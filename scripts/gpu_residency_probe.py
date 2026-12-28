@@ -243,6 +243,7 @@ def build_opts(args: argparse.Namespace) -> SimpleNamespace:
         ocr_thres=float(env("OCR_THRESHOLD", "0.9")),
         ocr_engine=env("OCR_ENGINE", "paddle").strip().lower(),
         fpo_model=env("FPO_MODEL", "cct-s-v2-global-model"),
+        fpo_device=env("FPO_DEVICE", "auto"),
         sr_engine=env("SR_ENGINE", "none").strip().lower(),
         sr_scale=int(env("SR_SCALE", "2")),
         realesrgan_weight=env("REALESRGAN_WEIGHT", None),

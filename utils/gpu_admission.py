@@ -40,11 +40,17 @@ MEASURED_OVER_CONTEXT_MIB: Mapping[str, int] = {
     "ocr_ppv6": 406,
     "ocr_paddle": 406,
     "dual_ppocr": 406,
+    "deepsort_reid": 186,
+    "ocr_fpo": 50,
+    "dual_fpo": 50,
 }
 SAFETY_MARGIN = 1.5
 ROUND_UP_TO_MIB = 50
-UNMEASURED_ESTIMATE_MIB: Mapping[str, int] = {"ocr_fpo": 300, "dual_fpo": 300}
-UNMEASURED_SLOT_NEED_MIB = 1000
+UNMEASURED_ESTIMATE_MIB: Mapping[str, int] = {
+    "sr_realesrgan": 1000,
+    "sr_lcofl": 1000,
+}
+CPU_ONLY_SLOTS = ("sr_bicubic",)
 
 
 def padded_need_mib(measured_mib: int) -> int:
@@ -56,6 +62,7 @@ NEED_MIB: Mapping[str, int] = {
     "context": CONTEXT_MIB,
     **{slot: padded_need_mib(mib) for slot, mib in MEASURED_OVER_CONTEXT_MIB.items()},
     **UNMEASURED_ESTIMATE_MIB,
+    **dict.fromkeys(CPU_ONLY_SLOTS, 0),
 }
 
 
@@ -231,8 +238,11 @@ class GpuAdmission:
         Returns:
             0 when the slot's check is off; else its need plus the CUDA context
             while this process has not loaded anything onto the GPU yet.
+
+        Raises:
+            KeyError: the slot has no need; TrafficAnalysisService refuses to build one.
         """
-        need = self.needs.get(name, UNMEASURED_SLOT_NEED_MIB)
+        need = self.needs[name]
         if need and not self._context_paid:
             need += self.needs.get("context", 0)
         return need

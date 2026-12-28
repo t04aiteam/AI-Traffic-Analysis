@@ -62,11 +62,16 @@ def test_need_table_keeps_the_shipped_thresholds() -> None:
         "ocr_ppv6": 650,
         "ocr_paddle": 650,
         "dual_ppocr": 650,
-        "ocr_fpo": 300,
-        "dual_fpo": 300,
+        "ocr_fpo": 100,
+        "dual_fpo": 100,
+        "deepsort_reid": 300,
+        "sr_realesrgan": 1000,
+        "sr_lcofl": 1000,
+        "sr_bicubic": 0,
     }
     gate = gpu_admission.GpuAdmission("0", "/nonexistent", gpu_admission.NEED_MIB, 1)
-    assert gate.need("sr_realesrgan") == gpu_admission.UNMEASURED_SLOT_NEED_MIB + 300
+    assert gate.need("deepsort_reid") == 300 + 300
+    assert gate.need("sr_bicubic") == 0
 
 
 def test_ppocr_confidence_is_mean_of_scores() -> None:

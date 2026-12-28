@@ -138,6 +138,8 @@ Returns service name, version, and a short endpoint list. No params.
 | models_resident | object | model slot → `true` if its weights are in memory now. With `MODEL_IDLE_UNLOAD_S` > 0 a slot unloads after that many idle seconds and the next request that needs it reloads it (slower first response) |
 | model_idle_unload_s | number | idle seconds before a model unloads; `0` = never |
 | tracker | str | active tracker: `sort`, `deepsort` or `bytetrack` (env `TRACKER`) |
+| fpo_device | str or null | where fast-plate-ocr runs now: `cuda:N` or `cpu`; `null` until its first load |
+| fpo_cpu_fallback | bool | `true` when fast-plate-ocr was asked for the GPU but ONNX Runtime put it on the CPU (no CUDA build of ONNX Runtime, or its CUDA libraries did not load). Reads still work, slower; the log has one warning per load |
 
 **Postman:** GET `{{base_url}}/health`
 
@@ -532,6 +534,7 @@ kill $(ss -ltnp | grep ':7862' | grep -oP 'pid=\K[0-9]+')
 | `OCR_THRESHOLD` | `0.9` | OCR accept threshold |
 | `OCR_ENGINE` | `paddle` | plate OCR engine |
 | `FPO_MODEL` | `cct-s-v2-global-model` | fast-plate-ocr model |
+| `FPO_DEVICE` | `auto` | `auto`: fast-plate-ocr runs on `ALPR_DEVICE`; `cpu`: always on the CPU |
 | `SR_ENGINE` / `SR_SCALE` | `none` / `2` | optional super-resolution pre-OCR |
 | `TRACKER` | `sort` | `sort`, `deepsort` or `bytetrack`; ByteTrack needs no extra install or weights; it starts a track on a detection of confidence 0.6 or more and reports it from its second frame |
 | `USE_DEEPSORT` | `false` | legacy alias: `true` means `TRACKER=deepsort`; startup fails if it contradicts `TRACKER` |

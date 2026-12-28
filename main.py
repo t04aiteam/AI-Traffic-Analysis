@@ -289,6 +289,7 @@ opts = SimpleNamespace(
     ocr_thres=float(os.environ.get("OCR_THRESHOLD", "0.9")),
     ocr_engine=os.environ.get("OCR_ENGINE", "paddle").strip().lower(),
     fpo_model=os.environ.get("FPO_MODEL", "cct-s-v2-global-model"),
+    fpo_device=os.environ.get("FPO_DEVICE", "auto"),
     sr_engine=os.environ.get("SR_ENGINE", "none").strip().lower(),
     sr_scale=int(os.environ.get("SR_SCALE", "2")),
     realesrgan_weight=os.environ.get("REALESRGAN_WEIGHT", None),
@@ -364,6 +365,21 @@ class HealthResponse(BaseModel):
         default="sort",
         description="Active tracker: sort, deepsort or bytetrack (env TRACKER).",
     )
+    fpo_device: Optional[str] = Field(
+        default=None,
+        description=(
+            "Where fast-plate-ocr runs, read from its ONNX Runtime session: cuda:N or "
+            "cpu. Null until its first load."
+        ),
+    )
+    fpo_cpu_fallback: bool = Field(
+        default=False,
+        description=(
+            "True when fast-plate-ocr was asked for the GPU but ONNX Runtime put it on "
+            "the CPU (no CUDA build, or its libraries did not load). Reads still work, "
+            "slower."
+        ),
+    )
     api_pid: Optional[int] = None
     worker_pid: Optional[int] = None
 
@@ -410,6 +426,8 @@ async def health():
         },
         model_idle_unload_s=traffic_service.idle_s or 0.0,
         tracker=traffic_service.tracker_kind.value,
+        fpo_device=traffic_service.fpo_device,
+        fpo_cpu_fallback=traffic_service.fpo_cpu_fallback,
     )
 
 

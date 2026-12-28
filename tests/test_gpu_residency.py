@@ -62,7 +62,12 @@ class _Rec:
                 A stand-in model.
             """
             self.fpo.append(kw)
-            return types.SimpleNamespace(run=lambda img, return_confidence: [])
+            session = types.SimpleNamespace(
+                get_providers=lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"]
+            )
+            return types.SimpleNamespace(
+                run=lambda img, return_confidence: [], model=session
+            )
 
         return {
             "paddleocr": types.SimpleNamespace(PaddleOCR=paddle),

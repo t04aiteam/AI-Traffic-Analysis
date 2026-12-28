@@ -30,7 +30,8 @@ scripts always come from the working tree, which must be committed.
   cut an apply off), `rollback` and a resumed `apply` copy the backup into the stopped
   container with `docker cp`, start it, and go on.
 - **Packages.** The build stops unless every dependency line new since `<base>` is already
-  pinned, at an accepted version, in `<base>`'s `uv.lock`. On site, `apply` also imports the
+  pinned, at an accepted version, in `<base>`'s `uv.lock`. `onnxruntime-gpu` is the exception: without it fast-plate-ocr
+  runs on the CPU, so the build logs `OPTIONAL` and goes on. On site, `apply` also imports the
   new code with the API's own python before it touches anything.
 - **Rehearsal.** Box 222 runs other people's production: the rehearsal reads only the prod
   container's image name, copies its model volume read-only, runs `carry-rehearse-traffic-ai`
