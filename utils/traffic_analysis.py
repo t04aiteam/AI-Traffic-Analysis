@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Union
+from typing import Callable, Dict, List, Optional, Union
 import os
 import re
 
@@ -15,7 +15,7 @@ from tracking.sort import Sort
 from tracking.tracker_kind import TrackerKind
 from utils.defaults import DEFAULT_PLATE_IMGSZ
 from utils.idle_model import IdleModel, optional_seconds
-from utils.gpu_admission import GpuAdmission
+from utils.gpu_admission import NEED_MIB, GpuAdmission
 from utils.utils import (
     BGR_COLORS,
     VEHICLES,
@@ -105,11 +105,8 @@ class TrafficAnalysisService:
         self._idle_s = optional_seconds(getattr(self.opts, "model_idle_s", None))
 
         self.vehicle_detector = self._create_vehicle_detector(self.opts.vehicle_weight)
-        self.plate_detector = IdleModel(
-            "plate_detector",
-            lambda: self._load_yolo(self.opts.plate_weight),
-            self._idle_s,
-            admit=self._gpu_admit,
+        self.plate_detector = self._slot(
+            "plate_detector", lambda: self._load_yolo(self.opts.plate_weight)
         )
 
         self.read_plate = bool(getattr(self.opts, "read_plate", True))
@@ -128,16 +125,12 @@ class TrafficAnalysisService:
         self._dual_fpo = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in FPO_NAMES
-            else IdleModel(
-                "dual_fpo", self._build_fpo, self._idle_s, admit=self._gpu_admit
-            )
+            else self._slot("dual_fpo", self._build_fpo)
         )
         self._dual_ppocr = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in PPV6_NAMES
-            else IdleModel(
-                "dual_ppocr", self._build_ppv6, self._idle_s, admit=self._gpu_admit
-            )
+            else self._slot("dual_ppocr", self._build_ppv6)
         )
 
         self.tracker_kind: TrackerKind = getattr(self.opts, "tracker", TrackerKind.SORT)
@@ -217,13 +210,31 @@ class TrafficAnalysisService:
             detector.to(self.opts.device)
         return detector
 
-    def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
+    def _slot(self, name: str, factory: Callable[[], object]) -> IdleModel:
+        """Model slot with this service's idle timeout and GPU admission.
+
+        Args:
+            name: slot name; needs an entry in gpu_admission.NEED_MIB.
+            factory: builds the model on first use.
+
+        Returns:
+            An empty slot.
+
+        Raises:
+            ValueError: the slot has no GPU memory need. Checked on every device, so a
+                new slot fails in CPU tests and not on a full GPU.
+        """
+        if name not in NEED_MIB:
+            raise ValueError(f"model slot {name} has no entry in gpu_admission.NEED_MIB")
         return IdleModel(
-            "vehicle_detector",
-            lambda: self._load_yolo(weight_path),
-            self._idle_s,
+            name,
+            factory,
+            getattr(self, "_idle_s", None),
             admit=getattr(self, "_gpu_admit", None),
         )
+
+    def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
+        return self._slot("vehicle_detector", lambda: self._load_yolo(weight_path))
 
     def _resolve_device(self, requested: Optional[str]) -> str:
         if requested is None:
@@ -255,11 +266,9 @@ class TrafficAnalysisService:
             return None
         if not os.path.isfile(self.dsort_weight):
             raise FileNotFoundError(f"DeepSORT checkpoint not found: {self.dsort_weight}")
-        return IdleModel(
+        return self._slot(
             "deepsort_reid",
             lambda: Extractor(self.dsort_weight, use_cuda=self._is_cuda),
-            getattr(self, "_idle_s", None),
-            admit=getattr(self, "_gpu_admit", None),
         )
 
     def new_stream(self) -> StreamState:
@@ -381,30 +390,14 @@ class TrafficAnalysisService:
 
     def _init_ocr_engine(self) -> None:
         engine = self.ocr_engine_name
-        idle_s = getattr(self, "_idle_s", None)
         if engine == "paddle":
-            self.ocr = IdleModel(
-                "ocr_paddle",
-                self._build_paddle,
-                idle_s,
-                admit=getattr(self, "_gpu_admit", None),
-            )
+            self.ocr = self._slot("ocr_paddle", self._build_paddle)
             self._ocr_predict = self._ocr_predict_paddle
         elif engine in FPO_NAMES:
-            self.ocr = IdleModel(
-                "ocr_fpo",
-                self._build_fpo,
-                idle_s,
-                admit=getattr(self, "_gpu_admit", None),
-            )
+            self.ocr = self._slot("ocr_fpo", self._build_fpo)
             self._ocr_predict = self._ocr_predict_fpo
         elif engine in PPV6_NAMES:
-            self.ocr = IdleModel(
-                "ocr_ppv6",
-                self._build_ppv6,
-                idle_s,
-                admit=getattr(self, "_gpu_admit", None),
-            )
+            self.ocr = self._slot("ocr_ppv6", self._build_ppv6)
             self._ocr_predict = self._ocr_predict_paddle
         elif engine == "none":
             self.ocr = None
@@ -437,7 +430,7 @@ class TrafficAnalysisService:
         if self.sr_engine_name in ("", "none"):
             self.sr_engine = None
             return
-        self.sr_engine = IdleModel(
+        self.sr_engine = self._slot(
             f"sr_{self.sr_engine_name}",
             lambda: create_sr_engine(
                 self.sr_engine_name,
@@ -445,8 +438,6 @@ class TrafficAnalysisService:
                 scale=self.sr_scale,
                 realesrgan_weight=getattr(self.opts, "realesrgan_weight", None),
             ),
-            self._idle_s,
-            admit=getattr(self, "_gpu_admit", None),
         )
 
     def _extract_plate_text(self, plate_image):
