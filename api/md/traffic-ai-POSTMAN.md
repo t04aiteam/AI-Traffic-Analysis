@@ -139,9 +139,11 @@ may be `null` when no plate is read.
 
 ### `batch` vs `frame`
 
-`/predict/batch` is **stateless** — it resets the tracker per file. `/predict/frame`
-**keeps** tracking state, so `track_id`s persist across calls when you feed a
-sequence frame-by-frame — call `POST /reset` before starting an unrelated clip.
+`/predict/batch` is **stateless** — every file gets its own tracker, and so does
+every `/predict/plates/video` call. `/predict/frame` **keeps** tracking state, so
+`track_id`s persist across calls when you feed a sequence frame-by-frame — call
+`POST /reset` before starting an unrelated clip. `/reset` clears only that
+`/predict/frame` state, and batch or plate-video calls never change it.
 
 ### `/predict/plates/auto` response (scenarios 18-21) — what to check
 
@@ -203,5 +205,5 @@ Common, **not-a-bug** results:
 - `/predict/plates/video` returns **`[]`** → no plate track met `min_frames`; try
   a longer clip or lower `min_frames`.
 - First request is **slow** → model warm-up (YOLO + OCR lazy-load); retry.
-- `track_id`s reset between frames → `/predict/batch` is stateless (resets per
-  file). Use `/predict/frame` for a live sequence.
+- `track_id`s reset between frames → `/predict/batch` is stateless (a new
+  tracker per file). Use `/predict/frame` for a live sequence.

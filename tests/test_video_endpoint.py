@@ -33,7 +33,7 @@ def client():
 
         crops = [np.full((32, 96, 3), 100, dtype=np.uint8) for _ in range(12)]
         main.traffic_service.collect_plate_bursts = (
-            lambda frames, min_frames, max_frames: {3: crops}
+            lambda frames, stream, min_frames, max_frames: {3: crops}
         )
         main.traffic_service._ocr_plates_fpo = lambda crop: ("51A12345", 0.9)
         main.traffic_service._ocr_plates_ppocr = lambda crop: ("51A12345", 0.87)

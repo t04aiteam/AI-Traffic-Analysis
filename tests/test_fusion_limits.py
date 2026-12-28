@@ -380,7 +380,7 @@ def test_video_track_over_limit_is_error_item_not_400(api: tuple) -> None:
 
     client, ff = api
     main._video_reader = lambda src: contextlib.nullcontext(iter([np.zeros((50, 50, 3), np.uint8)] * 8))
-    main.traffic_service.collect_plate_bursts = lambda frames, **kw: {
+    main.traffic_service.collect_plate_bursts = lambda frames, stream, **kw: {
         1: [np.zeros((500, 250, 3), np.uint8)] * 8,
         2: [np.zeros((40, 120, 3), np.uint8)] * 8,
     }

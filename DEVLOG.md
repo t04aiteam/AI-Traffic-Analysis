@@ -5,7 +5,7 @@
 - [ ] `/predict/plates/auto` on the 3090 (box 222 CPU: large close-up 8.8 s, street 2.4 s, ~3x more at 3 concurrent); needs a CUDA base image and shares the GPU with the Techainer stack
 - [ ] `reason` on empty reads (`no_plate_box` / `plate_too_small` below ~40 px wide / `unreadable`) so the app can ask for a closer photo
 - [x] `FusionUnavailable` is never raised since fusion went in-process (06cf4ae); the 503 paths in main.py are dead (wrong since eaf46fb: a server without the engines raises it; `/fuse` now maps it to 503 too, 2026-12-17)
-- [ ] Rest of the 2026-12-08 security review (`~/audits/AI-Traffic-Analysis/SECURITY-REVIEW.md`): shared tracker state across requests (M2, under discussion), M3-M7 and Lows
+- [ ] Rest of the 2026-12-08 security review (`~/audits/AI-Traffic-Analysis/SECURITY-REVIEW.md`): M3-M7 and Lows (M2, shared tracker state, is fixed: see Log 2026-12-28)
 
 ## Rejected
 - 2026-12-09: Restarting or deploying the webapp (training dashboard + camera viewer) after C1/H4/H6 · owner decision, disregarded; the fixes are in the code for whenever it runs
@@ -19,6 +19,18 @@
 - 2026-12-08: oneDNN for PP-OCRv6 · still crashes on paddlepaddle 3.3.1, the latest release, PIR off included; recheck on the next release
 
 ## Log
+
+### 2026-12-28 · M2: one tracking state per request (not deployed) [done]
+- **Goal:** concurrent requests never see each other's vehicles or plates; batch and plate-video calls leave the `/predict/frame` stream alone
+- **Cause:** one `tracker` and one `vehicles` dict for the whole process. Real HTTP server, fake models, on 600f8ed: 20/200 batch images correct at 2 clients, 8/200 at 4, two HTTP 500
+- **Fix:** `StreamState` (tracker + vehicles) passed into `process_frame` and `collect_plate_bursts`; a new one per batch image, batch video and plate video; only `/predict/frame` and `/reset` use `live_stream`. SORT and ByteTrack id counters are atomic. DeepSORT loads the ReID checkpoint once into an idle-evictable slot (`deepsort_reid`) instead of on every reset
+- **Result:** M2 repro 100/100, 200/200, 200/200 correct at 1, 2, 4 clients, no 500s; concurrent videos match solo runs; `tests/test_stream_isolation.py` 20 of its first 22 tests failed before the fix, all pass after; full suite 525 passed, 1 skipped. Real models and GPU not run
+- **Rejected:** one lock around whole requests (a long video would block everyone, and `/predict/frame` is `async def`, so `/health` would freeze)
+- **Open:** several cameras on `/predict/frame` still share one stream
+- **Webapp:** each open camera session (MJPEG, WebRTC) now has its own stream (`SessionStream`), started over when the vehicle model is swapped; `set_vehicle_weight` changes the service in place, so a new `vehicle_detector` object marks the swap. `tests/test_webapp_sessions.py`: 5 of 5 failed before, pass after; a version without the restart fails the 2 swap tests
+- **Review findings:** DeepSORT with a missing checkpoint stops at startup again, without loading the model (600f8ed did; 459efef answered 500 per request with `/health` healthy); a refused ReID load in `/predict/plates/video` now has a test (503 + Retry-After); stale method names fixed; POSTMAN docs rebuilt
+- **Counts on 600f8ed code:** `tests/test_stream_isolation.py` as first committed 20 of 22 fail, after 459efef 21 of 23, now 23 of 26. Full suite now 529 passed, 1 skipped (459efef collects 522 tests, so the 525 above is high); real models and GPU not run
+- **Open (webapp):** per-session `vconf`, `pconf` and `read_plate` are still written to the shared service, so the last session to send them wins for all; a camera that fails to open in WebRTC raises `AttributeError` in `close()` (500 instead of 400)
 
 ### 2026-12-18 · 3 rounds of adversarial review of the c09 site kit (af75fe3) [done]
 - **Goal:** 4 reviewers (opus, fable, sonnet, haiku) per round try to break `deploy/site/site.sh` and the carry READMEs; every verified finding fixed with a test in `tests/test_site_kit.py` that fails on the commit before (24 new tests; 88 pass across the deploy suites)

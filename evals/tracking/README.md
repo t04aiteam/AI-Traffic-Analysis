@@ -60,7 +60,7 @@ export UV_PROJECT_ENVIRONMENT=/Volumes/Crucial/AI/DATASETS/LIPLA/AI-Traffic-Anal
 
 ## How the trackers are fed
 
-Each arm builds its tracker with `TrafficAnalysisService._init_tracker` and calls it through `_update_tracker`, with the detections in ultralytics `Boxes`. The constructor arguments and calls are therefore the ones production uses. Every frame is fed, as `process_frame` does at the default `frame_stride=1`. As in production, a tracker exception counts as a frame with no tracks. The scripts count these exceptions; there were none.
+Each arm builds its tracker with `TrafficAnalysisService.new_stream` and calls it through `_update_tracker`, with the detections in ultralytics `Boxes`. The constructor arguments and calls are therefore the ones production uses. Every frame is fed, as `process_frame` does at the default `frame_stride=1`. As in production, a tracker exception counts as a frame with no tracks. The scripts count these exceptions; there were none.
 
 | arm | tracker | detections fed |
 |---|---|---|

@@ -1,5 +1,6 @@
 import sys
 import types
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -26,7 +27,7 @@ def service() -> object:
         svc = TrafficAnalysisService.__new__(TrafficAnalysisService)
         svc.opts = types.SimpleNamespace(device="cpu", vconf=0.6, pconf=0.25)
         svc.tracker_kind = TrackerKind.SORT
-        svc.vehicles = {}
+        svc._reid = None
         return svc
 
 
@@ -88,15 +89,17 @@ def test_collect_groups_by_track_id_and_filters(service: object) -> None:
     service.vehicle_detector = mock.MagicMock(
         side_effect=lambda f, **k: _fake_vehicle_detection([20, 20, 120, 120])
     )
-    service.tracker = mock.MagicMock()
-    service.tracker.update.return_value = np.array([[20, 20, 120, 120, 7]])
+    stream = SimpleNamespace(tracker=mock.MagicMock())
+    stream.tracker.update.return_value = np.array([[20, 20, 120, 120, 7]])
     service.plate_detector = mock.MagicMock(
         side_effect=lambda crops, **k: [
             _fake_plate_result([10, 10, 60, 30]) for _ in crops
         ]
     )
 
-    bursts = service.collect_plate_bursts(frames, min_frames=8, max_frames=32)
+    bursts = service.collect_plate_bursts(
+        frames, stream, min_frames=8, max_frames=32
+    )
     assert set(bursts.keys()) == {7}
     assert len(bursts[7]) == 10
     assert all(c.ndim == 3 for c in bursts[7])
@@ -165,8 +168,8 @@ def test_collect_deepsort_path(service: object) -> None:
         assert frame_arg is not None
         return np.array([[20, 20, 120, 120, 7]])
 
-    service.tracker = mock.MagicMock()
-    service.tracker.update.side_effect = _deepsort_update
+    stream = SimpleNamespace(tracker=mock.MagicMock())
+    stream.tracker.update.side_effect = _deepsort_update
 
     service.plate_detector = mock.MagicMock(
         side_effect=lambda crops, **k: [
@@ -174,10 +177,12 @@ def test_collect_deepsort_path(service: object) -> None:
         ]
     )
 
-    bursts = service.collect_plate_bursts(frames, min_frames=8, max_frames=32)
+    bursts = service.collect_plate_bursts(
+        frames, stream, min_frames=8, max_frames=32
+    )
     assert set(bursts.keys()) == {7}
     assert len(bursts[7]) == 10
-    for call in service.tracker.update.call_args_list:
+    for call in stream.tracker.update.call_args_list:
         assert len(call.args) == 3
 
 
@@ -191,12 +196,14 @@ def test_collect_drops_short_tracks(service: object) -> None:
     service.vehicle_detector = mock.MagicMock(
         side_effect=lambda f, **k: _fake_vehicle_detection([20, 20, 120, 120])
     )
-    service.tracker = mock.MagicMock()
-    service.tracker.update.return_value = np.array([[20, 20, 120, 120, 7]])
+    stream = SimpleNamespace(tracker=mock.MagicMock())
+    stream.tracker.update.return_value = np.array([[20, 20, 120, 120, 7]])
     service.plate_detector = mock.MagicMock(
         side_effect=lambda crops, **k: [
             _fake_plate_result([10, 10, 60, 30]) for _ in crops
         ]
     )
-    bursts = service.collect_plate_bursts(frames, min_frames=8, max_frames=32)
+    bursts = service.collect_plate_bursts(
+        frames, stream, min_frames=8, max_frames=32
+    )
     assert bursts == {}

@@ -48,7 +48,7 @@ for cycle in range(1, 4):
     snap(f"cycle {cycle}: paddle ppv6 unloaded")
     t0 = time.monotonic()
     for _ in range(5):
-        svc.process_frame(frame)
+        svc.process_frame(frame, svc.live_stream)
     print(f"cycle {cycle} yolo 5 frames {time.monotonic()-t0:.1f}s", flush=True)
     snap(f"cycle {cycle}: yolo loaded + used")
     svc.vehicle_detector.unload()

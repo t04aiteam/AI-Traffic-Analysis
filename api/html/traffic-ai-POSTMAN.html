@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc 3.14" />
+  <meta name="generator" content="pandoc 3.15" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Testing the Traffic AI API with Postman</title>
   <style>
@@ -60,7 +60,7 @@ padding: 0 4px; width: 4em;
 color: #aaaaaa;
 }
 pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
-div.sourceCode
+div.sourceCode, :not(pre) > code.sourceCode
 { }
 @media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
@@ -94,27 +94,7 @@ code span.st { color: #4070a0; }
 code span.va { color: #19177c; } 
 code span.vs { color: #4070a0; } 
 code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
-@media print {
-html {
-color-scheme: light only;
-}
-html, body, pre, code {
-background-color: transparent;
-}
-body, a, a:visited, blockquote {
-color: black;
-}
-pre, code {
-padding: 0;
-}
-p, h2, h3 {
-orphans: 3;
-widows: 3;
-}
-h2, h3, h4 {
-page-break-after: avoid;
-}
-} </style>
+</style>
   <style type="text/css">body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
 h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
 h1 { font-size: 1.8rem; margin-top: 0; }
@@ -467,11 +447,14 @@ list instead of <code>detections</code>.
 <code>license_plate</code>/<code>plate_bbox</code>/<code>confidence</code>
 may be <code>null</code> when no plate is read.</p>
 <h3 id="batch-vs-frame"><code>batch</code> vs <code>frame</code></h3>
-<p><code>/predict/batch</code> is <strong>stateless</strong> — it resets
-the tracker per file. <code>/predict/frame</code> <strong>keeps</strong>
-tracking state, so <code>track_id</code>s persist across calls when you
-feed a sequence frame-by-frame — call <code>POST /reset</code> before
-starting an unrelated clip.</p>
+<p><code>/predict/batch</code> is <strong>stateless</strong> — every
+file gets its own tracker, and so does every
+<code>/predict/plates/video</code> call. <code>/predict/frame</code>
+<strong>keeps</strong> tracking state, so <code>track_id</code>s persist
+across calls when you feed a sequence frame-by-frame — call
+<code>POST /reset</code> before starting an unrelated clip.
+<code>/reset</code> clears only that <code>/predict/frame</code> state,
+and batch or plate-video calls never change it.</p>
 <h3 id="predictplatesauto-response-scenarios-18-21-what-to-check"><code>/predict/plates/auto</code>
 response (scenarios 18-21) — what to check</h3>
 <ul>
@@ -612,7 +595,7 @@ crops were different sizes; crop them to the same size
 <li>First request is <strong>slow</strong> → model warm-up (YOLO + OCR
 lazy-load); retry.</li>
 <li><code>track_id</code>s reset between frames →
-<code>/predict/batch</code> is stateless (resets per file). Use
+<code>/predict/batch</code> is stateless (a new tracker per file). Use
 <code>/predict/frame</code> for a live sequence.</li>
 </ul>
 </body>

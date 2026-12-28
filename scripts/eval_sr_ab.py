@@ -49,8 +49,9 @@ def eval_arm(sr_engine: str, frames: list) -> dict:
         img = cv2.imread(fp)
         if img is None:
             continue
-        svc.process_image(img)
-        for tid, v in svc.vehicles.items():
+        stream = svc.new_stream()
+        svc.process_frame(img, stream)
+        for tid, v in stream.vehicles.items():
             if v.ocr_conf > 0 and v.plate_number:
                 rows.append((os.path.basename(fp), v.plate_number, round(float(v.ocr_conf), 3)))
     n = len(rows)

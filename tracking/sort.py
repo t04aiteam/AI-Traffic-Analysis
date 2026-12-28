@@ -18,6 +18,7 @@
 from __future__ import print_function
 
 import os
+import itertools
 import numpy as np
 from skimage import io
 
@@ -91,7 +92,7 @@ class KalmanBoxTracker(object):
   """
   This class represents the internal state of individual tracked objects observed as bbox.
   """
-  count = 0
+  _ids = itertools.count()  # process-wide; next() is atomic across threads
   def __init__(self,bbox):
     """
     Initialises a tracker using initial bounding box.
@@ -108,8 +109,7 @@ class KalmanBoxTracker(object):
 
     self.kf.x[:4] = convert_bbox_to_z(bbox)
     self.time_since_update = 0
-    self.id = KalmanBoxTracker.count
-    KalmanBoxTracker.count += 1
+    self.id = next(KalmanBoxTracker._ids)
     self.history = []
     self.hits = 0
     self.hit_streak = 0

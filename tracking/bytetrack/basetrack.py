@@ -1,3 +1,5 @@
+import itertools
+
 import numpy as np
 from collections import OrderedDict
 
@@ -10,7 +12,7 @@ class TrackState(object):
 
 
 class BaseTrack(object):
-    _count = 0
+    _ids = itertools.count(1)  # process-wide; next() is atomic across threads
 
     track_id = 0
     is_activated = False
@@ -32,8 +34,7 @@ class BaseTrack(object):
 
     @staticmethod
     def next_id():
-        BaseTrack._count += 1
-        return BaseTrack._count
+        return next(BaseTrack._ids)
 
     def activate(self, *args):
         raise NotImplementedError

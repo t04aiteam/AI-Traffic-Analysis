@@ -1,4 +1,6 @@
-from typing import Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Union
+import os
 import re
 
 import cv2
@@ -8,6 +10,7 @@ from ultralytics import YOLO
 
 from tracking.bytetrack.adapter import ByteTrackAdapter
 from tracking.deep_sort import DeepSort
+from tracking.deep_sort.deep.feature_extractor import Extractor
 from tracking.sort import Sort
 from tracking.tracker_kind import TrackerKind
 from utils.defaults import DEFAULT_PLATE_IMGSZ
@@ -57,6 +60,18 @@ FPO_NAMES = ("fpo", "fast-plate-ocr", "fastplateocr")
 PPV6_NAMES = ("ppv6", "ppocr-v6", "ppocrv6", "ppocr_v6")
 
 
+@dataclass
+class StreamState:
+    """Tracking state of one video stream: its tracker and the vehicles it has seen.
+
+    Frames of one stream share one StreamState and nothing else does, so build a
+    new one (TrafficAnalysisService.new_stream) for every independent input.
+    """
+
+    tracker: Union[Sort, DeepSort, ByteTrackAdapter]
+    vehicles: Dict[int, Vehicle] = field(default_factory=dict)
+
+
 class TrafficAnalysisService:
     """
     AI Traffic Analysis Service - Core processing pipeline.
@@ -67,11 +82,11 @@ class TrafficAnalysisService:
     - Detects vehicles and plates with YOLO
     - Tracks with SORT/DeepSORT
     - OCR with PaddleOCR
-    - Exposes `process_frame` and `process_image`
+    - Exposes `process_frame` and `collect_plate_bursts`, on a caller's StreamState
     """
 
     def __init__(self, opts: object) -> None:
-        """Set up model slots, tracker and options; models load on first use.
+        """Set up model slots, the live stream and options; models load on first use.
 
         Args:
             opts: runtime options (device, weights, OCR engine, thresholds,
@@ -129,8 +144,9 @@ class TrafficAnalysisService:
         self.dsort_weight: str = str(
             getattr(self.opts, "dsort_weight", "weights/tracking/deepsort/ckpt.t7")
         )
-        self.vehicles: Dict[int, Vehicle] = {}
-        self._init_tracker()
+        self._reid = self._create_reid()
+        # The one long-lived stream (/predict/frame); everything else is new_stream().
+        self.live_stream = self.new_stream()
 
         self.color = BGR_COLORS
         self.lang = getattr(self.opts, "lang", "en")
@@ -139,9 +155,9 @@ class TrafficAnalysisService:
             self.preload_models()
 
     def preload_models(self) -> None:
-        """Load the detectors and the primary OCR now (startup preload)."""
+        """Load the detectors, the primary OCR and any ReID model now (startup preload)."""
         primary = getattr(self, "ocr", None)
-        for slot in (self.vehicle_detector, self.plate_detector, primary):
+        for slot in (self.vehicle_detector, self.plate_detector, primary, self._reid):
             if slot is not None:
                 slot.warm()
 
@@ -158,6 +174,7 @@ class TrafficAnalysisService:
             self._dual_fpo,
             self._dual_ppocr,
             getattr(self, "sr_engine", None),
+            self._reid,
         ]
         out: Dict[str, IdleModel] = {}
         for s in slots:
@@ -222,10 +239,38 @@ class TrafficAnalysisService:
             return "cpu"
         return requested
 
-    def _init_tracker(self) -> None:
+    def _create_reid(self) -> Optional[IdleModel]:
+        """Model slot for DeepSORT's appearance extractor, shared by every stream.
+
+        The slot loads the checkpoint once and serialises inference.
+
+        Returns:
+            The slot, or None when the tracker needs no appearance model.
+
+        Raises:
+            FileNotFoundError: the checkpoint is missing. Checked here so that a
+                wrong path stops startup although the model loads on first use.
+        """
+        if self.tracker_kind is not TrackerKind.DEEPSORT:
+            return None
+        if not os.path.isfile(self.dsort_weight):
+            raise FileNotFoundError(f"DeepSORT checkpoint not found: {self.dsort_weight}")
+        return IdleModel(
+            "deepsort_reid",
+            lambda: Extractor(self.dsort_weight, use_cuda=self._is_cuda),
+            getattr(self, "_idle_s", None),
+            admit=getattr(self, "_gpu_admit", None),
+        )
+
+    def new_stream(self) -> StreamState:
+        """Fresh tracking state for one independent video, image or camera.
+
+        Returns:
+            An empty stream of the configured tracker kind.
+        """
         if self.tracker_kind is TrackerKind.DEEPSORT:
-            self.tracker = DeepSort(
-                self.dsort_weight,
+            tracker = DeepSort(
+                self._reid,
                 max_dist=0.2,
                 min_confidence=0.3,
                 nms_max_overlap=0.5,
@@ -233,28 +278,30 @@ class TrafficAnalysisService:
                 max_age=70,
                 n_init=3,
                 nn_budget=100,
-                use_cuda=self._is_cuda,
             )
         elif self.tracker_kind is TrackerKind.BYTETRACK:
-            self.tracker = ByteTrackAdapter()
+            tracker = ByteTrackAdapter()
         else:
-            self.tracker = Sort()
-        self.vehicles = {}
+            tracker = Sort()
+        return StreamState(tracker)
 
     def reset(self) -> None:
-        self._init_tracker()
+        """Start the live stream over."""
+        self.live_stream = self.new_stream()
 
-    def _update_tracker(self, boxes: object, frame: np.ndarray) -> np.ndarray:
-        """Feed one frame of ultralytics boxes to the tracker as its kind expects.
+    def _update_tracker(
+        self, stream: StreamState, boxes: object, frame: np.ndarray
+    ) -> np.ndarray:
+        """Feed one frame of ultralytics boxes to a stream's tracker.
 
         Returns rows of x1, y1, x2, y2, track_id for the tracks seen in this frame.
         """
         cpu_boxes = boxes.cpu()
         if self.tracker_kind is TrackerKind.DEEPSORT:
-            return self.tracker.update(cpu_boxes.xywh, cpu_boxes.conf, frame)
+            return stream.tracker.update(cpu_boxes.xywh, cpu_boxes.conf, frame)
         if self.tracker_kind is TrackerKind.BYTETRACK:
-            return self.tracker.update(cpu_boxes.xyxy, cpu_boxes.conf, frame.shape)
-        return self.tracker.update(cpu_boxes.xyxy).astype(int)
+            return stream.tracker.update(cpu_boxes.xyxy, cpu_boxes.conf, frame.shape)
+        return stream.tracker.update(cpu_boxes.xyxy).astype(int)
 
     def set_vehicle_weight(self, weight_path: str) -> None:
         if not weight_path:
@@ -416,7 +463,16 @@ class TrafficAnalysisService:
             plate_info = plate_info[:2] + "0" + plate_info[3:]
         return plate_info, conf_val
 
-    def process_frame(self, frame: np.ndarray) -> np.ndarray:
+    def process_frame(self, frame: np.ndarray, stream: StreamState) -> np.ndarray:
+        """Detect, track and read plates on the next frame of a stream.
+
+        Args:
+            frame: BGR image.
+            stream: the stream this frame belongs to; updated in place.
+
+        Returns:
+            An annotated copy of the frame.
+        """
         if frame is None or frame.size == 0:
             return frame
 
@@ -447,8 +503,11 @@ class TrafficAnalysisService:
             except Exception:
                 return str(cls_idx)
 
+        # Load outside the try: a refused or failed load must not read as "no vehicles".
+        if self._reid is not None:
+            self._reid.warm()
         try:
-            outputs = self._update_tracker(boxes, frame)
+            outputs = self._update_tracker(stream, boxes, frame)
         except Exception:
             outputs = np.empty((0, 5), dtype=int)
 
@@ -471,9 +530,9 @@ class TrafficAnalysisService:
         for i in range(len(outputs)):
             tid = int(outputs[i, -1])
             in_frame_ids.append(tid)
-            if tid not in self.vehicles:
-                self.vehicles[tid] = Vehicle(track_id=tid)
-            v = self.vehicles[tid]
+            if tid not in stream.vehicles:
+                stream.vehicles[tid] = Vehicle(track_id=tid)
+            v = stream.vehicles[tid]
             v.bbox_xyxy = outputs[i, :4]
 
             x1, y1, x2, y2 = v.bbox_xyxy
@@ -514,7 +573,7 @@ class TrafficAnalysisService:
 
         for tid in in_frame_ids:
             if tid not in det_label_for_track:
-                v = self.vehicles[tid]
+                v = stream.vehicles[tid]
                 label_text = v.vehicle_type if v.vehicle_type else f"ID {tid}"
                 x1, y1, x2, _ = v.bbox_xyxy.astype(int)
                 try:
@@ -531,7 +590,7 @@ class TrafficAnalysisService:
             active: List[Vehicle] = []
             crops: List[np.ndarray] = []
             for tid in in_frame_ids:
-                v = self.vehicles[tid]
+                v = stream.vehicles[tid]
                 box = v.bbox_xyxy.astype(int)
                 success = (
                     (v.ocr_conf > self.ocr_thres)
@@ -612,10 +671,6 @@ class TrafficAnalysisService:
 
         return displayed_frame
 
-    def process_image(self, img: np.ndarray) -> np.ndarray:
-        self.reset()
-        return self.process_frame(img)
-
     def detect_vehicles_only(self, frame: np.ndarray) -> np.ndarray:
         if frame is None or frame.size == 0:
             return frame
@@ -664,12 +719,17 @@ class TrafficAnalysisService:
         return ppocr_text_and_confidence(self._dual_ppocr.predict(input=crop))
 
     def collect_plate_bursts(
-        self, frames: list, min_frames: int = 8, max_frames: int = 32
+        self,
+        frames: list,
+        stream: StreamState,
+        min_frames: int = 8,
+        max_frames: int = 32,
     ) -> dict:
         """Group per-track plate crops across frames.
 
         Args:
             frames: BGR ndarrays (already decoded video frames).
+            stream: tracking state for this video; updated in place.
             min_frames: drop tracks with fewer crops than this.
             max_frames: keep at most this many evenly-spaced crops per track.
 
@@ -692,8 +752,10 @@ class TrafficAnalysisService:
             boxes = det.boxes
             if len(boxes) == 0:
                 continue
+            if self._reid is not None:
+                self._reid.warm()
             try:
-                outputs = self._update_tracker(boxes, frame)
+                outputs = self._update_tracker(stream, boxes, frame)
             except Exception:
                 continue
             if len(outputs) == 0:
