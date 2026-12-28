@@ -301,6 +301,51 @@ def test_refused_reid_load_is_not_an_empty_result(app: ModuleType) -> None:
     assert response.status_code == 503, response.text
 
 
+@pytest.mark.parametrize("app", ["deepsort"], indirect=True)
+def test_refused_reid_load_fails_a_plate_video_with_retry_after(
+    app: ModuleType,
+) -> None:
+    """The plate-video path answers 503 + Retry-After, not an empty list."""
+    app.traffic_service.model_slots()["deepsort_reid"].unload()
+    with mock.patch.object(Extractor, "__init__", side_effect=GpuBusy("GPU full")):
+        response = TestClient(app.app).post(
+            "/predict/plates/video?min_frames=4",
+            files={"file": ("v.mp4", _mp4("A"))},
+        )
+    assert response.status_code == 503, response.text
+    assert int(response.headers["retry-after"]) > 0
+
+
+def test_missing_reid_checkpoint_fails_at_startup(tmp_path: pathlib.Path) -> None:
+    """With preload off, a wrong DSORT_WEIGHT stops startup, not every request."""
+    sys.modules.pop("main", None)
+    from utils.traffic_analysis import TrafficAnalysisService
+
+    env = {
+        "TRACKER": "deepsort",
+        "USE_DEEPSORT": "",
+        "DSORT_WEIGHT": str(tmp_path / "missing.t7"),
+        "MODEL_PRELOAD": "false",
+        "MODEL_IDLE_UNLOAD_S": "0",
+    }
+    with (
+        mock.patch.dict(os.environ, env),
+        mock.patch("utils.traffic_analysis.YOLO"),
+        mock.patch.object(
+            TrafficAnalysisService, "_init_ocr_engine", lambda self: None
+        ),
+        mock.patch.object(TrafficAnalysisService, "_init_sr_engine", lambda self: None),
+        pytest.raises(FileNotFoundError, match="missing.t7"),
+    ):
+        import main  # noqa: F401
+
+
+@pytest.mark.parametrize("app", ["deepsort"], indirect=True)
+def test_startup_does_not_load_the_reid_model(app: ModuleType) -> None:
+    """Checking that the checkpoint exists does not load it."""
+    assert app.traffic_service.model_slots()["deepsort_reid"].loaded is False
+
+
 def _new_sort_id() -> int:
     return KalmanBoxTracker(np.array([0.0, 0.0, 10.0, 10.0])).id
 
