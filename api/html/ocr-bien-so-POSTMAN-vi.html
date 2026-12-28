@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc 3.14" />
+  <meta name="generator" content="pandoc 3.15" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Kiểm thử API Traffic AI bằng Postman</title>
   <style>
@@ -60,7 +60,7 @@ padding: 0 4px; width: 4em;
 color: #aaaaaa;
 }
 pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
-div.sourceCode
+div.sourceCode, :not(pre) > code.sourceCode
 { }
 @media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
@@ -94,27 +94,7 @@ code span.st { color: #4070a0; }
 code span.va { color: #19177c; } 
 code span.vs { color: #4070a0; } 
 code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
-@media print {
-html {
-color-scheme: light only;
-}
-html, body, pre, code {
-background-color: transparent;
-}
-body, a, a:visited, blockquote {
-color: black;
-}
-pre, code {
-padding: 0;
-}
-p, h2, h3 {
-orphans: 3;
-widows: 3;
-}
-h2, h3, h4 {
-page-break-after: avoid;
-}
-} </style>
+</style>
   <style type="text/css">body { font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; max-width: 980px; margin: 2rem auto; padding: 0 1.25rem; }
 h1, h2, h3, h4 { line-height: 1.25; margin-top: 1.8em; }
 h1 { font-size: 1.8rem; margin-top: 0; }
@@ -472,11 +452,14 @@ gì</h3>
 <code>license_plate</code>/<code>plate_bbox</code>/<code>confidence</code>
 có thể là <code>null</code> khi không đọc được biển.</p>
 <h3 id="batch-vs-frame"><code>batch</code> vs <code>frame</code></h3>
-<p><code>/predict/batch</code> <strong>không trạng thái</strong> — reset
-tracker theo từng file. <code>/predict/frame</code> <strong>giữ</strong>
-trạng thái tracking, nên <code>track_id</code> duy trì qua các lần gọi
-khi bạn nạp chuỗi ảnh frame-by-frame — gọi <code>POST /reset</code>
-trước khi bắt đầu một clip không liên quan.</p>
+<p><code>/predict/batch</code> <strong>không trạng thái</strong> — mỗi
+file có tracker riêng, mỗi lần gọi <code>/predict/plates/video</code>
+cũng vậy. <code>/predict/frame</code> <strong>giữ</strong> trạng thái
+tracking, nên <code>track_id</code> duy trì qua các lần gọi khi bạn nạp
+chuỗi ảnh frame-by-frame — gọi <code>POST /reset</code> trước khi bắt
+đầu một clip không liên quan. <code>/reset</code> chỉ xóa trạng thái của
+<code>/predict/frame</code>, và các lần gọi batch hay plate-video không
+bao giờ thay đổi trạng thái đó.</p>
 <h3 id="phản-hồi-predictplatesauto-kịch-bản-18-21-cần-kiểm-tra-gì">Phản
 hồi <code>/predict/plates/auto</code> (kịch bản 18-21) — cần kiểm tra
 gì</h3>
@@ -619,7 +602,7 @@ thì không).</li>
 <li>Request đầu tiên <strong>chậm</strong> → model đang khởi động (YOLO
 + OCR nạp lười); thử lại.</li>
 <li><code>track_id</code> reset giữa các frame →
-<code>/predict/batch</code> không trạng thái (reset theo từng file).
+<code>/predict/batch</code> không trạng thái (mỗi file một tracker mới).
 Dùng <code>/predict/frame</code> cho chuỗi ảnh trực tiếp.</li>
 </ul>
 </body>
