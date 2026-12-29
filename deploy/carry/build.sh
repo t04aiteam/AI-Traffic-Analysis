@@ -3,8 +3,9 @@
 #
 #   bash deploy/carry/build.sh <base> [<head>]     # <head> defaults to HEAD
 #
-# The kit also carries the one wheel named in wheel.conf (286 MB). It is downloaded once into
-# .cache/wheels/ (or CARRY_WHEELS), checked against its pinned sha256, and never committed.
+# The kit also carries the files of the one wheel named in wheel.conf (286 MB). It is downloaded once
+# into .cache/wheels/ (or CARRY_WHEELS), checked against its pinned sha256, and never committed;
+# pack_wheel.sh checks what is in it and makes the tar the kit ships.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -64,7 +65,7 @@ ver_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | he
 # Packages the code runs without: a site that lacks one gets the carry, and the log says what it loses.
 degraded_without() {
   case "$1" in
-    onnxruntime-gpu) echo "kit/wheels/ carries $wheel; apply installs it only when the API lacks CUDA support and has Python $(wheel_conf NEEDS_PYTHON), CUDA $(wheel_conf NEEDS_CUDA) and glibc $(wheel_conf NEEDS_GLIBC) or newer; otherwise fast-plate-ocr stays on the CPU" ;;
+    onnxruntime-gpu) echo "kit/wheels/ carries the files of $wheel; apply installs them only when the API lacks CUDA support and has Python $(wheel_conf NEEDS_PYTHON), CUDA $(wheel_conf NEEDS_CUDA) and glibc $(wheel_conf NEEDS_GLIBC) or newer; otherwise fast-plate-ocr stays on the CPU" ;;
     *) return 1 ;;
   esac
 }
@@ -119,7 +120,8 @@ command cp -f deploy/site/site.sh "$kit/site.sh"
 command cp -f deploy/site/identify_commit.py deploy/site/gpu_package.py "$kit/"
 mkdir "$kit/wheels"
 command cp -f "$wheel_file" "$kit/wheels/wheel.conf"
-command cp -f "$wheels/$wheel" "$kit/wheels/$wheel"
+package="$(wheel_conf PACKAGE)"
+packed="$(bash deploy/carry/pack_wheel.sh "$wheels/$wheel" "$kit/wheels/$package")" || die "no package made from $wheel (above)"
 command cp -f deploy/carry/run.sh "$kit/run.sh"
 printf '%s %s %s\n' "$head" "$(git log -1 --format=%cs "$head")" "$(git log -1 --format=%s "$head")" > "$kit/VERSION"
 printf 'traffic-ai %s -> %s\n' "$base" "$head" > "$kit/CARRY"
@@ -129,5 +131,6 @@ command mv -f "$out/SHA256SUMS.new" "$kit/SHA256SUMS"
 (cd "$kit" && shasum -a 256 -c --quiet SHA256SUMS)
 log "kit id $(shasum -a 256 "$kit/SHA256SUMS" | cut -d' ' -f1)"
 log "wheel: $wheel ($(wheel_conf WHEEL_SHA256))"
+log "package: $packed ($(shasum -a 256 "$kit/wheels/$package" | cut -d' ' -f1))"
 log "kit: $kit ($(du -sk "$kit" | cut -f1) KB)"
 tar -tf "$kit/code.tar" | grep -v '/$' | sed 's/^/  /' | tee -a "$blog"

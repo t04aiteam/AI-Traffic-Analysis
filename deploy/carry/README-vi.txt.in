@@ -42,8 +42,9 @@ TẠI SITE (khoảng 15 phút, không cần internet)
        bash kit/run.sh probe
 
 GÓI GPU (kit/wheels/, ONNX Runtime có hỗ trợ CUDA)
-  fast-plate-ocr cần gói này để chạy trên GPU. Lệnh check cho biết thuộc
-  trường hợp nào; apply tự làm phần còn lại sau khi cập nhật code xong:
+  fast-plate-ocr cần gói này để chạy trên GPU. Máy chủ không cần pip.
+  Lệnh check cho biết thuộc trường hợp nào; apply tự làm phần còn lại
+  sau khi cập nhật code xong:
   - "already has CUDA support": không cài gì.
   - "apply installs onnxruntime_gpu...": máy chủ chưa có. Gói cũ được
     sao lưu, gói mới được đưa vào, API khởi động lại và đọc thử một ảnh.
@@ -108,8 +109,8 @@ THAY ĐỔI GÌ
          (trừ script probe: nó ở lại sau rollback, không được dùng)
   Có thể thay: gói onnxruntime trong Python của container, chỉ trong
          trường hợp nêu trên. Gói cũ được chép vào kit/backups/ trước
-         (50 đến 500 MB). Cần khoảng 900 MB trống ở nơi Docker lưu
-         container. Không gói nào khác bị thay đổi
+         (50 đến 500 MB). Cần 600 MB đến 1,1 GB trống ở nơi Docker
+         lưu container. Không gói nào khác bị thay đổi
   Giữ:   image, weights, volume, tham số chạy, cấu hình container
          (lựa chọn có ghi "docker update --restart" còn đặt restart
          policy thành unless-stopped; rollback giữ nguyên thiết lập đó)

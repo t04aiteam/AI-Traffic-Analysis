@@ -46,7 +46,7 @@ set -e
   echo "DATE $(date +%F)"
   echo "IMAGE $image (prod image of traffic-ai-7862 on box $box, CPU, Python 3.13) for wheel-skipped-on-wrong-python"
   echo "IMAGE carry-rehearse-py310:cpu (the same API on Python 3.10, made by rehearse_py310.sh) for every other step"
-  echo "WHEEL $(sed -n 's/^WHEEL=//p' "$kit/wheels/wheel.conf") (the real one, sha256 checked by the kit)"
+  echo "WHEEL $(sed -n 's/^WHEEL=//p' "$kit/wheels/wheel.conf") (its real files, sha256 checked by the kit)"
   echo "SIMULATED Python 3.10 came from uv, not from the paddlepaddle/paddle image c09 is thought to run"
   echo "SIMULATED CUDA_VERSION=12.6 was set by hand on the scratch container; it has no CUDA and saw no GPU"
   echo "SIMULATED the wheel read plates with its CPU provider (ALPR_DEVICE=cpu)"

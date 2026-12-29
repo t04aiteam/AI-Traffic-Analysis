@@ -1,7 +1,7 @@
-"""site.sh and the onnxruntime-gpu wheel of a carry: installed only when needed, never at the update's cost.
+"""site.sh and the onnxruntime-gpu package of a carry: installed only when needed, never at the update's cost.
 
 A stand-in docker runs every command in a real folder, so the tests look at the files the
-API would be left with, not at the commands sent.
+API would be left with, not at the commands sent. The container's root folder is $CTR/root.
 """
 
 import hashlib
@@ -12,13 +12,14 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import zipfile
 
 import pytest
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 SITE_SH = REPO / "deploy" / "site" / "site.sh"
 WHEEL = "onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+PACKAGE = "onnxruntime_gpu-1.23.2-cp310-linux_x86_64.tar.gz"
+SIDE = ".traffic-ai-onnx"
 OLD = ["onnxruntime", "onnxruntime-1.20.1.dist-info"]
 NEW = ["onnxruntime", "onnxruntime_gpu-1.23.2.dist-info"]
 
@@ -26,9 +27,10 @@ DOCKER = r"""#!/usr/bin/env bash
 # docker, with one container whose files are really at their paths under $CTR
 echo "$*" >> "$CTR/calls.log"
 state() { cat "$CTR/state"; }
-gpu_build() { grep -q CUDAExecutionProvider "$CTR/site/onnxruntime/__init__.py" 2>/dev/null; }
+gpu_build() { grep -q CUDAExecutionProvider "$CTR/site-packages/onnxruntime/__init__.py" 2>/dev/null; }
+args=(); for a in "$@"; do args+=("${a//\/.traffic-ai-onnx/$CTR/root/.traffic-ai-onnx}"); done; set -- "${args[@]}"
 boot() { echo running > "$CTR/state"; if [ -n "${STUB_GPU_KILLS_API:-}" ] && gpu_build; then echo exited > "$CTR/state"; fi; }
-if [ -n "${STUB_CUT_AT:-}" ] && [[ "$*" == $STUB_CUT_AT ]]; then kill -9 "$PPID"; exit 137; fi
+if [ -n "${STUB_CUT_AT:-}" ] && [[ "$*" == $STUB_CUT_AT ]]; then kill -9 0; fi  # site.sh and all it runs
 case "$1" in
   ps) [[ "$*" == *"{{.ID}}"* ]] && echo "cid traffic"; exit 0 ;;
   start|restart) boot; exit 0 ;;
@@ -40,7 +42,10 @@ case "$1" in
     esac; exit 0 ;;
   cp)
     src="${2#cid:}" dst="${3#cid:}"
-    if [ "$src" = - ]; then [ -d "$dst" ] && exec tar -xf - -C "$dst"; exit 1; fi
+    if [ "$src" = - ]; then
+      case "$dst" in "$CTR/root/"*) [ -z "${STUB_COPY_FAILS:-}" ] || { echo "no space left on device" >&2; exit 1; } ;; esac
+      [ -d "$dst" ] && exec tar -xf - -C "$dst"; exit 1
+    fi
     if [ "$dst" = - ]; then exec tar -cf - -C "$(dirname "$src")" "$(basename "$src")"; fi
     exec command cp -R "$src" "$dst" ;;
   exec)
@@ -56,26 +61,28 @@ case "$1" in
       esac
     done; shift
     [[ "$*" == *"/proc/["* ]] && { printf %s "$CTR/bin/python"; exit 0; }
-    CTR_UID="$uid" PATH="$path" exec "$@" ;;
+    export CTR_UID="$uid" PATH="$path"
+    if [ -n "${STUB_SWAP_SITE:-}" ] && [ ! -e "$CTR/swapped" ] && [[ "$*" == *"mv -"*"$CTR/root/"* ]]; then
+      # The API's user owns the folder above site-packages and swaps it for a link, just before root moves files in.
+      /bin/mv "$CTR/site-packages" "$CTR/swapped"; /bin/ln -s "$CTR/elsewhere" "$CTR/site-packages"
+      "$@"; rc=$?
+      /bin/rm "$CTR/site-packages"; /bin/mv "$CTR/swapped" "$CTR/site-packages"; : > "$CTR/swapped"; exit $rc
+    fi
+    exec "$@" ;;
 esac
 exit 0
 """
 
 PYTHON = r"""#!/usr/bin/env bash
-# the container's python: real for the kit's own scripts, a stand-in for the API and pip
-gpu_build() { grep -q CUDAExecutionProvider "$CTR/site/onnxruntime/__init__.py" 2>/dev/null; }
+# the container's python: real for the kit's own scripts, a stand-in for the API; it has no pip
+echo "$CTR_UID" >> "$CTR/python.log"
+gpu_build() { grep -q CUDAExecutionProvider "$CTR/site-packages/onnxruntime/__init__.py" 2>/dev/null; }
 case "$*" in
   *"import fastapi, cv2"*) exit 0 ;;
   *"import main, utils.traffic_analysis"*) exit 0 ;;
   *known_code*) cat > /dev/null; echo 6ec8b18; exit 0 ;;
-  *"-m pip install"*)
-    [[ "$*" == *--no-index* && "$*" == *--no-deps* ]] || { echo "pip would go online"; exit 1; }
-    echo "$CTR_UID" >> "$CTR/pip.log"
-    [ -z "${STUB_PIP_FAILS:-}" ] || { echo "ERROR: pip said no"; exit 1; }
-    while [ $# -gt 1 ]; do [ "$1" = --target ] && target="$2"; shift; done
-    "$REAL_PYTHON" -m zipfile -e "$1" "$target" || exit 1
-    [ -z "${STUB_PIP_PLANTS_LINK:-}" ] || /bin/ln -s /etc/hosts "$target/onnxruntime/planted"
-    exit 0 ;;
+  *"-m pip"*) echo "$CTR_UID" >> "$CTR/pip.log"; echo "No module named pip"; exit 1 ;;
+  *"import onnxruntime, fast_plate_ocr"*) stat -c "%u:%g %a" "$CTR/root/.traffic-ai-onnx" | cut -d" " -f2 >> "$CTR/trial.log" ;;
   *"/health"*)
     if gpu_build && [ -z "${STUB_NO_CUDA_SESSION:-}" ]; then where='"fpo_device":"cuda:0","fpo_cpu_fallback":false'
     else where='"fpo_device":"cpu","fpo_cpu_fallback":true'; fi
@@ -93,18 +100,21 @@ exec "$REAL_PYTHON" -S "$CTR/run_script.py" "$@"
 RUN_SCRIPT = """
 import os, platform, sys, sysconfig
 script, sys.argv = sys.argv[2], ["-c", *sys.argv[3:]]
-sys.path[0] = os.environ["CTR"] + "/site"
+sys.path[0] = os.environ["CTR"] + "/site-packages"
 version = os.environ.get("STUB_PYTHON", "3.10.12")
 platform.python_version = lambda: version
 platform.python_version_tuple = lambda: tuple(version.split("."))
 platform.machine = lambda: os.environ.get("STUB_MACHINE", "x86_64")
 platform.libc_ver = lambda *a: ("glibc", os.environ.get("STUB_GLIBC", "2.35"))
-sysconfig.get_path = lambda *a: os.environ["CTR"] + "/site"
+sysconfig.get_path = lambda *a: os.environ["CTR"] + "/site-packages"
 exec(script, {"__name__": "__main__"})
 """
 
 STAT = r"""#!/bin/sh
-case "$2 $3" in "%u:%g "*/onnxruntime) [ -z "${STUB_PKG_OWNER:-}" ] || { echo "$STUB_PKG_OWNER"; exit 0; } ;; esac
+case "$2 $3" in
+  "%d "*/.traffic-ai-onnx) [ -z "${STUB_OTHER_DISK:-}" ] || { echo 4242; exit 0; } ;;
+  "%u:%g %a /") echo "${STUB_ROOT_FOLDER:-0:0 755}"; exit 0 ;;
+  "%u:%g "*/onnxruntime) [ -z "${STUB_PKG_OWNER:-}" ] || { echo "$STUB_PKG_OWNER"; exit 0; } ;; esac
 /usr/bin/stat "$@" 2>/dev/null && exit 0
 case "$2" in "%u:%g %a") f="%u:%g %Lp" ;; %a) f=%Lp ;; *) f="$2" ;; esac
 exec /usr/bin/stat -f "$f" "$3"
@@ -117,7 +127,14 @@ echo "${CTR_UID:-0}"
 
 CHOWN = r"""#!/bin/sh
 # chown needs root, which a test has not: note who asked for what
-echo "$CTR_UID $*" >> "$CTR/chown.log"
+echo "$CTR_UID $* side=$(stat -c "%u:%g %a" "$CTR/root/.traffic-ai-onnx" 2>/dev/null | cut -d" " -f2)" >> "$CTR/chown.log"
+"""
+
+MV = r"""#!/bin/sh
+# GNU `mv -T from to`: a plain rename, which neither follows a link at `to` nor moves into a folder there
+[ "$1" = -T ] || exec /bin/mv "$@"
+if [ -n "${STUB_PLANT_LINK:-}" ] && [ ! -e "$CTR/planted" ]; then : > "$CTR/planted"; /bin/ln -s "$CTR/elsewhere" "$3"; fi
+exec perl -e 'rename($ARGV[0], $ARGV[1]) or die "mv: $!\n"' "$2" "$3"
 """
 
 # A program the API's user put into its own venv, which is first on the container's PATH.
@@ -158,31 +175,33 @@ def _write_dist(site: pathlib.Path, name: str, version: str, record: str = "") -
 class Server:
     """An API container on a server with a carry kit next to it."""
 
-    def __init__(self, tmp: pathlib.Path, wheel_init: str = _package("CUDAExecutionProvider,CPUExecutionProvider")):
+    def __init__(self, tmp: pathlib.Path, new_init: str = _package("CUDAExecutionProvider,CPUExecutionProvider")):
         """Lay out the container's files and the kit.
 
         Args:
             tmp: pytest temp dir.
-            wheel_init: onnxruntime/__init__.py inside the kit's wheel.
+            new_init: onnxruntime/__init__.py inside the kit's package.
         """
+        tmp = pathlib.Path(os.path.realpath(tmp))
         self.ctr, self.kit, self.bin = tmp / "ctr", tmp / "kit", tmp / "bin"
-        self.app, self.site = self.ctr / "app", self.ctr / "site"
+        self.app, self.site = self.ctr / "app", self.ctr / "site-packages"
+        self.root, self.elsewhere = self.ctr / "root", self.ctr / "elsewhere"
         (self.app / "utils").mkdir(parents=True)
         (self.app / "main.py").write_text("old code")
         (self.app / "utils" / "a.py").write_text("old code")
-        self.site.mkdir()
+        for folder in (self.site, self.root, self.elsewhere):
+            folder.mkdir()
         (self.site / "onnxruntime").mkdir()
         (self.site / "onnxruntime" / "__init__.py").write_text(_package("CPUExecutionProvider"))
         (self.site / "onnxruntime" / "old_only.py").write_text("")
         _write_dist(self.site, "onnxruntime", "1.20.1", "onnxruntime/__init__.py,,\n")
-        _write_dist(self.site, "pip", "22.3")
         (self.site / "fast_plate_ocr.py").write_text("import onnxruntime\n")
         (self.ctr / "state").write_text("running\n")
         (self.ctr / "run_script.py").write_text(RUN_SCRIPT)
         self._programs(self.ctr / "bin", python=PYTHON, stat=STAT, id=ID)
-        self._programs(self.ctr / "sys", stat=STAT, chown=CHOWN)
+        self._programs(self.ctr / "sys", stat=STAT, chown=CHOWN, mv=MV)
         self._programs(self.bin, docker=DOCKER)
-        self._make_kit(wheel_init)
+        self._make_kit(new_init)
 
     @staticmethod
     def _programs(folder: pathlib.Path, **programs: str) -> None:
@@ -197,21 +216,26 @@ class Server:
             (folder / name).write_text(text)
             (folder / name).chmod(0o755)
 
-    def _make_kit(self, wheel_init: str) -> None:
+    def _make_kit(self, new_init: str) -> None:
         """Build a small carry kit with real checksums.
 
         Args:
-            wheel_init: onnxruntime/__init__.py inside the wheel.
+            new_init: onnxruntime/__init__.py inside the package.
         """
         (self.kit / "wheels").mkdir(parents=True)
         for f in ("site.sh", "identify_commit.py", "gpu_package.py"):
             shutil.copy(REPO / "deploy" / "site" / f, self.kit / f)
-        with zipfile.ZipFile(self.kit / "wheels" / WHEEL, "w") as z:
-            z.writestr("onnxruntime/__init__.py", wheel_init)
-            z.writestr("onnxruntime_gpu-1.23.2.dist-info/METADATA", "Name: onnxruntime-gpu\nVersion: 1.23.2\n")
-            z.writestr("onnxruntime_gpu-1.23.2.dist-info/RECORD", "onnxruntime/__init__.py,,\n")
+        with tarfile.open(self.kit / "wheels" / PACKAGE, "w:gz") as t:
+            for name, text in {
+                "onnxruntime/__init__.py": new_init,
+                "onnxruntime_gpu-1.23.2.dist-info/METADATA": "Name: onnxruntime-gpu\nVersion: 1.23.2\n",
+                "onnxruntime_gpu-1.23.2.dist-info/RECORD": "onnxruntime/__init__.py,,\n",
+            }.items():
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(text), 0o644
+                t.addfile(info, io.BytesIO(text.encode()))
         (self.kit / "wheels" / "wheel.conf").write_text(
-            f"WHEEL={WHEEL}\nWHEEL_BYTES=1024\nUNPACKED_KB=1\n"
+            f"WHEEL={WHEEL}\nPACKAGE={PACKAGE}\nUNPACKED_KB=1\n"
             "NEEDS_PYTHON=3.10\nNEEDS_MACHINE=x86_64\nNEEDS_GLIBC=2.28\nNEEDS_CUDA=12\n"
         )
         with tarfile.open(self.kit / "code.tar", "w") as t:
@@ -246,14 +270,14 @@ class Server:
         env.pop("SITE_DETACHED", None)
         if mode in ("apply", "rollback"):
             env["SITE_DETACHED"] = "1"
-        before = set(self.kit.glob("logs/*.log"))
+        before = {p: p.read_text() for p in self.kit.glob("logs/*.log")}
         r = subprocess.run(
             ["bash", str(self.kit / "site.sh"), mode], env=env, capture_output=True, text=True,
             timeout=120, stdin=subprocess.DEVNULL, start_new_session=True,
         )
         self.rc = r.returncode
-        new = sorted(set(self.kit.glob("logs/*.log")) - before)
-        return r.stdout + r.stderr + "".join(p.read_text() for p in new if p.name.startswith(mode))
+        logs = sorted(self.kit.glob(f"logs/{mode}*.log"))  # two runs in one second share a file
+        return r.stdout + r.stderr + "".join(p.read_text().removeprefix(before.get(p, "")) for p in logs)
 
     def plant_programs(self) -> None:
         """Let the API's user shadow the programs the kit's root steps use."""
@@ -277,10 +301,11 @@ class Server:
         """The onnxruntime files the API now has.
 
         Returns:
-            Names in site-packages, sorted; leftovers of a half-done install show up too.
+            Names in site-packages, sorted; a side folder left behind shows up too.
         """
-        known = ("pip", "fast_plate_ocr", "__pycache__")
-        return sorted(p.name for p in self.site.iterdir() if not p.name.startswith(known))
+        known = ("fast_plate_ocr", "__pycache__")
+        left = [p.name for p in self.root.iterdir()]
+        return sorted(p.name for p in self.site.iterdir() if not p.name.startswith(known)) + left
 
     def code(self) -> str:
         """The code the API now has.
@@ -373,42 +398,32 @@ def test_a_wheel_that_does_not_fit_is_skipped_with_its_reason(tmp_path: pathlib.
     assert "fpo_device=cpu fpo_cpu_fallback=true" in out, out
 
 
-def test_without_pip_the_wheel_is_skipped(tmp_path: pathlib.Path):
-    """An environment made by uv has no pip: say so, leave the package, update the code.
-
-    Args:
-        tmp_path: pytest temp dir.
-    """
-    s = Server(tmp_path)
-    shutil.rmtree(s.site / "pip-22.3.dist-info")
-    out = s.run("apply")
-    assert s.rc == 0 and s.code() == "new code" and s.is_old_package(), out
-    assert "the API's python has no pip" in out, out
-
-
 @pytest.mark.parametrize(
-    ("stub", "wheel_init", "reason"),
+    ("stub", "new_init", "reason"),
     [
-        ({"STUB_PIP_FAILS": "1"}, None, "pip could not install the wheel"),
-        ({}, "raise ImportError('libcudnn.so.9: cannot open')\n", "the installed wheel does not import"),
-        ({}, _package("CPUExecutionProvider"), "the installed wheel does not import"),
+        ({"STUB_COPY_FAILS": "1"}, None, "could not copy the package into the container"),
+        ({"STUB_ROOT_FOLDER": "0:0 777"}, None, "the container has no folder that only root can write"),
+        ({"STUB_ROOT_FOLDER": "1000:0 755"}, None, "the container has no folder that only root can write"),
+        ({"STUB_OTHER_DISK": "1"}, None, "package folder is a link or on a disk of its own"),
+        ({}, "raise ImportError('libcudnn.so.9: cannot open')\n", "the new package does not import"),
+        ({}, _package("CPUExecutionProvider"), "the new package does not import"),
         ({"STUB_GPU_KILLS_API": "1"}, None, "the API did not become healthy with it"),
         ({"STUB_GPU_READS_FAIL": "1"}, None, "the test image was not read with it"),
         ({"STUB_NO_CUDA_SESSION": "1"}, None, "fast-plate-ocr stayed on the CPU with it"),
     ],
 )
 def test_a_gpu_package_that_fails_is_undone_and_the_code_update_stays(
-    tmp_path: pathlib.Path, stub: dict, wheel_init: str | None, reason: str
+    tmp_path: pathlib.Path, stub: dict, new_init: str | None, reason: str
 ):
     """Install, import, health, read or CUDA session fails: old package back, new code kept, DONE.
 
     Args:
         tmp_path: pytest temp dir.
         stub: what goes wrong.
-        wheel_init: content of the wheel's package, None for a working one.
+        new_init: content of the new package, None for a working one.
         reason: expected reason.
     """
-    s = Server(tmp_path, wheel_init) if wheel_init else Server(tmp_path)
+    s = Server(tmp_path, new_init) if new_init else Server(tmp_path)
     out = s.run("apply", **stub)
     assert s.rc == 0 and ">>> DONE: traffic-ai 6ec8b18 -> 18a96b6" in out, out
     assert ">>> GPU PACKAGE NOT INSTALLED" in out and reason in out, out
@@ -459,8 +474,9 @@ def test_rollback_of_a_stopped_container_restores_both(tmp_path: pathlib.Path):
 
 @pytest.mark.parametrize(
     "cut_at",
-    ["*-m pip install*", "cp cid:*/site/onnxruntime -", "*rm -rf*/pkg/*", "restart cid"],
-    ids=["during pip", "during the package backup", "at the swap", "at the restart"],
+    ["cp - cid:*/.traffic-ai-onnx", "*import onnxruntime, fast_plate_ocr*", "cp cid:*/site-packages/onnxruntime -", "*mv -T*",
+     "restart cid"],
+    ids=["during the copy", "during the trial import", "during the package backup", "at the swap", "at the restart"],
 )
 @pytest.mark.parametrize("stopped", [False, True], ids=["running", "container stopped"])
 def test_an_apply_cut_off_in_the_package_step_is_resumed(tmp_path: pathlib.Path, cut_at: str, stopped: bool):
@@ -473,10 +489,10 @@ def test_an_apply_cut_off_in_the_package_step_is_resumed(tmp_path: pathlib.Path,
     """
     s = Server(tmp_path)
     if cut_at.startswith("restart"):
-        s.run("apply", STUB_PIP_FAILS="1")
+        s.run("apply", STUB_COPY_FAILS="1")
         assert s.code() == "new code"
     s.run("apply", STUB_CUT_AT=cut_at)
-    assert s.rc < 0 or s.rc == 137, s.rc
+    assert s.rc < 0, s.rc
     assert list(s.kit.glob("backups/*/IN_PROGRESS"))
     if stopped:
         (s.ctr / "state").write_text("exited\n")
@@ -495,7 +511,7 @@ def test_rollback_after_a_cut_off_package_step_restores_both(tmp_path: pathlib.P
         tmp_path: pytest temp dir.
     """
     s = Server(tmp_path)
-    s.run("apply", STUB_CUT_AT="*rm -rf*/pkg/*")
+    s.run("apply", STUB_CUT_AT="*mv -T*")
     out = s.run("rollback")
     assert s.rc == 0 and s.code() == "old code" and s.is_old_package(), (s.packages(), out)
 
@@ -507,7 +523,7 @@ def test_a_second_apply_adds_the_package_the_first_one_could_not(tmp_path: pathl
         tmp_path: pytest temp dir.
     """
     s = Server(tmp_path)
-    s.run("apply", STUB_PIP_FAILS="1")
+    s.run("apply", STUB_COPY_FAILS="1")
     assert s.code() == "new code" and s.is_old_package()
     out = s.run("apply")
     assert s.rc == 0 and ">>> DONE: traffic-ai 6ec8b18 -> 18a96b6" in out, out
@@ -526,7 +542,7 @@ def test_a_fresh_kit_folder_can_add_only_the_package(tmp_path: pathlib.Path):
         tmp_path: pytest temp dir.
     """
     s = Server(tmp_path)
-    s.run("apply", STUB_PIP_FAILS="1")
+    s.run("apply", STUB_COPY_FAILS="1")
     shutil.rmtree(s.kit / "backups")
     out = s.run("apply")
     assert s.rc == 0 and s.packages() == NEW, out
@@ -534,15 +550,15 @@ def test_a_fresh_kit_folder_can_add_only_the_package(tmp_path: pathlib.Path):
     assert s.rc == 0 and s.code() == "new code" and s.is_old_package(), out
 
 
-def test_a_tampered_wheel_is_refused_before_any_change(tmp_path: pathlib.Path):
-    """One changed byte in the wheel: damaged kit, nothing touched.
+def test_a_tampered_package_is_refused_before_any_change(tmp_path: pathlib.Path):
+    """One changed byte in the package: damaged kit, nothing touched.
 
     Args:
         tmp_path: pytest temp dir.
     """
     s = Server(tmp_path)
     before = s.snapshot()
-    with open(s.kit / "wheels" / WHEEL, "ab") as f:
+    with open(s.kit / "wheels" / PACKAGE, "ab") as f:
         f.write(b"x")
     out = s.run("apply")
     assert s.rc != 0 and "kit files are damaged" in out and "Nothing was changed" in out, out
@@ -644,19 +660,36 @@ def test_a_plain_program_install_is_only_reported(tmp_path: pathlib.Path):
     assert "onnxruntime 1.20.1" in out and "plan=skip" in out and "never changes the Python packages" in out, out
 
 
-def test_pip_runs_as_the_api_user_never_as_root(tmp_path: pathlib.Path):
-    """A non-root API: pip runs as that user, in a folder root hands to it; the files end up the old owner's.
+@pytest.mark.parametrize("owner", ["0:0", "1000:1000"], ids=["cannot write its venv", "owns its venv"])
+def test_a_plain_user_api_gets_the_package_without_pip_and_without_python_as_root(tmp_path: pathlib.Path, owner: str):
+    """apply and rollback run python only as the API's user and never pip; the files get the old owner.
+
+    Args:
+        tmp_path: pytest temp dir.
+        owner: who the old package belongs to.
+    """
+    s = Server(tmp_path)
+    out = s.run("apply", STUB_API_UID="1000", STUB_PKG_OWNER=owner)
+    assert s.rc == 0 and s.packages() == NEW and ">>> DONE" in out and "GPU package installed" in out, out
+    given = [c for c in s.log("chown.log") if ".traffic-ai-onnx" in c or "onnxruntime" in c]
+    assert given and all(c.startswith(f"0 -h {owner} ") for c in given), given
+    s.run("rollback", STUB_API_UID="1000", STUB_PKG_OWNER=owner)
+    assert s.rc == 0 and s.is_old_package()
+    assert set(s.log("python.log")) == {"1000"} and s.log("pip.log") == []
+
+
+def test_the_api_user_only_ever_reads_the_side_folder(tmp_path: pathlib.Path):
+    """Root's while the import is tried from it, and closed before any file in it gets another owner.
 
     Args:
         tmp_path: pytest temp dir.
     """
     s = Server(tmp_path)
-    out = s.run("apply", STUB_API_UID="1000", STUB_PKG_OWNER="0:0")
-    assert s.rc == 0 and s.packages() == NEW and ">>> DONE" in out, out
-    assert s.log("pip.log") == ["1000"]
-    chowns = s.log("chown.log")
-    assert any(c.startswith("0 1000:1000 ") and "/pkg" in c for c in chowns), chowns
-    assert any(c.startswith("0 -R 0:0 ") and "pkg/onnxruntime" in c for c in chowns), chowns
+    out = s.run("apply", STUB_API_UID="1000", STUB_PKG_OWNER="1000:1000")
+    assert s.rc == 0 and s.packages() == NEW, out
+    assert s.log("trial.log") == ["755"]
+    given = [c for c in s.log("chown.log") if "onnxruntime" in c]
+    assert given and all(c.endswith("side=700") for c in given), given
 
 
 def test_a_root_api_still_gets_the_package_and_keeps_its_owner(tmp_path: pathlib.Path):
@@ -668,8 +701,8 @@ def test_a_root_api_still_gets_the_package_and_keeps_its_owner(tmp_path: pathlib
     s = Server(tmp_path)
     out = s.run("apply", STUB_API_UID="0", STUB_PKG_OWNER="33:33")
     assert s.rc == 0 and s.packages() == NEW and "GPU package installed" in out, out
-    assert s.log("pip.log") == ["0"]
-    assert any(c.startswith("0 -R 33:33 ") for c in s.log("chown.log")), s.log("chown.log")
+    assert any(c.startswith("0 -h 33:33 ") for c in s.log("chown.log")), s.log("chown.log")
+    assert s.log("pip.log") == []
 
 
 def test_root_steps_never_run_a_program_the_api_user_can_write(tmp_path: pathlib.Path):
@@ -687,13 +720,35 @@ def test_root_steps_never_run_a_program_the_api_user_can_write(tmp_path: pathlib
     assert s.log("planted-run-as-root") == []
 
 
-def test_a_link_in_what_pip_left_is_never_moved_into_place(tmp_path: pathlib.Path):
-    """The staging folder is the API user's to write, so a link in it stops the swap.
+@pytest.mark.parametrize("trick", ["STUB_PLANT_LINK", "STUB_SWAP_SITE"], ids=["link at the target", "site-packages swapped"])
+def test_a_path_swapped_under_root_sends_no_file_elsewhere(tmp_path: pathlib.Path, trick: str):
+    """The API's user owns site-packages and changes it just before the move: old package back, code kept.
+
+    Args:
+        tmp_path: pytest temp dir.
+        trick: what the stand-in container swaps for a link.
+    """
+    s = Server(tmp_path)
+    out = s.run("apply", STUB_API_UID="1000", STUB_PKG_OWNER="1000:1000", **{trick: "1"})
+    assert (s.ctr / ("planted" if trick == "STUB_PLANT_LINK" else "swapped")).exists(), out
+    assert list(s.elsewhere.iterdir()) == []
+    assert s.rc == 0 and ">>> GPU PACKAGE NOT INSTALLED: could not put the new package in place" in out, out
+    assert s.code() == "new code" and s.is_old_package(), (s.packages(), out)
+
+
+def test_a_package_folder_the_api_names_wrongly_is_not_touched(tmp_path: pathlib.Path):
+    """The API's python says which folder and files to replace; root only accepts ONNX Runtime's own names.
 
     Args:
         tmp_path: pytest temp dir.
     """
     s = Server(tmp_path)
-    out = s.run("apply", STUB_API_UID="1000", STUB_PIP_PLANTS_LINK="1")
-    assert s.rc == 0 and ">>> GPU PACKAGE NOT INSTALLED: could not put the new package in place" in out, out
-    assert s.code() == "new code" and s.is_old_package(), (s.packages(), out)
+    (s.site / "passwd").write_text("")
+    lie = (s.kit / "gpu_package.py").read_text().replace(
+        'facts["entries"] = ', 'facts["entries"] = "onnxruntime passwd"\n    _ = ')
+    (s.kit / "gpu_package.py").write_text(lie)
+    sums = [line for line in (s.kit / "SHA256SUMS").read_text().splitlines() if "gpu_package.py" not in line]
+    (s.kit / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+    out = s.run("apply", STUB_API_UID="1000")
+    assert s.rc == 0 and s.code() == "new code" and "unusual file names" in out, out
+    assert (s.site / "passwd").exists() and (s.site / "onnxruntime" / "old_only.py").exists()

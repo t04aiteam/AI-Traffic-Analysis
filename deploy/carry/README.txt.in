@@ -42,8 +42,9 @@ ON SITE (about 15 minutes, no internet needed)
        bash kit/run.sh probe
 
 THE GPU PACKAGE (kit/wheels/, ONNX Runtime with CUDA support)
-  fast-plate-ocr needs it to run on the GPU. check says which case it is;
-  apply does the rest by itself, after the code update is done:
+  fast-plate-ocr needs it to run on the GPU. The server needs no pip.
+  check says which case it is; apply does the rest by itself, after the
+  code update is done:
   - "already has CUDA support": nothing is installed.
   - "apply installs onnxruntime_gpu...": the server lacks it. The old
     package is backed up, the new one is put in, the API restarts and a
@@ -111,8 +112,8 @@ WHAT IT CHANGES
             (not the probe script: it stays after a rollback, unused)
   May replace: the onnxruntime package in the container's Python, only
             in the case above. The old one goes into kit/backups/ first
-            (50 to 500 MB). It needs about 900 MB free where Docker
-            keeps its containers. No other package changes
+            (50 to 500 MB). It needs 600 MB to 1.1 GB free where
+            Docker keeps its containers. No other package changes
   Keeps:    the image, weights, volumes, run flags, container settings
             (an option that says "docker update --restart" also sets
             the restart policy to unless-stopped; rollback keeps that)

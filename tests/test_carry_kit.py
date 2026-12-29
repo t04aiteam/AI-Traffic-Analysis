@@ -1,5 +1,6 @@
 """deploy/carry: the builder, the packager and kit/run.sh hold the carry contract."""
 
+import base64
 import hashlib
 import os
 import pathlib
@@ -33,6 +34,38 @@ NAME = f"traffic-ai-update-{BASE}-to-{HEAD}"
 
 
 WHEEL = "onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+PACKAGE = "onnxruntime_gpu-1.23.2-cp310-linux_x86_64.tar.gz"
+DIST_INFO = "onnxruntime_gpu-1.23.2.dist-info"
+
+
+def _write_wheel(path: pathlib.Path, extra: dict | None = None, record: str = "", link: str = "") -> None:
+    """Write a tiny wheel laid out like the real one, with a correct RECORD unless told otherwise.
+
+    Args:
+        path: the file to write.
+        extra: more files, name to content; they are in RECORD too.
+        record: lines added to RECORD.
+        link: name of an entry that is a symbolic link.
+    """
+    files = {
+        "onnxruntime/__init__.py": "import os\n",
+        "onnxruntime/capi/lib.so": "code",
+        "onnxruntime/datasets/__init__.py": "",
+        "onnxruntime/datasets/sigmoid.onnx": "a sample",
+        f"{DIST_INFO}/METADATA": "Name: onnxruntime-gpu\n",
+        **(extra or {}),
+    }
+    lines = []
+    for name, text in files.items():
+        digest = base64.urlsafe_b64encode(hashlib.sha256(text.encode()).digest()).decode().rstrip("=")
+        lines.append(f"{name},sha256={digest},{len(text)}\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        for name, text in files.items():
+            info = zipfile.ZipInfo(name)
+            info.external_attr = (0o120777 if name == link else 0o100775 if name.endswith(".so") else 0o100664) << 16
+            z.writestr(info, text)
+        z.writestr(f"{DIST_INFO}/RECORD", "".join(lines) + f"{DIST_INFO}/RECORD,,\n" + record)
 
 
 def _wheel_env(tmp_path: pathlib.Path) -> dict:
@@ -46,9 +79,7 @@ def _wheel_env(tmp_path: pathlib.Path) -> dict:
     """
     source = tmp_path / "pypi" / WHEEL
     if not source.exists():
-        source.parent.mkdir(parents=True)
-        with zipfile.ZipFile(source, "w") as z:
-            z.writestr("onnxruntime/__init__.py", "")
+        _write_wheel(source)
     conf = (REPO / "deploy/carry/wheel.conf").read_text()
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     conf = re.sub(r"(?m)^WHEEL_URL=.*", f"WHEEL_URL={source.as_uri()}", conf)
@@ -123,7 +154,7 @@ def test_kit_holds_exactly_the_contract_files(built: pathlib.Path):
             "known_code.txt",
             "identify_commit.py",
             "gpu_package.py",
-            f"wheels/{WHEEL}",
+            f"wheels/{PACKAGE}",
             "wheels/wheel.conf",
             "SHA256SUMS",
         ]
@@ -210,7 +241,7 @@ def test_build_lets_the_cuda_onnxruntime_be_missing_on_site(built: pathlib.Path)
     log = (built / "logs" / f"{NAME}.build.log").read_text()
     lines = [line for line in log.splitlines() if line.startswith("OPTIONAL")]
     assert lines and all("onnxruntime-gpu" in line for line in lines), log
-    assert f"kit/wheels/ carries {WHEEL}" in log and "installs it only when" in log, log
+    assert f"kit/wheels/ carries the files of {WHEEL}" in log and "installs them only when" in log, log
     assert "MISSING" not in log
 
 
@@ -440,7 +471,7 @@ def test_wheel_conf_pins_the_approved_wheel():
     )
     assert conf["WHEEL"] == WHEEL and conf["WHEEL_URL"].endswith("/" + WHEEL)
     assert conf["WHEEL_SHA256"] == "18de50c6c8eea50acc405ea13d299aec593e46478d7a22cd32cdbbdf7c42899d"
-    assert conf["WHEEL_BYTES"] == "300525411"
+    assert conf["PACKAGE"] == PACKAGE
     assert conf["NEEDS_PYTHON"] == "3.10" and "-cp310-" in WHEEL
     assert conf["NEEDS_GLIBC"] == "2.28" and conf["NEEDS_CUDA"] == "12"
 
@@ -476,3 +507,104 @@ def test_build_fetches_the_wheel_once_and_checks_it_every_time(tmp_path: pathlib
     r = build()
     assert r.returncode != 0 and "does not match its pinned sha256" in r.stderr, r.stdout + r.stderr
     assert not list((tmp_path / "dist").glob("*/kit/SHA256SUMS")) and not cached.exists()
+
+
+def test_the_package_tar_holds_the_wheel_for_root_and_no_model_file(built: pathlib.Path):
+    """Owner 0:0, no write bit for others, runnable files stay runnable, nothing but the two folders.
+
+    The samples named *.onnx stay behind, and RECORD no longer lists them: a carry brings no model.
+
+    Args:
+        built: the shared build.
+    """
+    with tarfile.open(built / "dist" / NAME / "kit" / "wheels" / PACKAGE) as t:
+        members = {m.name: m for m in t.getmembers()}
+        record = t.extractfile(f"{DIST_INFO}/RECORD").read().decode()
+        assert t.extractfile("onnxruntime/__init__.py").read() == b"import os\n"
+    files = {
+        "onnxruntime/__init__.py": 0o644,
+        "onnxruntime/capi/lib.so": 0o755,
+        "onnxruntime/datasets/__init__.py": 0o644,
+        f"{DIST_INFO}/METADATA": 0o644,
+        f"{DIST_INFO}/RECORD": 0o644,
+    }
+    folders = {"onnxruntime": 0o755, "onnxruntime/capi": 0o755, "onnxruntime/datasets": 0o755, DIST_INFO: 0o755}
+    assert {n: m.mode for n, m in members.items() if m.isreg()} == files
+    assert {n: m.mode for n, m in members.items() if m.isdir()} == folders
+    assert len(members) == len(files) + len(folders)
+    assert {(m.uid, m.gid) for m in members.values()} == {(0, 0)}
+    assert {line.split(",")[0] for line in record.splitlines()} == set(files)
+
+
+def test_the_same_wheel_always_makes_the_same_package(tmp_path: pathlib.Path):
+    """Two runs, two folders, one checksum.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    _write_wheel(tmp_path / WHEEL)
+    outs = [tmp_path / n / PACKAGE for n in ("a", "b")]
+    for out in outs:
+        out.parent.mkdir()
+        r = _pack(tmp_path / WHEEL, out)
+        assert r.returncode == 0, r.stdout + r.stderr
+    assert outs[0].read_bytes() == outs[1].read_bytes()
+
+
+def _pack(wheel: pathlib.Path, out: pathlib.Path) -> subprocess.CompletedProcess:
+    """Run pack_wheel.sh.
+
+    Args:
+        wheel: the wheel.
+        out: the tar to write.
+
+    Returns:
+        The completed run.
+    """
+    return subprocess.run(
+        ["bash", str(REPO / "deploy/carry/pack_wheel.sh"), str(wheel), str(out)],
+        capture_output=True, text=True, timeout=60,
+    )
+
+
+@pytest.mark.parametrize(
+    ("wheel", "words"),
+    [
+        ({"extra": {"setup.py": ""}}, "setup.py"),
+        ({"extra": {"onnxruntime_gpu-1.23.2.data/scripts/tool": ""}}, "onnxruntime_gpu-1.23.2.data"),
+        ({"extra": {"../planted": ""}}, "../planted"),
+        ({"extra": {"onnxruntime/../../planted": ""}}, "onnxruntime/../../planted"),
+        ({"extra": {"/tmp/planted": ""}}, "/tmp/planted"),
+        ({"extra": {"onnxruntime/a b": ""}}, "onnxruntime/a b"),
+        ({"extra": {"onnxruntime/link": "/etc"}, "link": "onnxruntime/link"}, "link"),
+        ({"record": "onnxruntime/__init__.py,sha256=AAAA,10\n"}, "onnxruntime/__init__.py"),
+        ({"record": "onnxruntime/gone.py,sha256=AAAA,10\n"}, "onnxruntime/gone.py"),
+    ],
+    ids=["other file", "data folder", "parent", "hidden parent", "absolute", "odd name", "link", "wrong hash", "missing file"],
+)
+def test_a_wheel_with_anything_unexpected_makes_no_package(tmp_path: pathlib.Path, wheel: dict, words: str):
+    """A path outside the two folders, a link, or a file that is not what RECORD says: refused by name.
+
+    Args:
+        tmp_path: pytest temp dir.
+        wheel: how it differs from a good one.
+        words: what the message names.
+    """
+    _write_wheel(tmp_path / WHEEL, **wheel)
+    r = _pack(tmp_path / WHEEL, tmp_path / PACKAGE)
+    assert r.returncode != 0 and words in r.stderr and "pack_wheel:" in r.stderr, r.stdout + r.stderr
+    assert not (tmp_path / PACKAGE).exists() and not (tmp_path.parent / "planted").exists()
+
+
+def test_a_file_that_record_does_not_list_makes_no_package(tmp_path: pathlib.Path):
+    """A file slipped into the wheel after RECORD was written.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    _write_wheel(tmp_path / WHEEL)
+    with zipfile.ZipFile(tmp_path / WHEEL, "a") as z:
+        z.writestr("onnxruntime/extra.py", "")
+    r = _pack(tmp_path / WHEEL, tmp_path / PACKAGE)
+    assert r.returncode != 0 and "onnxruntime/extra.py" in r.stderr, r.stdout + r.stderr
+    assert not (tmp_path / PACKAGE).exists()

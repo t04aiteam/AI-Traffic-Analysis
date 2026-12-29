@@ -1,35 +1,40 @@
 #!/usr/bin/env bash
-# Read one plate with fast-plate-ocr on box 222's RTX 3090, with the exact wheel of the carry.
+# Read one plate with fast-plate-ocr on box 222's RTX 3090, with the exact package of a built carry.
 # The card is shared with other teams' production: get Logan's yes first.
 #
-#   bash deploy/carry/gpu_read_222.sh --no-gpu   # everything except the card: safe at any time
-#   bash deploy/carry/gpu_read_222.sh --gpu      # the real read
+#   bash deploy/carry/gpu_read_222.sh --no-gpu [<name>]   # everything except the card: safe at any time
+#   bash deploy/carry/gpu_read_222.sh --gpu [<name>]      # the real read
 #
-# It installs the wheel offline into the Python 3.10 scratch image (rehearse_py310.sh), adds
+# <name> is a carry in dist/ (default: the newest). Its package goes into the Python 3.10 scratch
+# image (rehearse_py310.sh) the way site.sh installs it: side folder, then a move. The script adds
 # the CUDA 12.6 and cuDNN 9.5 libraries that c09's image is thought to hold, reads the same
 # drawn plate on the GPU and on the CPU, and removes everything it made.
 #
 # Needs, measured with --no-gpu on 2026-12-29: 5 GB of RAM (/dev/shm), about 1.1 GB of disk while
-# it runs (the wheel packed twice and unpacked once), 74 s, plus 82 s to build the scratch image.
+# it runs (the package packed and unpacked), 74 s, plus 82 s to build the scratch image.
 # GPU memory: about 350 MiB (CUDA context 300, model 50; measured 2026-12-28 with another
 # ONNX Runtime version).
 set -euo pipefail
 
 mode="${1:-}"
-case "$mode" in --gpu|--no-gpu) ;; *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
+case "$mode" in --gpu|--no-gpu) ;; *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 ctr=carry-rehearse-gpu-read   # the folder the scripts are copied to; a run adds its own suffix
 
 if [ -z "${ON_BOX:-}" ]; then
   here="$(cd "$(dirname "$0")" && pwd)"
   host="${REHEARSE_HOST:-tnadmin@192.168.103.222}"
-  wheel="$(sed -n 's/^WHEEL=//p' "$here/wheel.conf")"
-  sum="$(sed -n 's/^WHEEL_SHA256=//p' "$here/wheel.conf")"
-  cached="${CARRY_WHEELS:-$here/../../.cache/wheels}/$wheel"
-  [ "$(shasum -a 256 "$cached" | cut -d' ' -f1)" = "$sum" ] || { echo "no good $cached: run build.sh first" >&2; exit 1; }
+  dist="$here/../../dist"
+  # shellcheck disable=SC2012  # carry names are plain
+  name="${2:-$(cd "$dist" 2>/dev/null && ls -td traffic-ai-update-*/ 2>/dev/null | head -1)}"
+  kit="$dist/${name%/}/kit"
+  package="$(sed -n 's/^PACKAGE=//p' "$kit/wheels/wheel.conf" 2>/dev/null)" || true
+  [ -n "$package" ] && (cd "$kit" && grep " wheels/$package\$" SHA256SUMS | shasum -a 256 -c --quiet) \
+    || { echo "no good package in $kit: run build.sh first" >&2; exit 1; }
+  echo "package of ${name%/}: $package"
   dir="nblong-t04/$ctr"
   ssh -o BatchMode=yes "$host" "mkdir -p '$dir'"
-  scp -q "$cached" "$here/gpu_read_222.sh" "$here/rehearse_py310.sh" "$host:$dir/"
-  rc=0; ssh -o BatchMode=yes -o ServerAliveInterval=20 "$host" "ON_BOX=1 KEEP_PY310='${KEEP_PY310:-}' WHEEL='$wheel' bash '$dir/gpu_read_222.sh' $mode" || rc=$?
+  scp -q "$kit/wheels/$package" "$here/gpu_read_222.sh" "$here/rehearse_py310.sh" "$host:$dir/"
+  rc=0; ssh -o BatchMode=yes -o ServerAliveInterval=20 "$host" "ON_BOX=1 KEEP_PY310='${KEEP_PY310:-}' PACKAGE='$package' bash '$dir/gpu_read_222.sh' $mode" || rc=$?
   ssh -o BatchMode=yes "$host" "rm -rf '$dir'"
   exit "$rc"
 fi
@@ -71,9 +76,10 @@ echo "RAM: $(du -sm "$ram" "$py310" | awk '{ s += $1 } END { print s }') MB in /
 
 docker run -d --name "$ctr" -u 0 --network none "${gpu[@]}" "${limits[@]}" -e CUDA_VISIBLE_DEVICES="$card" -e LD_LIBRARY_PATH="$libs" \
   -v "$ram:/cuda:ro" -v "$py310:/opt/py310:ro" -v traffic-ai-7862-models:/home/traffic:ro --entrypoint sleep carry-rehearse-py310:cpu 900 >/dev/null
-docker cp "$dir/$WHEEL" "$ctr:/tmp/$WHEEL"
-docker exec "$ctr" rm -rf "$site/onnxruntime" "$site/onnxruntime-1.23.2.dist-info"
-docker exec "$ctr" /app/.venv/bin/python -m pip install -q --no-index --no-deps --root-user-action ignore "/tmp/$WHEEL"
+side=/.traffic-ai-onnx
+docker exec "$ctr" mkdir -m 700 "$side"
+gzip -dc "$dir/$PACKAGE" | docker cp - "$ctr:$side"
+docker exec -w "$side" "$ctr" sh -ec 'rm -rf "$1/onnxruntime" "$1/onnxruntime-1.23.2.dist-info"; for n in *; do mv -T "$n" "$1/$n"; done; rmdir "$2"' sh "$site" "$side"
 echo "libraries the CUDA provider cannot find: $(docker exec "$ctr" sh -c "ldd $site/onnxruntime/capi/libonnxruntime_providers_cuda.so" | grep 'not found' || echo none)"
 docker exec -i "$ctr" /app/.venv/bin/python - "$mode" <<'PY'
 import subprocess, sys, time

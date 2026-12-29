@@ -110,8 +110,6 @@ def verdict(facts: dict, needs: list, folders: set) -> tuple:
         return "skip", f"the wheel needs a CUDA {cuda} image, and this image names no CUDA version"
     if facts["cuda"].split(".")[0] != cuda:
         return "skip", f"the wheel needs a CUDA {cuda} image, this one has CUDA {facts['cuda']}"
-    if not facts["pip"]:
-        return "skip", "the API's python has no pip to install it with"
     if folders - {facts["site"]}:
         return "skip", f"onnxruntime is installed in {', '.join(sorted(folders))}, not in {facts['site']}"
     return "install", "ONNX Runtime here has no CUDA support, and the wheel fits this image"
@@ -126,14 +124,9 @@ def main() -> None:
         "glibc": libc_version if libc == "glibc" else "",
         "cuda": image_cuda(),
         "site": os.path.realpath(sysconfig.get_path("platlib")),
-        "pip": "",
         "cuda_provider": "no",
         "onnx_error": "",
     }
-    try:
-        facts["pip"] = importlib.metadata.version("pip")
-    except importlib.metadata.PackageNotFoundError:
-        pass
     owners = runtime_distributions()
     facts["onnxruntime"] = ", ".join(sorted(f"{d.metadata['Name']} {d.version}" for d in owners))
     package = package_folder()

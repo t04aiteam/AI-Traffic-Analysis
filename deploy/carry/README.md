@@ -31,20 +31,29 @@ scripts always come from the working tree, which must be committed.
   container with `docker cp`, start it, and go on.
 - **Packages.** The build stops unless every dependency line new since `<base>` is already
   pinned, at an accepted version, in `<base>`'s `uv.lock`. `onnxruntime-gpu` is the exception: the build logs
-  `OPTIONAL` and ships the wheel (next item). On site, `apply` also imports the
+  `OPTIONAL` and ships the package (next item). On site, `apply` also imports the
   new code with the API's own python before it touches anything.
 - **GPU package.** `wheel.conf` pins the one wheel a carry brings (onnxruntime-gpu 1.23.2, 286 MB,
   sha256) and what it needs (Python 3.10, x86_64, glibc 2.28, CUDA 12). `build.sh` keeps it in
-  `.cache/wheels/` (untracked) and ships it in `kit/wheels/`. On site `kit/gpu_package.py` reads
-  what the API's python has. `apply` installs the wheel only when ONNX Runtime there has no CUDA
-  support and every need is met, and only after the code update is done and tested:
-  1. pip installs it offline into a side folder (`--no-index --no-deps`), where it must import. pip
-     and the import run as the API's user, never as root on its behalf: root only owns the side folder,
-     and afterwards gives the finished files the owner of the package they replace and moves them
-     (links refused). Root steps use `/bin/sh` and the system PATH, not the container's PATH;
+  `.cache/wheels/` (untracked). A wheel is a zip, and this one holds two folders to copy and nothing
+  to run, so the server needs no pip: `pack_wheel.sh` checks every file against the wheel's own
+  RECORD, refuses links and any path outside the two folders, and packs them as one tar owned by root,
+  which ships in `kit/wheels/` and is listed in `SHA256SUMS`. The three `.onnx` samples of the
+  wheel's documentation (1 KB) stay out, because a carry brings no model files. On site
+  `kit/gpu_package.py` reads what the API's python has. `apply` installs the package only when ONNX
+  Runtime there has no CUDA support and every need is met, and only after the code update is done and
+  tested:
+  1. root unpacks it into a side folder, `/.traffic-ai-onnx` in the container. Only root can write to
+     the container's root folder, so the API's user can read the side folder but not change or move it.
+     The import is tried from there, as the API's user. Root runs no python at all;
   2. the old `onnxruntime` files go into the same backup as the old code (`backups/<time>/onnx/`);
-  3. the folders are swapped, the API restarts, and the test image must be read with
-     fast-plate-ocr on the GPU (or on the CPU when the API is set to use the CPU).
+  3. root closes the side folder, gives the files the owner of the package they replace, and moves
+     them into site-packages by name, never through a link (`mv -T`). The API restarts, and the
+     test image must be read with fast-plate-ocr on the GPU (or on the CPU when the API is set to use
+     the CPU).
+
+  The API's packages must be in the container itself, not on a volume of their own: a move between
+  disks is a copy, which is not safe in a folder another user owns.
 
   If any step fails, the old package comes back, the new code stays, and the log says
   `>>> GPU PACKAGE NOT INSTALLED` with the reason. `rollback`, a resumed apply and a stopped
@@ -64,7 +73,7 @@ scripts always come from the working tree, which must be committed.
 - **Scratch folders on box 222.** `/dev/shm` is shared with other users and the scripts empty their
   folders with a root container. `/dev/shm/carry-rehearse-py310` is used only when it is a real folder
   (not a link), owned by the current user and mode 0700; the GPU read makes its own with `mktemp -d`.
-- **GPU read on box 222.** `gpu_read_222.sh` reads a plate with this exact wheel on the RTX 3090.
+- **GPU read on box 222.** `gpu_read_222.sh` reads a plate with the package of a built carry on the RTX 3090.
   It uses the shared card, so it needs a yes first; see its header for time, disk and memory.
 - **Probe on site.** `untested.txt` (and `untested-vi.txt`) list what the rehearsal box can't
   show; they become the rehearsal log's `UNTESTED` lines and the READMEs' "Probe on site".

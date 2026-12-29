@@ -354,7 +354,7 @@ adopt_docker_backup() {
   WROTE=1
   docker cp "$b/code/." "$id:$appdir/" || changed "could not copy the backup into the stopped container $name"
   if [ -f "$b/onnx/COMPLETE" ]; then
-    CONTAINER_ID="$id"; put_package_files "$b" || changed "could not copy the old ONNX Runtime into the stopped container $name"
+    CONTAINER_ID="$id"; put_package_files "$b" "$(cat "$b/onnx/site")" || changed "could not copy the old ONNX Runtime into the stopped container $name"
   fi
   if [ "$status" = restarting ]; then docker restart "$id" >/dev/null; else docker start "$id" >/dev/null; fi \
     || changed "the backed-up code is back in $name, but starting it failed"
@@ -598,7 +598,7 @@ restart_api() {
 restore_backup() {
   local b="$1"
   put_tree "$b/code" || return 1
-  if [ -f "$b/onnx/COMPLETE" ] && ! container_running; then put_package_files "$b" || return 1; fi
+  if [ -f "$b/onnx/COMPLETE" ] && ! container_running; then put_package_files "$b" "$(cat "$b/onnx/site")" || return 1; fi
   until_running || return 1
   after_restore "$b" || return 1
   restart_api "$b"
@@ -612,6 +612,9 @@ GPU_PKG_WHY=""    # the reason for it
 GPU_FACTS=""      # key=value lines from gpu_package.py
 FPO_PROBLEM=""    # set when fast-plate-ocr cannot be imported
 GPU_FAILED="$KIT/gpu-package.failed"  # why the last try was undone
+# Where files wait on their way into site-packages: a folder root makes in the container's own root
+# folder. The API's user may own site-packages, but it can neither write nor rename anything here.
+SIDE=/.traffic-ai-onnx
 wheel_conf() { sed -n "s/^$1=//p" "$KIT/wheels/wheel.conf" | head -1; }
 gpu_fact() { sed -n "s/^$1=//p" <<<"$GPU_FACTS" | head -1; }
 code_kb() { inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }'; }
@@ -648,10 +651,15 @@ gpu_package_report() {
   esac
 }
 gpu_package_room() {  # turns install into skip when a path is unusual or a disk is too full
-  local site entries code old kit_free ctr_free need
+  local site entries name code old kit_free ctr_free need
   site="$(gpu_fact site)"; entries="$(gpu_fact entries)"
   case "$site" in /*[!A-Za-z0-9._/-]*|[!/]*|/|'') GPU_PKG=skip; GPU_PKG_WHY="the package folder has an unusual name ($site)"; return 0 ;; esac
-  case "$entries" in *[!A-Za-z0-9._+\ -]*) GPU_PKG=skip; GPU_PKG_WHY="the installed ONNX Runtime has unusual file names ($entries)"; return 0 ;; esac
+  # The API's own python named them, and root is going to replace them: only what a package leaves in site-packages.
+  case "$site" in */site-packages|*/dist-packages) ;; *) GPU_PKG=skip; GPU_PKG_WHY="the package folder has an unusual name ($site)"; return 0 ;; esac
+  for name in $entries; do
+    case "$name" in *[!A-Za-z0-9._+-]*) ;; onnxruntime|?*.dist-info|?*.egg-info) continue ;; esac
+    GPU_PKG=skip; GPU_PKG_WHY="the installed ONNX Runtime has unusual file names ($entries)"; return 0
+  done
   code="$(code_kb)"
   # shellcheck disable=SC2016,SC2086  # $1 belongs to the inner shell; entries are plain names, one word each
   old="$(inapp sh -c 'cd "$1" && shift && [ $# -gt 0 ] && du -sk "$@"' sh "$site" $entries | awk '{ s += $1 } END { print s + 0 }')"
@@ -661,7 +669,7 @@ gpu_package_room() {  # turns install into skip when a path is unusual or a disk
   if number "$kit_free" && [ "$kit_free" -lt "$need" ]; then
     GPU_PKG=skip; GPU_PKG_WHY="not enough disk space for the GPU package: $(( kit_free / 1024 )) MB free in $KIT, needs about $(( need / 1024 )) MB for both backups"; return 0
   fi
-  need=$(( need + $(wheel_conf WHEEL_BYTES) / 1024 + $(wheel_conf UNPACKED_KB) ))
+  need=$(( need + $(wheel_conf UNPACKED_KB) ))
   if number "$ctr_free" && [ "$ctr_free" -lt "$need" ]; then
     GPU_PKG=skip; GPU_PKG_WHY="not enough disk space for the GPU package: $(( ctr_free / 1024 )) MB free in the container, needs about $(( need / 1024 )) MB"
   fi
@@ -670,58 +678,62 @@ gpu_package_room() {  # turns install into skip when a path is unusual or a disk
 # end of gpu_package_report
 
 container_running() { [ "$(docker inspect --type container -f '{{.State.Status}}' "$CONTAINER_ID" 2>/dev/null)" = running ]; }
-put_package_files() {  # $1 backup; docker cp also works on a stopped container
-  local site f; site="$(cat "$1/onnx/site")"
+put_package_files() {  # $1 backup, $2 folder in the container; docker cp also works on a stopped container
+  local f
   for f in "$1"/onnx/*.tar; do
     [ -f "$f" ] || continue
-    docker cp - "$CONTAINER_ID:$site" < "$f" || return 1
+    docker cp - "$CONTAINER_ID:$2" < "$f" || return 1
   done
 }
-drop_package_files() {  # removes the ONNX Runtime files, new and old, and any half-done install
-  local site name names=""; site="$(cat "$1/onnx/site")"
-  while read -r name; do names="$names '$name'"; done < <(cat "$1/onnx/new" "$1/onnx/old")
-  asowner "cd '$site' && rm -rf .onnx_new-* $names"
+open_side() {  # an empty side folder, closed to everyone but root. The container's root folder must be root's alone
+  asowner "case \"\$(stat -c '%u:%g %a' /)\" in 0:*[0145][0145]) ;; *) exit 1 ;; esac; rm -rf $SIDE && mkdir -m 700 $SIDE"
 }
+# A user who owns site-packages can swap any path in or above it at any time. So root goes in, makes sure it
+# is where it meant to go, and then uses names in that folder only. rm and `mv -T` do not follow a link
+# there, and a move within one disk is a rename, so root never writes through a path of that user's.
+# What is left gives that user nothing new: it can make the step fail, or change the package once it is in
+# place, but the owner of site-packages decides what code the API runs anyway.
+in_site() {  # $1 site-packages, $2 commands for root to run in it
+  asowner "cd -P '$1' && [ \"\$(pwd -P)\" = '$1' ] && [ \"\$(stat -c %d .)\" = \"\$(stat -c %d $SIDE)\" ] || exit 1; $2"
+}
+move_from_side() {  # $1 site-packages, $2 names; then removes the side folder
+  in_site "$1" "for n in $2; do mv -T \"$SIDE/\$n\" \"./\$n\" || exit 1; done; rm -rf $SIDE"
+}
+names_in() { cat "$@" | tr '\n' ' '; }  # plain names, one word each (gpu_package_room)
 restore_package() {  # puts back the ONNX Runtime a backup holds; nothing to do when it was never replaced
   [ -f "$1/onnx/site" ] || return 0
-  if [ ! -f "$1/onnx/COMPLETE" ]; then asowner "rm -rf '$(cat "$1/onnx/site")'/.onnx_new-*"; return 0; fi
-  drop_package_files "$1" && put_package_files "$1"
+  if [ ! -f "$1/onnx/COMPLETE" ]; then asowner "rm -rf $SIDE"; return 0; fi
+  local site; site="$(cat "$1/onnx/site")"
+  # The new files go first: a full disk then has room for the old ones.
+  open_side && in_site "$site" "rm -rf $(names_in "$1/onnx/new" "$1/onnx/old")" \
+    && put_package_files "$1" "$SIDE" && move_from_side "$site" "$(names_in "$1/onnx/old")"
 }
 
 GPU_PKG_FAIL=""
-swap_package() {  # $1 backup; replaces the container's ONNX Runtime with the wheel; sets GPU_PKG_FAIL
-  local b="$1" site stage whl name api; site="$(gpu_fact site)"; stage="$site/.onnx_new-$TS"; whl="$(wheel_conf WHEEL)"
-  # shellcheck disable=SC2016  # $(...) belongs to the inner shell
-  api="$(inapp sh -c 'echo "$(id -u):$(id -g)"')"
-  case "$api" in *[!0-9:]*|:*|*:|'') GPU_PKG_FAIL="could not tell which user the API runs as"; return 1 ;; esac
+swap_package() {  # $1 backup; replaces the container's ONNX Runtime with the kit's; sets GPU_PKG_FAIL
+  local b="$1" site new name; site="$(gpu_fact site)"
+  new="onnxruntime $(cut -d- -f1-2 <<<"$(wheel_conf WHEEL)").dist-info"
   if [ ! -f "$b/onnx/COMPLETE" ]; then
     rm -rf "$b/onnx"; mkdir -p "$b/onnx" && printf '%s\n' "$site" > "$b/onnx/site" || { GPU_PKG_FAIL="could not write to $b"; return 1; }
   fi
   : > "$b/IN_PROGRESS"
   WROTE=1
-  # Everything new is built and tried in a side folder; the old package is untouched until the swap.
-  # pip is the API user's own code, so that user runs it, and owns only pkg/ and tmp/ of the side folder.
-  asowner "rm -rf '$site'/.onnx_new-* && mkdir -m 755 '$stage' '$stage/wheel' '$stage/pkg' && mkdir -m 700 '$stage/tmp' && chown $api '$stage/pkg' '$stage/tmp'" \
-    && docker cp "$KIT/wheels/$whl" "$CONTAINER_ID:$stage/wheel/$whl" && asowner "chmod 644 '$stage/wheel/$whl'" \
-    || { GPU_PKG_FAIL="could not copy the wheel into the container"; return 1; }
-  # No -u: the user the API runs as. docker is called here, not through inapp, so it stays a direct child.
-  # shellcheck disable=SC2016  # $@ belongs to the inner shell
-  docker exec -w "$APPDIR" "$CONTAINER_ID" env TMPDIR="$stage/tmp" PIP_USER=0 PIP_NO_INPUT=1 PIP_BREAK_SYSTEM_PACKAGES=1 \
-    PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    sh -c 'if command -v timeout >/dev/null; then exec timeout 900 "$@"; else exec "$@"; fi' sh \
-    "$PY" -I -m pip install --no-index --no-deps --no-cache-dir --target "$stage/pkg" "$stage/wheel/$whl" 2>&1 | sed 's/^/    /'
-  [ "${PIPESTATUS[0]}" = 0 ] || { GPU_PKG_FAIL="pip could not install the wheel (above)"; return 1; }
-  inapp chmod -R a+rX "$stage/pkg"
-  inapp "$PY" -c "
+  # The new files are tried in the side folder; the old package is untouched until the swap. They come
+  # straight from the kit, whose checksums were checked, and are root's: the API's user only reads them.
+  open_side || { GPU_PKG_FAIL="the container has no folder that only root can write"; return 1; }
+  in_site "$site" true || { GPU_PKG_FAIL="the API's package folder is a link or on a disk of its own ($site)"; return 1; }
+  gzip -dc "$KIT/wheels/$(wheel_conf PACKAGE)" | docker cp - "$CONTAINER_ID:$SIDE" && asowner "chmod 755 $SIDE" \
+    || { GPU_PKG_FAIL="could not copy the package into the container"; return 1; }
+  inapp env PYTHONDONTWRITEBYTECODE=1 "$PY" -c "
 import sys
 sys.path.insert(0, sys.argv[1])
 import onnxruntime, fast_plate_ocr
 assert onnxruntime.__file__.startswith(sys.argv[1]), onnxruntime.__file__
 found = onnxruntime.get_available_providers()
-assert 'CUDAExecutionProvider' in found, found" "$stage/pkg" 2>&1 | tail -3 | sed 's/^/    /'
-  [ "${PIPESTATUS[0]}" = 0 ] || { GPU_PKG_FAIL="the installed wheel does not import (above)"; return 1; }
+assert 'CUDAExecutionProvider' in found, found" "$SIDE" 2>&1 | tail -3 | sed 's/^/    /'
+  [ "${PIPESTATUS[0]}" = 0 ] || { GPU_PKG_FAIL="the new package does not import (above)"; return 1; }
   if [ ! -f "$b/onnx/COMPLETE" ]; then
-    printf '%s\n' onnxruntime "$(cut -d- -f1-2 <<<"$whl").dist-info" > "$b/onnx/new"
+    printf '%s\n' $new > "$b/onnx/new"
     : > "$b/onnx/old"
     for name in $(gpu_fact entries); do
       docker cp "$CONTAINER_ID:$site/$name" - > "$b/onnx/$name.tar" && printf '%s\n' "$name" >> "$b/onnx/old" \
@@ -731,14 +743,12 @@ assert 'CUDAExecutionProvider' in found, found" "$stage/pkg" 2>&1 | tail -3 | se
     : > "$b/onnx/COMPLETE"
     ok "backup of the installed ONNX Runtime ($(gpu_fact onnxruntime)): $b/onnx"
   fi
-  local olds="" news="" made=""
-  while read -r name; do olds="$olds '$name'"; done < <(cat "$b/onnx/new" "$b/onnx/old")
-  while read -r name; do news="$news '$stage/pkg/$name'"; made="$made 'pkg/$name'"; done < "$b/onnx/new"
-  # Root only changes owners and moves files. It works from inside the side folder, which is its own,
-  # closes pkg/ to the API's user, refuses links, and gives the files the owner of what they replace.
-  asowner "cd '$stage' && [ -O . ] && chown 0:0 pkg && chmod 700 pkg && [ -z \"\$(find pkg -type l -o -type f -links +1)\" ] \
-    && o=\$(stat -c %u:%g '$site/onnxruntime' 2>/dev/null || stat -c %u:%g '$site') && chown -R \$o $made && chmod -R go-w $made \
-    && cd '$site' && rm -rf $olds && mv $news . && rm -rf .onnx_new-*" || { GPU_PKG_FAIL="could not put the new package in place"; return 1; }
+  # The files get the owner of what they replace once the folder is closed again, and each folder after
+  # what is in it: until the last chown, no part of the tree root still has to walk is the API user's.
+  asowner "chmod 700 $SIDE && cd $SIDE && [ -z \"\$(find . ! -type d ! -type f)\" ] \
+    && o=\$(stat -c %u:%g '$site/onnxruntime' 2>/dev/null || stat -c %u:%g '$site') && find $new -depth -exec chown -h \$o {} +" \
+    && in_site "$site" "rm -rf $(names_in "$b/onnx/new" "$b/onnx/old")" && move_from_side "$site" "$new" \
+    || { GPU_PKG_FAIL="could not put the new package in place"; return 1; }
 }
 fpo_state() {  # where fast-plate-ocr ran in the last read: "fpo_device=... fpo_cpu_fallback=..."
   local body dev back; body="$(health)" || return 1
@@ -777,7 +787,7 @@ gpu_package_step() {  # $1 backup of the code before the update. Fails only when
   bad "GPU package: $GPU_PKG_FAIL"
   if [ -f "$b/onnx/COMPLETE" ]; then
     say "  putting the old ONNX Runtime back; the updated code stays"
-    container_running || put_package_files "$b" || return 1
+    container_running || put_package_files "$b" "$(cat "$b/onnx/site")" || return 1
     until_running && restore_package "$b" && restart_api "$b" && wait_healthy "$HEALTH_WAIT" new || return 1
     ok "the old ONNX Runtime ($(cat "$b/onnx/version")) is back and the API is healthy"
     # This code already read the image with this package. A read that fails now (a full card answers 503) must not undo it.

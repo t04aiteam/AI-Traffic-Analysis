@@ -138,9 +138,10 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   which frees its GPU memory; that request gets `503` and the next one starts a new process.
 - GPU package (only when the kit has a `wheels/` folder, and only for Docker): fast-plate-ocr runs on
   the GPU only with a CUDA build of ONNX Runtime. `check` prints what the API has and what `apply`
-  would do. `apply` installs the wheel after the code update, and only when CUDA support is missing
-  and the wheel fits; if it does not work, the old package comes back and the code update stays.
-  pip runs as the API's user; root only gives the files the old package's owner and moves them in.
+  would do. `apply` installs the package after the code update, and only when CUDA support is missing
+  and the package fits; if it does not work, the old package comes back and the code update stays.
+  No pip is needed: root unpacks the files into a folder the API's user can only read
+  (`/.traffic-ai-onnx`), the import is tried there as that user, and root moves them in.
   `rollback` puts back both. Re-creating the container loses both the code and the package, so run
   `bash site.sh` again.
 - Backups of the replaced code (main.py, utils/, tracking/ with its weights, about 60 MB) are in

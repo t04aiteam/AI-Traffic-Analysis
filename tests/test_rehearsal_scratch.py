@@ -147,7 +147,7 @@ def test_the_gpu_read_never_touches_a_folder_it_did_not_make(tmp_path: pathlib.P
     """
     box = Box(tmp_path)
     env = box.plant("carry-rehearse-gpu-read", kind)
-    r = box.run("gpu_read_222.sh", "--no-gpu", ON_BOX="1", WHEEL="w.whl", **env)
+    r = box.run("gpu_read_222.sh", "--no-gpu", ON_BOX="1", PACKAGE="w.tar.gz", **env)
     assert box.survived(), r.stdout + r.stderr
     assert sorted(p.name for p in box.shm.iterdir()) == ["carry-rehearse-gpu-read"], r.stdout + r.stderr
 
@@ -160,7 +160,7 @@ def test_a_gpu_read_that_cannot_make_its_folder_removes_nothing(tmp_path: pathli
     """
     box = Box(tmp_path)
     box.shm.rmdir()
-    r = box.run("gpu_read_222.sh", "--no-gpu", ON_BOX="1", WHEEL="w.whl")
+    r = box.run("gpu_read_222.sh", "--no-gpu", ON_BOX="1", PACKAGE="w.tar.gz")
     assert r.returncode != 0 and "cleaned up" not in r.stdout, r.stdout + r.stderr
     log = tmp_path / "docker.log"
     assert not log.exists() or "rm -f" not in log.read_text()

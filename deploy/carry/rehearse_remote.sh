@@ -6,7 +6,7 @@
 #
 # Round 1 runs the prod image as it is (Python 3.13, no CUDA): the GPU package must be skipped.
 # Round 2 runs the same API on Python 3.10 (rehearse_py310.sh) with CUDA_VERSION=12.6 set on the
-# container: the real wheel is installed, undone, cut off and installed again.
+# container: the real package is installed, undone, cut off and installed again.
 # Round 3 starts with the GPU package already there: it must stay as it is.
 # Round 4 installs the package for the two other users an API can have: one that can write its own
 # venv, and root. The other rounds run it as a user that cannot (the image's venv is root's).
@@ -21,9 +21,11 @@ py310=carry-rehearse-py310:cpu
 ram=/dev/shm/carry-rehearse-py310/py310
 site=/app/.venv/lib/python3.10/site-packages
 wheel="$(sed -n 's/^WHEEL=//p' "$dir/kit/wheels/wheel.conf")"
+package="$dir/kit/wheels/$(sed -n 's/^PACKAGE=//p' "$dir/kit/wheels/wheel.conf")"
+side=/.traffic-ai-onnx   # where site.sh keeps the new files before the swap
 export CONTAINER="$ctr" PORT="$port"
 
-cleanup() { pkill -9 -f "$dir/kit/site.sh" 2>/dev/null; pkill -f "tail -n [+]1 -f $dir/kit/logs" 2>/dev/null; docker rm -f "$ctr" >/dev/null 2>&1; docker volume rm "$vol" >/dev/null 2>&1; true; }
+cleanup() { touch "$dir/tries.stop"; pkill -9 -f "$dir/kit/site.sh" 2>/dev/null; pkill -f "tail -n [+]1 -f $dir/kit/logs" 2>/dev/null; docker rm -f "$ctr" >/dev/null 2>&1; docker volume rm "$vol" >/dev/null 2>&1; true; }
 grep -qx "$ctr" <<<"$(docker ps -a --format '{{.Names}}')" && { echo "FAIL setup: $ctr exists (an earlier run?)"; exit 1; }
 trap cleanup EXIT
 fail() { echo "FAIL $1"; for f in $(find "$dir/kit/logs" -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -2 | cut -d' ' -f2); do echo "--- $f"; tail -40 "$f"; done; exit 1; }
@@ -53,6 +55,15 @@ start() {  # $1 image, then extra docker run arguments: a fresh container that r
   docker exec -u 0 -w /app "$ctr" chown -R "$owner" main.py utils tracking
   docker restart "$ctr" >/dev/null
   healthy || { docker logs --tail 40 "$ctr"; fail "setup: base code not healthy"; }
+}
+# During an apply, the API's user keeps trying to write in or move the side folder; $dir/tries gets what happened.
+try_to_write_side() {
+  while [ -d "$dir" ] && [ ! -e "$dir/tries.stop" ]; do
+    docker exec "$ctr" sh -c '[ -d "$1" ] || exit 0; echo tried; [ ! -r "$1/onnxruntime" ] || echo read
+      for p in "$1/x" "$1/onnxruntime/x" "$1/onnxruntime/__init__.py"; do touch "$p" 2>/dev/null && echo "WROTE $p"; done
+      mv "$1" /tmp/side 2>/dev/null && echo "MOVED $1"' sh "$side" 2>/dev/null
+    sleep 0.2
+  done > "$dir/tries"
 }
 cut_apply() {  # $1 text in the apply log at which site.sh is killed (kill -9)
   local runner cut="" log pids
@@ -146,8 +157,7 @@ ver="$(docker exec "$ctr" head -1 /app/DEPLOYED_VERSION)"
 echo "== round 3: Python 3.10 with the GPU package already in the container"
 start "$py310" -v "$ram:/opt/py310:ro" -e CUDA_VERSION=12.6
 docker exec -u 0 "$ctr" rm -rf "$site/onnxruntime" "$site/onnxruntime-1.23.2.dist-info"
-docker cp "$dir/kit/wheels/$wheel" "$ctr:/tmp/$wheel" && docker exec -u 0 "$ctr" /app/.venv/bin/python -m pip install -q --no-index --no-deps "/tmp/$wheel" \
-  && docker exec -u 0 "$ctr" rm "/tmp/$wheel" || fail "setup: GPU package"
+gzip -dc "$package" | docker cp - "$ctr:$site" || fail "setup: GPU package"
 docker restart "$ctr" >/dev/null; healthy || fail "setup: base code with the GPU package"
 package_files > "$dir/package.gpu"
 out="$(run apply)"; rc=$?; echo "$out" | tail -25 | sed 's/^/  present| /'
@@ -161,7 +171,13 @@ for who in venv-owner root; do
     docker exec -u 0 "$ctr" chown -R "$(docker exec "$ctr" id -u):$(docker exec "$ctr" id -g)" "$site" || fail "setup: venv owner"
   fi
   owner="$(package_owner)"
+  if [ $who = venv-owner ]; then rm -f "$dir/tries.stop"; try_to_write_side & tries=$!; fi
   out="$(run apply)"; rc=$?; echo "$out" | tail -16 | sed "s/^/  $who| /"
+  if [ $who = venv-owner ]; then
+    touch "$dir/tries.stop"; wait "$tries"
+    echo "  the API's user met the side folder $(grep -c tried "$dir/tries") times, could read it $(grep -c read "$dir/tries") times, and wrote or moved: $(grep "WROTE\|MOVED" "$dir/tries" || echo nothing)"
+    grep -q read "$dir/tries" && ! grep -q "WROTE\|MOVED" "$dir/tries" || fail "gpu-package-api-$who: the side folder"
+  fi
   echo "  API user $(docker exec "$ctr" id -u), ONNX Runtime owner before $owner, after $(package_owner)"
   [ $rc = 0 ] && done_line "$out" && grep -q "GPU package installed" <<<"$out" && [ "$(package_owner)" = "$owner" ] \
     && echo "PASS gpu-package-api-$who" || fail "gpu-package-api-$who"
