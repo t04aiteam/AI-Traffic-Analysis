@@ -5,8 +5,10 @@ Failure modes covered:
 1. A slot for some OCR engine, tracker or SR engine is missing from the need table.
 2. Code adds a slot under a new name: building it stops, on a CPU box too.
 3. DeepSORT's ReID need is the measured one, not a guess.
+4. A slot asks for less than it was measured to use (vehicle_detector: 150 asked, 166 used).
 """
 
+import json
 import types
 from pathlib import Path
 from unittest import mock
@@ -63,3 +65,24 @@ def test_a_slot_without_a_need_cannot_be_built(tmp_path: Path, device: str) -> N
 
 def test_reid_need_is_measured() -> None:
     assert "deepsort_reid" in gpu_admission.MEASURED_OVER_CONTEXT_MIB
+
+
+REID_TABLE_CROPS = 30
+
+
+def test_no_slot_asks_for_less_than_it_measured() -> None:
+    """Each need covers the recorded RTX 3090 peak over the CUDA context."""
+    path = Path(__file__).parents[1] / "evals/gpu_residency/box222_rtx3090_reid_fpo.json"
+    runs = json.loads(path.read_text())
+    context = max(
+        r["peak"] for r in runs["need_one_slot_per_process"] if r["case"] == "ctx"
+    )
+    used: dict[str, int] = {}
+    for key in (k for k in runs if k.startswith("need_")):
+        for r in runs[key]:
+            if r["case"] != "ctx" and r["count"] <= REID_TABLE_CROPS:
+                used[r["case"]] = max(used.get(r["case"], 0), r["peak"] - context)
+    assert "vehicle_detector" in used
+    asked = gpu_admission.NEED_MIB
+    short = {s: (asked[s], u) for s, u in used.items() if asked[s] < u}
+    assert not short, f"slot: (asked, used) {short}"
