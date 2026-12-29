@@ -33,7 +33,7 @@
 - **Checked on box 222:** smoke 27/27, `/health` `fpo_device: cuda:0`, 882 MiB with FPO on CUDA vs 780 on CPU; 30 crops read the same on CUDA, `FPO_DEVICE=cpu`, the CPU wheel (fallback reported) and the idle worker
 - **Not run:** the locked 1.27.0 / CUDA 13 pair (222's driver 575 is too old; 1.26.0 / CUDA 12.8 was used), the Docker image build, any L40
 - **Next:** on c09 read `fpo_device` in `/health` after one plate read. Its image came from `requirements.txt` with `ton-ocr`, so it may already hold a CUDA build. If it says `cpu`: `onnxruntime_gpu-1.23.2-cp310` (286 MiB) if the image is the repo's Dockerfile
-- **Open:** the vehicle detector measured 166 MiB over context here, the table says 100 (asks 150). `Extractor` loads ReID on GPU 0 even with `ALPR_DEVICE=cuda:1`. The lock cannot install on Python 3.10 (onnxruntime 1.24 has no cp310 wheel), before and after this change
+- **Open:** the vehicle detector measured 166 MiB over context here, so its table entry went from 100 to 166 on 2026-12-29 (asks 250, was 150; `test_no_slot_asks_for_less_than_it_measured`). `Extractor` loads ReID on GPU 0 even with `ALPR_DEVICE=cuda:1`. The lock cannot install on Python 3.10 (onnxruntime 1.24 has no cp310 wheel), before and after this change
 
 ### 2026-12-28 · M2: one tracking state per request (not deployed) [done]
 - **Goal:** concurrent requests never see each other's vehicles or plates; batch and plate-video calls leave the `/predict/frame` stream alone

@@ -57,7 +57,7 @@ def test_beat_round_trips_named_fields() -> None:
 def test_need_table_keeps_the_shipped_thresholds() -> None:
     assert dict(gpu_admission.NEED_MIB) == {
         "context": 300,
-        "vehicle_detector": 150,
+        "vehicle_detector": 250,
         "plate_detector": 200,
         "ocr_ppv6": 650,
         "ocr_paddle": 650,

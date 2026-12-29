@@ -35,7 +35,7 @@ RETRY_AFTER_SECONDS = 30
 
 CONTEXT_MIB = 300
 MEASURED_OVER_CONTEXT_MIB: Mapping[str, int] = {
-    "vehicle_detector": 100,
+    "vehicle_detector": 166,
     "plate_detector": 112,
     "ocr_ppv6": 406,
     "ocr_paddle": 406,
