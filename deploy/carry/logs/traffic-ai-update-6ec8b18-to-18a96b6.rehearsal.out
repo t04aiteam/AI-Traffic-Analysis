@@ -1,5 +1,5 @@
 == round 1: traffic-ai:cpu-98da916 as it is
-  apply| == traffic-ai site kit: apply  (2026-12-29 03:26:13)
+  apply| == traffic-ai site kit: apply  (2026-12-29 04:20:56)
   apply|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
   apply|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
   apply|   [ OK ] kit files intact (checksums match, checked on host)
@@ -10,8 +10,8 @@
   apply|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
   apply|   CUDA: the image names no CUDA_VERSION (a CPU image?); the driver supports up to 12.9
   apply|   [ OK ] API healthy before update
-  apply|   [ OK ] disk space for the backup: 14171 MB free, needs about 75 MB
-  apply|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-032613
+  apply|   [ OK ] disk space for the backup: 13209 MB free, needs about 75 MB
+  apply|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042056
   apply|   [ OK ] new code imports cleanly with the API's python
   apply|   installing and restarting the API ...
   apply|   [ OK ] new version answers /health
@@ -23,11 +23,11 @@
   apply| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
   apply|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
   apply| 
-  apply| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-032613.tar.gz
+  apply| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-042056.tar.gz
 PASS wheel-skipped-on-wrong-python
 == round 2: Python 3.10, CPU build of ONNX Runtime, CUDA_VERSION=12.6 set by hand
 setup: carry-rehearse-traffic-ai on 127.0.0.1:17881 from carry-rehearse-py310:cpu, running 6ec8b18's code; ONNX Runtime 1.23.2 AzureExecutionProvider CPUExecutionProvider
-  check| == traffic-ai site kit: check  (2026-12-29 03:27:44)
+  check| == traffic-ai site kit: check  (2026-12-29 04:22:51)
   check|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
   check| 
   check| == What I found
@@ -38,7 +38,7 @@ setup: carry-rehearse-traffic-ai on 127.0.0.1:17881 from carry-rehearse-py310:cp
   check|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
   check|   [ OK ] API answers /health
   check|   GPUs:
-  check|     0, NVIDIA GeForce RTX 3090, 6496 MiB, 24576 MiB
+  check|     0, NVIDIA GeForce RTX 3090, 11912 MiB, 24576 MiB
   check|   Container GPU access: null
   check|   Container env (no secrets printed):
   check|     CUDA_VISIBLE_DEVICES=
@@ -47,8 +47,8 @@ setup: carry-rehearse-traffic-ai on 127.0.0.1:17881 from carry-rehearse-py310:cp
   check|   ONNX Runtime: onnxruntime 1.23.2; CUDA support: no
   check|   [ OK ] fast-plate-ocr imports
   check|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (ONNX Runtime here has no CUDA support, and the wheel fits this image). It backs up what is there now
-  check|   Disk free for backups: /dev/mapper/ubuntu--vg-lv--0  936G  875G   14G  99% /
-  check|   [ OK ] disk space for the backup: 14107 MB free, needs about 75 MB
+  check|   Disk free for backups: /dev/mapper/ubuntu--vg-lv--0  936G  876G   13G  99% /
+  check|   [ OK ] disk space for the backup: 12792 MB free, needs about 75 MB
   check|   [ OK ] after a reboot: Docker restarts it by itself (restart policy: unless-stopped)
   check|   Started at boot by crontab (@reboot):
   check|     (no crontab command)
@@ -68,9 +68,9 @@ setup: carry-rehearse-traffic-ai on 127.0.0.1:17881 from carry-rehearse-py310:cp
   check| >>> RECOMMENDED: 1, because the API is healthy and Docker brings it back after a reboot.
   check| >>> READY. To do it: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh   (then pick 1)
   check| 
-  check| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-032744.tar.gz
-  apply| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/apply-20261229-032750.log)
-  apply| == traffic-ai site kit: apply  (2026-12-29 03:27:50)
+  check| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-042251.tar.gz
+  apply| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/apply-20261229-042258.log)
+  apply| == traffic-ai site kit: apply  (2026-12-29 04:22:58)
   apply|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
   apply|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
   apply|   [ OK ] kit files intact (checksums match, checked on host)
@@ -81,19 +81,16 @@ setup: carry-rehearse-traffic-ai on 127.0.0.1:17881 from carry-rehearse-py310:cp
   apply|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
   apply|   [ OK ] CUDA: image 12.6, driver supports up to 12.9
   apply|   [ OK ] API healthy before update
-  apply|   [ OK ] disk space for the backup: 14107 MB free, needs about 75 MB
-  apply|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-032750
+  apply|   [ OK ] disk space for the backup: 12720 MB free, needs about 75 MB
+  apply|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042258
   apply|   [ OK ] new code imports cleanly with the API's python
   apply|   installing and restarting the API ...
   apply|   [ OK ] new version answers /health
-  apply|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  apply|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   apply|   [ OK ] test image read OK
   apply|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
-  apply|     Processing ./.venv/lib/python3.10/site-packages/.onnx_new-20261229-032750/wheel/onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-  apply|     Installing collected packages: onnxruntime-gpu
-  apply|     Successfully installed onnxruntime-gpu-1.23.2
-  apply|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-032750/onnx
-  apply|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  apply|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042258/onnx
+  apply|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   apply|   [ OK ] GPU package installed: ONNX Runtime with CUDA support
   apply|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
   apply| 
@@ -101,27 +98,27 @@ setup: carry-rehearse-traffic-ai on 127.0.0.1:17881 from carry-rehearse-py310:cp
   apply| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
   apply|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
   apply| 
-  apply| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-032750.tar.gz
+  apply| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-042258.tar.gz
   ONNX Runtime now: 1.23.2 TensorrtExecutionProvider CUDAExecutionProvider CPUExecutionProvider
 PASS install
 PASS health
-  rollback| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/rollback-20261229-032906.log)
-  rollback| == traffic-ai site kit: rollback  (2026-12-29 03:29:06)
+  rollback| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/rollback-20261229-042453.log)
+  rollback| == traffic-ai site kit: rollback  (2026-12-29 04:24:53)
   rollback|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
-  rollback|   restoring /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-032750
+  rollback|   restoring /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042258
   rollback|   [ OK ] old code is back and healthy
   rollback| 
-  rollback| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-032906.tar.gz
+  rollback| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-042453.tar.gz
   ONNX Runtime now: 1.23.2 AzureExecutionProvider CPUExecutionProvider; 675 lines of owner, mode and sha256 the same as before the update
 PASS rollback
   cut off:   installing and restarting the API ...
-  rerun| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/apply-20261229-032950.log)
-  rerun| == traffic-ai site kit: apply  (2026-12-29 03:29:50)
+  rerun| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/apply-20261229-042551.log)
+  rerun| == traffic-ai site kit: apply  (2026-12-29 04:25:51)
   rerun|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
   rerun|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
   rerun|   [ OK ] kit files intact (checksums match, checked on host)
-  rerun|   [ OK ] disk space for the backup: 13694 MB free, needs about 75 MB
-  rerun|   a previous apply was interrupted (/home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-032934); restoring the code it backed up first
+  rerun|   [ OK ] disk space for the backup: 12975 MB free, needs about 75 MB
+  rerun|   a previous apply was interrupted (/home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042531); restoring the code it backed up first
   rerun|   [ OK ] old code restored and healthy
   rerun|   API python: Python 3.10.20, glibc 2.36, CUDA 12.6
   rerun|   ONNX Runtime: onnxruntime 1.23.2; CUDA support: no
@@ -130,19 +127,16 @@ PASS rollback
   rerun|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
   rerun|   [ OK ] CUDA: image 12.6, driver supports up to 12.9
   rerun|   [ OK ] API healthy before update
-  rerun|   [ OK ] disk space for the backup: 13650 MB free, needs about 75 MB
-  rerun|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-032950
+  rerun|   [ OK ] disk space for the backup: 12970 MB free, needs about 75 MB
+  rerun|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042551
   rerun|   [ OK ] new code imports cleanly with the API's python
   rerun|   installing and restarting the API ...
   rerun|   [ OK ] new version answers /health
-  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   rerun|   [ OK ] test image read OK
   rerun|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
-  rerun|     Processing ./.venv/lib/python3.10/site-packages/.onnx_new-20261229-032950/wheel/onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-  rerun|     Installing collected packages: onnxruntime-gpu
-  rerun|     Successfully installed onnxruntime-gpu-1.23.2
-  rerun|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-032950/onnx
-  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  rerun|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042551/onnx
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   rerun|   [ OK ] GPU package installed: ONNX Runtime with CUDA support
   rerun|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
   rerun| 
@@ -150,7 +144,7 @@ PASS rollback
   rerun| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
   rerun|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
   rerun| 
-  rerun| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-032949.tar.gz
+  rerun| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-042551.tar.gz
   again|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
   again|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
   again|   [ OK ] kit files intact (checksums match, checked on host)
@@ -160,22 +154,22 @@ PASS rollback
   again|   [ OK ] GPU package: ONNX Runtime here already has CUDA support; the wheel in this kit is not used
   again| 
   again| >>> ALREADY INSTALLED: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13) is running. Nothing to do.
-  again|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  again|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   again|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
   again| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
   again| 
-  again| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-033122.tar.gz
+  again| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-042750.tar.gz
 PASS rerun
-  cut off:   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-033154/onnx
+  cut off:   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042837/onnx
   and the container is stopped, as after a reboot
-  resume| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/apply-20261229-033247.log)
-  resume| == traffic-ai site kit: apply  (2026-12-29 03:32:47)
+  resume| (runs in the background; safe if this SSH session drops. Log: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/apply-20261229-042945.log)
+  resume| == traffic-ai site kit: apply  (2026-12-29 04:29:45)
   resume|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
-  resume|   container carry-rehearse-traffic-ai is exited, not running, and /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-033154 was not finished: copying its backed-up code back, then starting it
+  resume|   container carry-rehearse-traffic-ai is exited, not running, and /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042837 was not finished: copying its backed-up code back, then starting it
   resume|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
   resume|   [ OK ] kit files intact (checksums match, checked on host)
-  resume|   [ OK ] disk space for the backup: 13308 MB free, needs about 75 MB
-  resume|   a previous apply was interrupted (/home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-033154); restoring the code it backed up first
+  resume|   [ OK ] disk space for the backup: 12711 MB free, needs about 75 MB
+  resume|   a previous apply was interrupted (/home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042837); restoring the code it backed up first
   resume|   [ OK ] old code restored and healthy
   resume|   API python: Python 3.10.20, glibc 2.36, CUDA 12.6
   resume|   ONNX Runtime: onnxruntime 1.23.2; CUDA support: no
@@ -184,19 +178,16 @@ PASS rerun
   resume|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
   resume|   [ OK ] CUDA: image 12.6, driver supports up to 12.9
   resume|   [ OK ] API healthy before update
-  resume|   [ OK ] disk space for the backup: 13308 MB free, needs about 75 MB
-  resume|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-033247
+  resume|   [ OK ] disk space for the backup: 12704 MB free, needs about 75 MB
+  resume|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042945
   resume|   [ OK ] new code imports cleanly with the API's python
   resume|   installing and restarting the API ...
   resume|   [ OK ] new version answers /health
-  resume|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  resume|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   resume|   [ OK ] test image read OK
   resume|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
-  resume|     Processing ./.venv/lib/python3.10/site-packages/.onnx_new-20261229-033247/wheel/onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-  resume|     Installing collected packages: onnxruntime-gpu
-  resume|     Successfully installed onnxruntime-gpu-1.23.2
-  resume|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-033247/onnx
-  resume|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  resume|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-042945/onnx
+  resume|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   resume|   [ OK ] GPU package installed: ONNX Runtime with CUDA support
   resume|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
   resume| 
@@ -204,11 +195,11 @@ PASS rerun
   resume| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
   resume|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
   resume| 
-  resume| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-033247.tar.gz
+  resume| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-042945.tar.gz
 PASS cut-in-package-step-then-stopped
-  broken|     Installing collected packages: onnxruntime-gpu
-  broken|     Successfully installed onnxruntime-gpu-1.23.2
-  broken|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-033454/onnx
+  broken|   [ OK ] test image read OK
+  broken|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  broken|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-043238/onnx
   broken| Traceback (most recent call last):
   broken|   File "<stdin>", line 13, in <module>
   broken|   File "/opt/py310/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/urllib/request.py", line 216, in urlopen
@@ -227,7 +218,7 @@ PASS cut-in-package-step-then-stopped
   broken|   [FAIL] GPU package: the test image was not read with it
   broken|   putting the old ONNX Runtime back; the updated code stays
   broken|   [ OK ] the old ONNX Runtime (onnxruntime 1.23.2) is back and the API is healthy
-  broken|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  broken|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   broken| >>> GPU PACKAGE NOT INSTALLED: the test image was not read with it. The code update is not affected; fast-plate-ocr runs on the CPU as before
   broken|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
   broken| 
@@ -235,10 +226,10 @@ PASS cut-in-package-step-then-stopped
   broken| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
   broken|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
   broken| 
-  broken| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-033453.tar.gz
+  broken| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-043238.tar.gz
 PASS broken-package-undone-code-update-kept
 == round 3: Python 3.10 with the GPU package already in the container
-  present| == traffic-ai site kit: apply  (2026-12-29 03:37:04)
+  present| == traffic-ai site kit: apply  (2026-12-29 04:35:38)
   present|    kit version: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
   present|   [ OK ] API: carry-rehearse-traffic-ai (code in /app, python /app/.venv/bin/python)
   present|   [ OK ] kit files intact (checksums match, checked on host)
@@ -249,12 +240,12 @@ PASS broken-package-undone-code-update-kept
   present|   [ OK ] running code: a29522e, the same code as 6ec8b18, which this update starts from
   present|   [ OK ] CUDA: image 12.6, driver supports up to 12.9
   present|   [ OK ] API healthy before update
-  present|   [ OK ] disk space for the backup: 12732 MB free, needs about 75 MB
-  present|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-033704
+  present|   [ OK ] disk space for the backup: 12104 MB free, needs about 75 MB
+  present|   [ OK ] backup of running code: /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-043538
   present|   [ OK ] new code imports cleanly with the API's python
   present|   installing and restarting the API ...
   present|   [ OK ] new version answers /health
-  present|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "scene", "plate": "30A12345", "fallback": false, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": {"x1": 248, "y1": 298, "x2": 392, "y2": 343},
+  present|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
   present|   [ OK ] test image read OK
   present|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
   present| 
@@ -262,20 +253,60 @@ PASS broken-package-undone-code-update-kept
   present| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
   present|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
   present| 
-  present| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-033704.tar.gz
+  present| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-043537.tar.gz
 PASS gpu-package-already-there-untouched
-results files: 13
+== round 4: the GPU package for an API that can write its venv, then for an API that runs as root
+  venv-owner|   [ OK ] new code imports cleanly with the API's python
+  venv-owner|   installing and restarting the API ...
+  venv-owner|   [ OK ] new version answers /health
+  venv-owner|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  venv-owner|   [ OK ] test image read OK
+  venv-owner|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  venv-owner|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-043700/onnx
+  venv-owner|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  venv-owner|   [ OK ] GPU package installed: ONNX Runtime with CUDA support
+  venv-owner|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  venv-owner| 
+  venv-owner| >>> DONE. Running: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
+  venv-owner| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
+  venv-owner|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
+  venv-owner| 
+  venv-owner| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-043700.tar.gz
+  the API's user met the side folder 6 times, could read it 3 times, and wrote or moved: nothing
+  API user 10001, ONNX Runtime owner before 10001:10001, after 10001:10001
+PASS gpu-package-api-venv-owner
+  root|   [ OK ] new code imports cleanly with the API's python
+  root|   installing and restarting the API ...
+  root|   [ OK ] new version answers /health
+  root|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  root|   [ OK ] test image read OK
+  root|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  root|   [ OK ] backup of the installed ONNX Runtime (onnxruntime 1.23.2): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/backups/20261229-043911/onnx
+  root|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  root|   [ OK ] GPU package installed: ONNX Runtime with CUDA support
+  root|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  root| 
+  root| >>> DONE. Running: 18a96b6 2026-12-29 fix(gpu): ask for the vehicle detector's measured memory need (#13)
+  root| >>> DONE: traffic-ai 6ec8b18 -> 18a96b6
+  root|     Undo any time with: bash /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/run.sh rollback
+  root| 
+  root| Results file (bring it home): /home/tnadmin/nblong-t04/carry-rehearse-traffic-ai-update-6ec8b18-to-18a96b6/traffic-ai-update-6ec8b18-to-18a96b6/kit/results-tntrinamai-20261229-043910.tar.gz
+  API user 0, ONNX Runtime owner before 0:0, after 0:0
+PASS gpu-package-api-root
+results files: 15
 how long each finished step took, in order:
-  step apply exit 0 in 74 s
-  step apply exit 0 in 73 s
-  step apply exit 0 in 92 s
-  step apply exit 0 in 10 s
-  step apply exit 0 in 105 s
-  step apply exit 0 in 89 s
-  step apply exit 0 in 42 s
-  step check exit 0 in 5 s
-  step check exit 0 in 5 s
-  step rollback exit 0 in 21 s
-  step rollback exit 0 in 20 s
-  step rollback exit 0 in 20 s
+  step apply exit 0 in 91 s
+  step apply exit 0 in 111 s
+  step apply exit 0 in 119 s
+  step apply exit 0 in 20 s
+  step apply exit 0 in 148 s
+  step apply exit 0 in 123 s
+  step apply exit 0 in 57 s
+  step apply exit 0 in 111 s
+  step apply exit 0 in 109 s
+  step check exit 0 in 6 s
+  step check exit 0 in 6 s
+  step rollback exit 0 in 28 s
+  step rollback exit 0 in 24 s
+  step rollback exit 0 in 24 s
   step status exit 0 in 2 s

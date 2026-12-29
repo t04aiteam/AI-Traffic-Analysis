@@ -10,8 +10,8 @@
 # the CUDA 12.6 and cuDNN 9.5 libraries that c09's image is thought to hold, reads the same
 # drawn plate on the GPU and on the CPU, and removes everything it made.
 #
-# Needs, measured with --no-gpu on 2026-12-29: 5 GB of RAM (/dev/shm), about 1.1 GB of disk while
-# it runs (the package packed and unpacked), 74 s, plus 82 s to build the scratch image.
+# Needs, measured with --no-gpu on 2026-12-29: 5 GB of RAM (/dev/shm) and 157 s, 76 of them to build
+# the scratch image. Disk while it runs: about 0.8 GB (the package packed and unpacked; computed).
 # GPU memory: about 350 MiB (CUDA context 300, model 50; measured 2026-12-28 with another
 # ONNX Runtime version).
 set -euo pipefail
