@@ -17,7 +17,7 @@ set -euo pipefail
 
 mode="${1:-}"
 case "$mode" in --gpu|--no-gpu) ;; *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
-ctr=carry-rehearse-gpu-read
+ctr=carry-rehearse-gpu-read   # the folder the scripts are copied to; a run adds its own suffix
 
 if [ -z "${ON_BOX:-}" ]; then
   here="$(cd "$(dirname "$0")" && pwd)"
@@ -35,7 +35,7 @@ if [ -z "${ON_BOX:-}" ]; then
 fi
 
 dir="$(cd "$(dirname "$0")" && pwd)"
-ram=/dev/shm/carry-rehearse-gpu-read
+py310=/dev/shm/carry-rehearse-py310/py310
 site=/app/.venv/lib/python3.10/site-packages
 image="$(docker inspect -f '{{.Config.Image}}' traffic-ai-7862)"
 disk() { df -Pm / | awk 'NR == 2 { print $4 }'; }
@@ -47,6 +47,9 @@ if [ "$mode" = --gpu ]; then
   [ "$free" -ge 2000 ] || { echo "only $free MiB free on the card; stopping" >&2; exit 1; }
   gpu=(--gpus device=0); card=0
 fi
+# /dev/shm is shared with other users: a folder of this run's own, and no cleanup until it exists.
+ram="$(mktemp -d /dev/shm/$ctr.XXXXXX)"
+ctr="${ram##*/}"
 cleanup() {
   docker rm -f "$ctr" >/dev/null 2>&1 || true
   [ ! -d "$ram" ] || docker run --rm --name "$ctr" --network none -u 0 -v "$ram:/ram" --entrypoint sh "$image" -c 'rm -rf /ram/*' || true
@@ -56,19 +59,18 @@ cleanup() {
 }
 trap cleanup EXIT
 bash "$dir/rehearse_py310.sh" build "$image" 2>&1 | tail -1
-mkdir "$ram"
 limits=(--cpus 4 --memory 12g --memory-swap 12g --oom-score-adj 1000)
-docker run --rm --name "$ctr" -u 0 "${limits[@]}" -v "$ram:/cuda" -v /dev/shm/carry-rehearse-py310:/opt/py310:ro --entrypoint sh carry-rehearse-py310:cpu -ec '
+docker run --rm --name "$ctr" -u 0 "${limits[@]}" -v "$ram:/cuda" -v "$py310:/opt/py310:ro" --entrypoint sh carry-rehearse-py310:cpu -ec '
   export UV_CACHE_DIR=/cuda/tmp TMPDIR=/cuda/tmp UV_NO_PROGRESS=1; unset UV_NO_CACHE; mkdir -p "$TMPDIR"
   nice -n 19 uv pip install -q --python /app/.venv/bin/python --target /cuda/lib --link-mode hardlink --no-deps \
     "nvidia-cuda-runtime-cu12==12.6.*" "nvidia-cublas-cu12==12.6.*" "nvidia-cufft-cu12==11.3.*" "nvidia-curand-cu12==10.3.7.*" \
     "nvidia-cuda-nvrtc-cu12==12.6.*" "nvidia-cudnn-cu12==9.5.*"
   rm -rf /cuda/tmp'
 libs="$(find "$ram/lib/nvidia" -maxdepth 2 -name lib -type d | sed "s|^$ram|/cuda|" | paste -sd: -)"
-echo "RAM: $(du -sm "$ram" /dev/shm/carry-rehearse-py310 | awk '{ s += $1 } END { print s }') MB in /dev/shm"
+echo "RAM: $(du -sm "$ram" "$py310" | awk '{ s += $1 } END { print s }') MB in /dev/shm"
 
 docker run -d --name "$ctr" -u 0 --network none "${gpu[@]}" "${limits[@]}" -e CUDA_VISIBLE_DEVICES="$card" -e LD_LIBRARY_PATH="$libs" \
-  -v "$ram:/cuda:ro" -v /dev/shm/carry-rehearse-py310:/opt/py310:ro -v traffic-ai-7862-models:/home/traffic:ro --entrypoint sleep carry-rehearse-py310:cpu 900 >/dev/null
+  -v "$ram:/cuda:ro" -v "$py310:/opt/py310:ro" -v traffic-ai-7862-models:/home/traffic:ro --entrypoint sleep carry-rehearse-py310:cpu 900 >/dev/null
 docker cp "$dir/$WHEEL" "$ctr:/tmp/$WHEEL"
 docker exec "$ctr" rm -rf "$site/onnxruntime" "$site/onnxruntime-1.23.2.dist-info"
 docker exec "$ctr" /app/.venv/bin/python -m pip install -q --no-index --no-deps --root-user-action ignore "/tmp/$WHEEL"

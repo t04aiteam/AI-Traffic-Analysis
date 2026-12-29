@@ -12,27 +12,36 @@ set -euo pipefail
 
 img=carry-rehearse-py310:cpu
 ctr=carry-rehearse-py310-build
+# /dev/shm is shared with other users, and clean empties this folder as root. So it is used only when
+# it is ours: a real folder, not a link, owned by this user, mode 0700. The files the scratch
+# containers mount are in py310/ inside it, readable by the API's user.
 ram=/dev/shm/carry-rehearse-py310
+files="$ram/py310"
+ours() { [ -d "$ram" ] && [ ! -L "$ram" ] && [ "$(stat -c '%u %a' "$ram")" = "$(id -u) 700" ]; }
+refuse() { echo "py310: $ram is not a folder of ours (not a link, owner $(id -un), mode 0700); not touching it" >&2; exit 1; }
 prod="${2:-}"
 [ -n "$prod" ] || { echo "usage: rehearse_py310.sh build <prod image> | clean <prod image>" >&2; exit 2; }
 case "${1:-}" in
   clean)
     docker rm -f "$ctr" >/dev/null 2>&1 || true
-    [ ! -d "$ram" ] || docker run --rm --name "$ctr" --network none -u 0 -v "$ram:/ram" --entrypoint sh "$prod" -c 'rm -rf /ram/*' || true
-    rmdir "$ram" 2>/dev/null || true
     docker rmi "$img" >/dev/null 2>&1 || true
+    [ -e "$ram" ] || [ -L "$ram" ] || exit 0
+    ours || refuse
+    docker run --rm --name "$ctr" --network none -u 0 -v "$ram:/ram" --entrypoint sh "$prod" -c 'rm -rf /ram/*' || true
+    rmdir "$ram" 2>/dev/null || true
     [ ! -d "$ram" ] || { echo "clean: $ram is still there"; exit 1; }
     exit 0 ;;
   build) ;;
   *) echo "usage: rehearse_py310.sh build <prod image> | clean <prod image>" >&2; exit 2 ;;
 esac
+if [ -e "$ram" ] || [ -L "$ram" ]; then ours || refuse; fi
 if docker image inspect "$img" >/dev/null 2>&1 && [ -f "$ram/READY" ]; then echo "py310: reusing $img"; exit 0; fi
 [ ! -e "$ram" ] || { echo "py310: $ram exists but is not finished; run: bash rehearse_py310.sh clean $prod" >&2; exit 1; }
 [ "$(df -Pm / | awk 'NR == 2 { print $4 }')" -ge 11000 ] || { echo "py310: under 11 GB free on /" >&2; exit 1; }
 [ "$(df -Pm /dev/shm | awk 'NR == 2 { print $4 }')" -ge 16000 ] || { echo "py310: under 16 GB free in /dev/shm" >&2; exit 1; }
-mkdir "$ram"; start="$(date +%s)"
+mkdir -m 700 "$ram"; mkdir -m 755 "$files"; start="$(date +%s)"
 docker run --name "$ctr" -u 0 --cpus 4 --memory 14g --memory-swap 14g --oom-score-adj 1000 \
-  -e CUDA_VISIBLE_DEVICES= -v "$ram:/opt/py310" --entrypoint nice "$prod" -n 19 sh -ec '
+  -e CUDA_VISIBLE_DEVICES= -v "$files:/opt/py310" --entrypoint nice "$prod" -n 19 sh -ec '
   export UV_PYTHON_DOWNLOADS=automatic UV_PYTHON_INSTALL_DIR=/opt/py310/python UV_CACHE_DIR=/opt/py310/tmp TMPDIR=/opt/py310/tmp UV_NO_PROGRESS=1
   unset UV_NO_CACHE; mkdir -p "$TMPDIR"
   uv python install 3.10
@@ -53,4 +62,4 @@ docker run --name "$ctr" -u 0 --cpus 4 --memory 14g --memory-swap 14g --oom-scor
 docker commit --change 'ENTRYPOINT []' --change 'CMD ["/app/.venv/bin/python","main.py"]' --change 'USER traffic' "$ctr" "$img" >/dev/null
 docker rm "$ctr" >/dev/null
 date > "$ram/READY"
-echo "py310: $img ($(docker history --format '{{.Size}}' "$img" | head -1) on top of $prod), $(du -sm "$ram" | cut -f1) MB in RAM, $(( $(date +%s) - start )) s"
+echo "py310: $img ($(docker history --format '{{.Size}}' "$img" | head -1) on top of $prod), $(du -sm "$files" | cut -f1) MB in RAM, $(( $(date +%s) - start )) s"

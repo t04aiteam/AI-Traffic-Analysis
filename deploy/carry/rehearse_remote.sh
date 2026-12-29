@@ -8,6 +8,8 @@
 # Round 2 runs the same API on Python 3.10 (rehearse_py310.sh) with CUDA_VERSION=12.6 set on the
 # container: the real wheel is installed, undone, cut off and installed again.
 # Round 3 starts with the GPU package already there: it must stay as it is.
+# Round 4 installs the package for the two other users an API can have: one that can write its own
+# venv, and root. The other rounds run it as a user that cannot (the image's venv is root's).
 # No GPU anywhere: the wheel's ONNX Runtime runs its CPU provider.
 set -uo pipefail
 case "$1" in /*) ;; *) echo "FAIL setup: carry dir must be absolute"; exit 1 ;; esac
@@ -16,7 +18,7 @@ ctr=carry-rehearse-traffic-ai
 vol=carry-rehearse-traffic-ai-models
 models=traffic-ai-7862-models
 py310=carry-rehearse-py310:cpu
-ram=/dev/shm/carry-rehearse-py310
+ram=/dev/shm/carry-rehearse-py310/py310
 site=/app/.venv/lib/python3.10/site-packages
 wheel="$(sed -n 's/^WHEEL=//p' "$dir/kit/wheels/wheel.conf")"
 export CONTAINER="$ctr" PORT="$port"
@@ -31,6 +33,7 @@ run() { bash "$dir/kit/run.sh" "$@" < /dev/null > "$dir/out.txt" 2>&1; local rc=
 done_line() { grep -q ">>> DONE: traffic-ai $base -> $head" <<<"$1"; }
 on_base() { grep -q "running code: [0-9a-f]*, the same code as $base\|running code: $base," <<<"$1"; }
 # Every ONNX Runtime file with its owner, mode and content; compiled .pyc files come and go.
+package_owner() { docker exec "$ctr" stat -c %u:%g "$site/onnxruntime"; }
 package_files() {
   docker exec -u 0 -w "$site" "$ctr" sh -c \
     'find . -path "./onnxruntime*" ! -name "*.pyc" ! -name __pycache__ -printf "%p %U:%G %m %l\n" | sort; find . -path "./onnxruntime*" -type f ! -name "*.pyc" -exec sha256sum {} + | sort -k2'
@@ -88,6 +91,7 @@ echo "== round 2: Python 3.10, CPU build of ONNX Runtime, CUDA_VERSION=12.6 set 
 start "$py310" -v "$ram:/opt/py310:ro" -e CUDA_VERSION=12.6
 echo "setup: $ctr on 127.0.0.1:$port from $py310, running $base's code; ONNX Runtime $(providers)"
 package_files > "$dir/package.before"
+owner="$(package_owner)"
 out="$(run check)"; echo "$out" | sed 's/^/  check| /'
 on_base "$out" || fail "check did not identify the base"
 grep -q "apply installs $wheel" <<<"$out" || fail "check does not plan the wheel"
@@ -95,7 +99,8 @@ package_files | cmp -s - "$dir/package.before" || fail "check changed the packag
 
 out="$(run apply)"; rc=$?; echo "$out" | tail -45 | sed 's/^/  apply| /'
 now="$(providers)"; echo "  ONNX Runtime now: $now"
-[ $rc = 0 ] && done_line "$out" && grep -q "GPU package installed" <<<"$out" && grep -q CUDAExecutionProvider <<<"$now" && echo "PASS install" || fail install
+[ $rc = 0 ] && done_line "$out" && grep -q "GPU package installed" <<<"$out" && grep -q CUDAExecutionProvider <<<"$now" \
+  && [ "$(package_owner)" = "$owner" ] && echo "PASS install" || fail install
 
 ver="$(docker exec "$ctr" head -1 /app/DEPLOYED_VERSION 2>/dev/null)"
 if curl -sf -m 5 "127.0.0.1:$port/health" >/dev/null && [ "${ver%% *}" = "$head" ] && grep -q "fpo_device=cpu fpo_cpu_fallback=false" <<<"$out" && run status >/dev/null; then
@@ -148,5 +153,18 @@ package_files > "$dir/package.gpu"
 out="$(run apply)"; rc=$?; echo "$out" | tail -25 | sed 's/^/  present| /'
 [ $rc = 0 ] && done_line "$out" && grep -q "already has CUDA support; the wheel in this kit is not used" <<<"$out" || fail "gpu-package-already-there"
 package_files | cmp - "$dir/package.gpu" && echo "PASS gpu-package-already-there-untouched" || fail "gpu-package-already-there: its files changed"
+echo "== round 4: the GPU package for an API that can write its venv, then for an API that runs as root"
+for who in venv-owner root; do
+  if [ $who = root ]; then start "$py310" -v "$ram:/opt/py310:ro" -e CUDA_VERSION=12.6 --user 0 -e HOME=/home/traffic
+  else
+    start "$py310" -v "$ram:/opt/py310:ro" -e CUDA_VERSION=12.6
+    docker exec -u 0 "$ctr" chown -R "$(docker exec "$ctr" id -u):$(docker exec "$ctr" id -g)" "$site" || fail "setup: venv owner"
+  fi
+  owner="$(package_owner)"
+  out="$(run apply)"; rc=$?; echo "$out" | tail -16 | sed "s/^/  $who| /"
+  echo "  API user $(docker exec "$ctr" id -u), ONNX Runtime owner before $owner, after $(package_owner)"
+  [ $rc = 0 ] && done_line "$out" && grep -q "GPU package installed" <<<"$out" && [ "$(package_owner)" = "$owner" ] \
+    && echo "PASS gpu-package-api-$who" || fail "gpu-package-api-$who"
+done
 echo "results files: $(find "$dir/kit" -maxdepth 1 -name 'results-*.tar.gz' | wc -l)"
 echo "how long each finished step took, in order:"; find "$dir/kit/logs" -name "facts-*.txt" | sort -t- -k3 | xargs grep -h "^step " | sed "s/^/  /"

@@ -34,7 +34,7 @@ scp -q "$tmp/base.tar" deploy/carry/rehearse_remote.sh deploy/carry/rehearse_py3
 
 set +e
 limits="systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 choom -n 1000 -- nice -n 19"
-ssh_ "bash '$rdir/rehearse_py310.sh' build '$image'" | tail -3
+ssh_ "bash '$rdir/rehearse_py310.sh' build '$image'" | tail -3 || { ssh_ "rm -rf '$rdir'"; die "the Python 3.10 scratch image was not built (above)"; }
 ssh_ "$limits bash '$rdir/rehearse_remote.sh' '$rdir/$name' '$image' '$port' '$rdir/base.tar' '$base' '$head'" | tee "$tr"
 [ -n "${KEEP_PY310:-}" ] || ssh_ "bash '$rdir/rehearse_py310.sh' clean '$image'"
 ssh_ "rm -rf '$rdir'"

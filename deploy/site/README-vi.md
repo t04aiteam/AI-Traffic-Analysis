@@ -122,7 +122,9 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 - Gói GPU (chỉ khi kit có thư mục `wheels/`, và chỉ với Docker): fast-plate-ocr chỉ chạy trên GPU khi
   ONNX Runtime là bản có CUDA. `check` in ra API đang có gì và `apply` sẽ làm gì. `apply` cài gói sau
   khi cập nhật code, chỉ khi chưa có hỗ trợ CUDA và gói phù hợp; nếu gói không chạy được, gói cũ được
-  trả lại và code mới vẫn giữ. `rollback` trả lại cả hai. Tạo lại container sẽ mất cả code lẫn gói,
+  trả lại và code mới vẫn giữ.
+  pip chạy bằng user của API; root chỉ đặt chủ sở hữu file theo gói cũ rồi chuyển file vào.
+  `rollback` trả lại cả hai. Tạo lại container sẽ mất cả code lẫn gói,
   nên hãy chạy lại `bash site.sh`.
 - GPU dùng chung với audio-api và chi-ban. Trước khi nạp mô hình lên GPU, API lấy file khóa
   `/tmp/tts-gpu0.lock` mà hai dịch vụ kia cũng dùng, rồi kiểm tra GPU còn đủ bộ nhớ trống. Nếu

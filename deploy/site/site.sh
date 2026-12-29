@@ -405,8 +405,12 @@ inapp() {
 inapp_in() {
   if [ "$INSTALL_KIND" = docker ]; then docker exec -i -w "$APPDIR" "$CONTAINER_ID" "$@"; else (cd "$APPDIR" && "$@"); fi
 }
+# In a container asowner is root. The container's PATH and library path may name folders the API's user
+# can write (a venv's bin comes first), so root gets the system's own programs only.
 asowner() {
-  if [ "$INSTALL_KIND" = docker ]; then docker exec -u 0 -w "$APPDIR" "$CONTAINER_ID" sh -c "$1"; else (cd "$APPDIR" && sh -c "$1"); fi
+  if [ "$INSTALL_KIND" = docker ]; then
+    docker exec -u 0 -e PATH=/usr/sbin:/usr/bin:/sbin:/bin -e LD_LIBRARY_PATH= -e LD_PRELOAD= -w "$APPDIR" "$CONTAINER_ID" /bin/sh -c "$1"
+  else (cd "$APPDIR" && sh -c "$1"); fi
 }
 get_file() {
   if [ "$INSTALL_KIND" = docker ]; then docker cp "$CONTAINER_ID:$1" "$2"; else cp -a "$1" "$2"; fi
@@ -686,22 +690,28 @@ restore_package() {  # puts back the ONNX Runtime a backup holds; nothing to do 
 
 GPU_PKG_FAIL=""
 swap_package() {  # $1 backup; replaces the container's ONNX Runtime with the wheel; sets GPU_PKG_FAIL
-  local b="$1" site stage whl name; site="$(gpu_fact site)"; stage="$site/.onnx_new-$TS"; whl="$(wheel_conf WHEEL)"
+  local b="$1" site stage whl name api; site="$(gpu_fact site)"; stage="$site/.onnx_new-$TS"; whl="$(wheel_conf WHEEL)"
+  # shellcheck disable=SC2016  # $(...) belongs to the inner shell
+  api="$(inapp sh -c 'echo "$(id -u):$(id -g)"')"
+  case "$api" in *[!0-9:]*|:*|*:|'') GPU_PKG_FAIL="could not tell which user the API runs as"; return 1 ;; esac
   if [ ! -f "$b/onnx/COMPLETE" ]; then
     rm -rf "$b/onnx"; mkdir -p "$b/onnx" && printf '%s\n' "$site" > "$b/onnx/site" || { GPU_PKG_FAIL="could not write to $b"; return 1; }
   fi
   : > "$b/IN_PROGRESS"
   WROTE=1
   # Everything new is built and tried in a side folder; the old package is untouched until the swap.
-  asowner "rm -rf '$site'/.onnx_new-* && mkdir -p '$stage/wheel' '$stage/tmp' && chmod 755 '$stage'" \
-    && docker cp "$KIT/wheels/$whl" "$CONTAINER_ID:$stage/wheel/$whl" || { GPU_PKG_FAIL="could not copy the wheel into the container"; return 1; }
+  # pip is the API user's own code, so that user runs it, and owns only pkg/ and tmp/ of the side folder.
+  asowner "rm -rf '$site'/.onnx_new-* && mkdir -m 755 '$stage' '$stage/wheel' '$stage/pkg' && mkdir -m 700 '$stage/tmp' && chown $api '$stage/pkg' '$stage/tmp'" \
+    && docker cp "$KIT/wheels/$whl" "$CONTAINER_ID:$stage/wheel/$whl" && asowner "chmod 644 '$stage/wheel/$whl'" \
+    || { GPU_PKG_FAIL="could not copy the wheel into the container"; return 1; }
+  # No -u: the user the API runs as. docker is called here, not through inapp, so it stays a direct child.
   # shellcheck disable=SC2016  # $@ belongs to the inner shell
-  docker exec -u 0 -w "$APPDIR" "$CONTAINER_ID" env TMPDIR="$stage/tmp" PIP_USER=0 PIP_NO_INPUT=1 PIP_BREAK_SYSTEM_PACKAGES=1 \
+  docker exec -w "$APPDIR" "$CONTAINER_ID" env TMPDIR="$stage/tmp" PIP_USER=0 PIP_NO_INPUT=1 PIP_BREAK_SYSTEM_PACKAGES=1 \
     PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1 \
     sh -c 'if command -v timeout >/dev/null; then exec timeout 900 "$@"; else exec "$@"; fi' sh \
     "$PY" -I -m pip install --no-index --no-deps --no-cache-dir --target "$stage/pkg" "$stage/wheel/$whl" 2>&1 | sed 's/^/    /'
   [ "${PIPESTATUS[0]}" = 0 ] || { GPU_PKG_FAIL="pip could not install the wheel (above)"; return 1; }
-  asowner "chmod -R a+rX '$stage/pkg'"
+  inapp chmod -R a+rX "$stage/pkg"
   inapp "$PY" -c "
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -721,10 +731,14 @@ assert 'CUDAExecutionProvider' in found, found" "$stage/pkg" 2>&1 | tail -3 | se
     : > "$b/onnx/COMPLETE"
     ok "backup of the installed ONNX Runtime ($(gpu_fact onnxruntime)): $b/onnx"
   fi
-  local olds="" news=""
+  local olds="" news="" made=""
   while read -r name; do olds="$olds '$name'"; done < <(cat "$b/onnx/new" "$b/onnx/old")
-  while read -r name; do news="$news '$stage/pkg/$name'"; done < "$b/onnx/new"
-  asowner "cd '$site' && rm -rf $olds && mv $news . && rm -rf .onnx_new-*" || { GPU_PKG_FAIL="could not put the new package in place"; return 1; }
+  while read -r name; do news="$news '$stage/pkg/$name'"; made="$made 'pkg/$name'"; done < "$b/onnx/new"
+  # Root only changes owners and moves files. It works from inside the side folder, which is its own,
+  # closes pkg/ to the API's user, refuses links, and gives the files the owner of what they replace.
+  asowner "cd '$stage' && [ -O . ] && chown 0:0 pkg && chmod 700 pkg && [ -z \"\$(find pkg -type l -o -type f -links +1)\" ] \
+    && o=\$(stat -c %u:%g '$site/onnxruntime' 2>/dev/null || stat -c %u:%g '$site') && chown -R \$o $made && chmod -R go-w $made \
+    && cd '$site' && rm -rf $olds && mv $news . && rm -rf .onnx_new-*" || { GPU_PKG_FAIL="could not put the new package in place"; return 1; }
 }
 fpo_state() {  # where fast-plate-ocr ran in the last read: "fpo_device=... fpo_cpu_fallback=..."
   local body dev back; body="$(health)" || return 1

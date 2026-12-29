@@ -45,9 +45,18 @@ case "$1" in
     exec command cp -R "$src" "$dst" ;;
   exec)
     [ "$(state)" = running ] || { echo "container is not running" >&2; exit 1; }
-    shift; while :; do case "$1" in -i) shift ;; -u) shift 2 ;; -w) cd "$2" || exit 1; shift 2 ;; *) break ;; esac; done; shift
+    shift; uid="${STUB_API_UID:-0}" path="$CTR/bin:$PATH"
+    while :; do
+      case "$1" in
+        -i) shift ;;
+        -u) uid="$2"; shift 2 ;;
+        -w) cd "$2" || exit 1; shift 2 ;;
+        -e) case "$2" in PATH=*) path="$CTR/sys:${2#PATH=}" ;; *) export "$2" ;; esac; shift 2 ;;
+        *) break ;;
+      esac
+    done; shift
     [[ "$*" == *"/proc/["* ]] && { printf %s "$CTR/bin/python"; exit 0; }
-    PATH="$CTR/bin:$PATH" exec "$@" ;;
+    CTR_UID="$uid" PATH="$path" exec "$@" ;;
 esac
 exit 0
 """
@@ -61,9 +70,12 @@ case "$*" in
   *known_code*) cat > /dev/null; echo 6ec8b18; exit 0 ;;
   *"-m pip install"*)
     [[ "$*" == *--no-index* && "$*" == *--no-deps* ]] || { echo "pip would go online"; exit 1; }
+    echo "$CTR_UID" >> "$CTR/pip.log"
     [ -z "${STUB_PIP_FAILS:-}" ] || { echo "ERROR: pip said no"; exit 1; }
     while [ $# -gt 1 ]; do [ "$1" = --target ] && target="$2"; shift; done
-    exec "$REAL_PYTHON" -m zipfile -e "$1" "$target" ;;
+    "$REAL_PYTHON" -m zipfile -e "$1" "$target" || exit 1
+    [ -z "${STUB_PIP_PLANTS_LINK:-}" ] || /bin/ln -s /etc/hosts "$target/onnxruntime/planted"
+    exit 0 ;;
   *"/health"*)
     if gpu_build && [ -z "${STUB_NO_CUDA_SESSION:-}" ]; then where='"fpo_device":"cuda:0","fpo_cpu_fallback":false'
     else where='"fpo_device":"cpu","fpo_cpu_fallback":true'; fi
@@ -92,9 +104,27 @@ exec(script, {"__name__": "__main__"})
 """
 
 STAT = r"""#!/bin/sh
+case "$2 $3" in "%u:%g "*/onnxruntime) [ -z "${STUB_PKG_OWNER:-}" ] || { echo "$STUB_PKG_OWNER"; exit 0; } ;; esac
 /usr/bin/stat "$@" 2>/dev/null && exit 0
 case "$2" in "%u:%g %a") f="%u:%g %Lp" ;; %a) f=%Lp ;; *) f="$2" ;; esac
 exec /usr/bin/stat -f "$f" "$3"
+"""
+
+
+ID = r"""#!/bin/sh
+echo "${CTR_UID:-0}"
+"""
+
+CHOWN = r"""#!/bin/sh
+# chown needs root, which a test has not: note who asked for what
+echo "$CTR_UID $*" >> "$CTR/chown.log"
+"""
+
+# A program the API's user put into its own venv, which is first on the container's PATH.
+PLANTED = r"""#!/bin/sh
+n="${0##*/}"
+[ "$CTR_UID" != 0 ] || echo "$n" >> "$CTR/planted-run-as-root"
+PATH=/usr/bin:/bin exec "$n" "$@"
 """
 
 
@@ -149,7 +179,8 @@ class Server:
         (self.site / "fast_plate_ocr.py").write_text("import onnxruntime\n")
         (self.ctr / "state").write_text("running\n")
         (self.ctr / "run_script.py").write_text(RUN_SCRIPT)
-        self._programs(self.ctr / "bin", python=PYTHON, stat=STAT)
+        self._programs(self.ctr / "bin", python=PYTHON, stat=STAT, id=ID)
+        self._programs(self.ctr / "sys", stat=STAT, chown=CHOWN)
         self._programs(self.bin, docker=DOCKER)
         self._make_kit(wheel_init)
 
@@ -223,6 +254,24 @@ class Server:
         self.rc = r.returncode
         new = sorted(set(self.kit.glob("logs/*.log")) - before)
         return r.stdout + r.stderr + "".join(p.read_text() for p in new if p.name.startswith(mode))
+
+    def plant_programs(self) -> None:
+        """Let the API's user shadow the programs the kit's root steps use."""
+        for name in ("sh", "env", "rm", "mv", "mkdir", "chmod", "find", "cp"):
+            (self.ctr / "bin" / name).write_text(PLANTED)
+            (self.ctr / "bin" / name).chmod(0o755)
+
+    def log(self, name: str) -> list:
+        """Lines a stand-in program wrote.
+
+        Args:
+            name: log file in the container.
+
+        Returns:
+            Its lines, none when it was never written.
+        """
+        path = self.ctr / name
+        return path.read_text().splitlines() if path.exists() else []
 
     def packages(self) -> list:
         """The onnxruntime files the API now has.
@@ -593,3 +642,58 @@ def test_a_plain_program_install_is_only_reported(tmp_path: pathlib.Path):
     env = {**os.environ, "CTR": str(s.ctr), "REAL_PYTHON": sys.executable, "CUDA_VERSION": "12.6.0"}
     out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True).stdout
     assert "onnxruntime 1.20.1" in out and "plan=skip" in out and "never changes the Python packages" in out, out
+
+
+def test_pip_runs_as_the_api_user_never_as_root(tmp_path: pathlib.Path):
+    """A non-root API: pip runs as that user, in a folder root hands to it; the files end up the old owner's.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    s = Server(tmp_path)
+    out = s.run("apply", STUB_API_UID="1000", STUB_PKG_OWNER="0:0")
+    assert s.rc == 0 and s.packages() == NEW and ">>> DONE" in out, out
+    assert s.log("pip.log") == ["1000"]
+    chowns = s.log("chown.log")
+    assert any(c.startswith("0 1000:1000 ") and "/pkg" in c for c in chowns), chowns
+    assert any(c.startswith("0 -R 0:0 ") and "pkg/onnxruntime" in c for c in chowns), chowns
+
+
+def test_a_root_api_still_gets_the_package_and_keeps_its_owner(tmp_path: pathlib.Path):
+    """The API runs as root and the old package belongs to another user: so does the new one.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    s = Server(tmp_path)
+    out = s.run("apply", STUB_API_UID="0", STUB_PKG_OWNER="33:33")
+    assert s.rc == 0 and s.packages() == NEW and "GPU package installed" in out, out
+    assert s.log("pip.log") == ["0"]
+    assert any(c.startswith("0 -R 33:33 ") for c in s.log("chown.log")), s.log("chown.log")
+
+
+def test_root_steps_never_run_a_program_the_api_user_can_write(tmp_path: pathlib.Path):
+    """The venv's bin is first on the container's PATH: apply and rollback run none of it as root.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    s = Server(tmp_path)
+    s.plant_programs()
+    out = s.run("apply", STUB_API_UID="1000")
+    assert s.rc == 0 and s.packages() == NEW, out
+    out = s.run("rollback", STUB_API_UID="1000")
+    assert s.rc == 0 and s.is_old_package(), out
+    assert s.log("planted-run-as-root") == []
+
+
+def test_a_link_in_what_pip_left_is_never_moved_into_place(tmp_path: pathlib.Path):
+    """The staging folder is the API user's to write, so a link in it stops the swap.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    s = Server(tmp_path)
+    out = s.run("apply", STUB_API_UID="1000", STUB_PIP_PLANTS_LINK="1")
+    assert s.rc == 0 and ">>> GPU PACKAGE NOT INSTALLED: could not put the new package in place" in out, out
+    assert s.code() == "new code" and s.is_old_package(), (s.packages(), out)

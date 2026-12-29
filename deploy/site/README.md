@@ -140,6 +140,7 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   the GPU only with a CUDA build of ONNX Runtime. `check` prints what the API has and what `apply`
   would do. `apply` installs the wheel after the code update, and only when CUDA support is missing
   and the wheel fits; if it does not work, the old package comes back and the code update stays.
+  pip runs as the API's user; root only gives the files the old package's owner and moves them in.
   `rollback` puts back both. Re-creating the container loses both the code and the package, so run
   `bash site.sh` again.
 - Backups of the replaced code (main.py, utils/, tracking/ with its weights, about 60 MB) are in

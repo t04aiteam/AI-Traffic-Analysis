@@ -38,7 +38,10 @@ scripts always come from the working tree, which must be committed.
   `.cache/wheels/` (untracked) and ships it in `kit/wheels/`. On site `kit/gpu_package.py` reads
   what the API's python has. `apply` installs the wheel only when ONNX Runtime there has no CUDA
   support and every need is met, and only after the code update is done and tested:
-  1. pip installs it offline into a side folder (`--no-index --no-deps`), where it must import;
+  1. pip installs it offline into a side folder (`--no-index --no-deps`), where it must import. pip
+     and the import run as the API's user, never as root on its behalf: root only owns the side folder,
+     and afterwards gives the finished files the owner of the package they replace and moves them
+     (links refused). Root steps use `/bin/sh` and the system PATH, not the container's PATH;
   2. the old `onnxruntime` files go into the same backup as the old code (`backups/<time>/onnx/`);
   3. the folders are swapped, the API restarts, and the test image must be read with
      fast-plate-ocr on the GPU (or on the CPU when the API is set to use the CPU).
@@ -56,6 +59,11 @@ scripts always come from the working tree, which must be committed.
   The prod image is Python 3.13 on CPU, so `rehearse_py310.sh` makes a Python 3.10 one: heavy
   packages in RAM (3 GB in `/dev/shm`), 60 MB on disk. `CUDA_VERSION=12.6` is set by hand on that
   container only; the kit has no override. `SIMULATED` lines in the log say what this is not.
+  The last round installs the package with the API as root and as a user that can write its venv
+  (the other rounds: a user that cannot).
+- **Scratch folders on box 222.** `/dev/shm` is shared with other users and the scripts empty their
+  folders with a root container. `/dev/shm/carry-rehearse-py310` is used only when it is a real folder
+  (not a link), owned by the current user and mode 0700; the GPU read makes its own with `mktemp -d`.
 - **GPU read on box 222.** `gpu_read_222.sh` reads a plate with this exact wheel on the RTX 3090.
   It uses the shared card, so it needs a yes first; see its header for time, disk and memory.
 - **Probe on site.** `untested.txt` (and `untested-vi.txt`) list what the rehearsal box can't
