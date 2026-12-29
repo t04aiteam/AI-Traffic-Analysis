@@ -33,7 +33,7 @@
 - **Left out of the package:** the wheel's three `.onnx` documentation samples (1 KB) and their RECORD lines, because the carry checker refuses model files
 - **New limit:** the package is skipped when site-packages is a link or on a volume of its own (a move between disks is a copy). c09's venv is thought to be in the image
 - **Library check:** with CUDA 12.6 and cuDNN 9.5 on the path, `ldd` finds every library the wheel's CUDA provider needs (`gpu_read_222.sh --no-gpu`)
-- **Not run:** any GPU session with this wheel. `gpu_read_222.sh --gpu` is ready and needs Logan's yes
+- **GPU read on box 222 (RTX 3090, 2026-12-29 15:05, card shared with other jobs):** `gpu_read_222.sh --gpu` PASS with the exact package of the carry: session on CUDAExecutionProvider, same text as on the CPU, 3.8 ms per read, no missing library, 166 s in all. Not run: c09 itself, an L40
 - **Result:** all 10 rehearsal steps pass on the committed build (cf6cb69), checker `RESULT: PASS`, zip sha256 `afd91ffb...6fec`; apply with the package took 91 to 148 s on box 222. While an API that owns its venv was updated, its user kept trying to write or move the side folder and never could
 - **Disk on box 222:** free space fell 531 MB during the rehearsal, but Docker's totals were the same before and after and nothing of the rehearsal was left. Other jobs in the same work folder had written about 450 MB meanwhile; the GPU read (no card) ended with the free space it started with
 - **Next:** hand the zip over after review; on c09 read the `fpo_device` line that apply prints
