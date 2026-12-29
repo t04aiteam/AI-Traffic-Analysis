@@ -1,0 +1,71 @@
+build traffic-ai-update-6ec8b18-to-18a96b6 (2026-12-29 11:16:43)
+OPTIONAL pyproject.toml: onnxruntime-gpu; sys_platform == 'linux' and platform_machine == 'x86_64': not in 6ec8b18's uv.lock; kit/wheels/ carries the files of onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl; apply installs them only when the API lacks CUDA support and has Python 3.10, CUDA 12 and glibc 2.28 or newer; otherwise fast-plate-ocr stays on the CPU
+new in pyproject.toml: onnxruntime; sys_platform != 'linux' or platform_machine != 'x86_64'; 6ec8b18's uv.lock already pins onnxruntime 1.24.3
+new in requirements.txt: fast-plate-ocr>=1.1.0; 6ec8b18's uv.lock already pins fast-plate-ocr 1.1.0
+new in requirements.txt: httpx>=0.28.1; 6ec8b18's uv.lock already pins httpx 0.28.1
+OPTIONAL requirements.txt: onnxruntime-gpu;sys_platform=='linux'andplatform_machine=='x86_64': not in 6ec8b18's uv.lock; kit/wheels/ carries the files of onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl; apply installs them only when the API lacks CUDA support and has Python 3.10, CUDA 12 and glibc 2.28 or newer; otherwise fast-plate-ocr stays on the CPU
+new in requirements.txt: onnxruntime;sys_platform!='linux'orplatform_machine!='x86_64'; 6ec8b18's uv.lock already pins onnxruntime 1.24.3
+OPTIONAL uv.lock: onnxruntime-gpu 1.24.1, not in 6ec8b18's
+OPTIONAL uv.lock: onnxruntime-gpu 1.27.0, not in 6ec8b18's
+uv.lock: every package 18a96b6 needs is pinned the same at 6ec8b18
+on site, apply also imports the new code with the API's own python before changing anything
+PACKAGES OK
+known code: 84 commits; base 6ec8b18 = a29522e
+kit id 6c565fbb406c14de2abc55dab3dc1d92c1f6e3a66ea10d5cbd1a2d42c54389ea
+wheel: onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (18de50c6c8eea50acc405ea13d299aec593e46478d7a22cd32cdbbdf7c42899d)
+package: 322 files of onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl match its RECORD; packed as onnxruntime_gpu-1.23.2-cp310-linux_x86_64.tar.gz, 473268 KB unpacked (41eba5819d7a38b863029428d5751955ce15c8b097b7e4a84d51fd5692fcaad5)
+kit: dist/traffic-ai-update-6ec8b18-to-18a96b6/kit (296660 KB)
+  ./main.py
+  ./runtime.env
+  ./tracking/sort.py
+  ./tracking/tracker_kind.py
+  ./tracking/deep_sort/__init__.py
+  ./tracking/deep_sort/deep_sort.py
+  ./tracking/deep_sort/deep/__init__.py
+  ./tracking/deep_sort/deep/test.py
+  ./tracking/deep_sort/deep/model.py
+  ./tracking/deep_sort/deep/feature_extractor.py
+  ./tracking/deep_sort/deep/train.py
+  ./tracking/deep_sort/deep/evaluate.py
+  ./tracking/deep_sort/deep/original_model.py
+  ./tracking/deep_sort/sort/detection.py
+  ./tracking/deep_sort/sort/track.py
+  ./tracking/deep_sort/sort/linear_assignment.py
+  ./tracking/deep_sort/sort/__init__.py
+  ./tracking/deep_sort/sort/preprocessing.py
+  ./tracking/deep_sort/sort/iou_matching.py
+  ./tracking/deep_sort/sort/tracker.py
+  ./tracking/deep_sort/sort/nn_matching.py
+  ./tracking/deep_sort/sort/kalman_filter.py
+  ./tracking/utils/json_logger.py
+  ./tracking/utils/log.py
+  ./tracking/utils/evaluation.py
+  ./tracking/utils/tools.py
+  ./tracking/utils/io.py
+  ./tracking/utils/__init__.py
+  ./tracking/utils/parser.py
+  ./tracking/utils/asserts.py
+  ./tracking/utils/draw.py
+  ./tracking/bytetrack/adapter.py
+  ./tracking/bytetrack/matching.py
+  ./tracking/bytetrack/byte_tracker.py
+  ./tracking/bytetrack/basetrack.py
+  ./tracking/bytetrack/kalman_filter.py
+  ./scripts/gpu_residency_probe.py
+  ./utils/gpu_admission.py
+  ./utils/ppocr_configs.yaml
+  ./utils/__init__.py
+  ./utils/plate_router.py
+  ./utils/ocr.py
+  ./utils/runtime_env.py
+  ./utils/sr.py
+  ./utils/utils.py
+  ./utils/plate_burst.py
+  ./utils/defaults.py
+  ./utils/traffic_analysis.py
+  ./utils/idle_worker.py
+  ./utils/fusion_client.py
+  ./utils/progress.py
+  ./utils/serialized.py
+  ./utils/idle_model.py
+  ./utils/plate_text.py

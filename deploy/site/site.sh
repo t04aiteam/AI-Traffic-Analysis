@@ -55,7 +55,7 @@ if [ -n "${SITE_DETACHED:-}" ]; then
     if ! mkdir "$KIT/.lockdir" 2>/dev/null; then
       owner="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"; [ -n "$owner" ] || { sleep 2; owner="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"; }
       proc="${SITE_PROC:-/proc}/$owner/cmdline"  # after a reboot the pid may belong to another program
-      [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && { [ ! -r "$proc" ] || tr '\0' ' ' < "$proc" | grep -q 'site\.sh'; } && busy " (if none is, delete the folder $KIT/.lockdir and run again)"
+      [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && { [ ! -r "$proc" ] || grep -q 'site\.sh' <<<"$(tr '\0' ' ' < "$proc")"; } && busy " (if none is, delete the folder $KIT/.lockdir and run again)"
     fi
     echo $$ > "$KIT/.lockdir/pid"
     trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"' EXIT
@@ -176,8 +176,7 @@ find_docker_python() {
 port_owners() {  # names of containers whose HOST side binds $PORT (`docker ps --filter publish=` matches the container side); $1=-a adds stopped ones
   local id name
   docker ps ${1:-} --format '{{.ID}} {{.Names}}' 2>/dev/null | while read -r id name; do
-    docker inspect --type container -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$id" 2>/dev/null \
-      | tr ' ' '\n' | grep -qx "$PORT" && printf '%s\n' "$name"
+    grep -qx "$PORT" <<<"$(docker inspect --type container -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$id" 2>/dev/null | tr ' ' '\n')" && printf '%s\n' "$name"
   done
   return 0
 }
@@ -354,11 +353,14 @@ adopt_docker_backup() {
   say "  container $name is $status, not running, and $b $what: copying its backed-up code back, then starting it"
   WROTE=1
   docker cp "$b/code/." "$id:$appdir/" || changed "could not copy the backup into the stopped container $name"
+  if [ -f "$b/onnx/COMPLETE" ]; then
+    CONTAINER_ID="$id"; put_package_files "$b" "$(cat "$b/onnx/site")" || changed "could not copy the old ONNX Runtime into the stopped container $name"
+  fi
   if [ "$status" = restarting ]; then docker restart "$id" >/dev/null; else docker start "$id" >/dev/null; fi \
     || changed "the backed-up code is back in $name, but starting it failed"
   CONTAINER="$name"; PROBLEM=""
   find_docker || changed "$name is started with its backed-up code, but: $PROBLEM"
-  after_restore "$b"
+  after_restore "$b" || changed "could not put the old ONNX Runtime back in $name"
 }
 
 latest_backup() {  # newest backup that finished (COMPLETE); a backup cut off by a full disk is skipped
@@ -367,10 +369,12 @@ latest_backup() {  # newest backup that finished (COMPLETE); a backup cut off by
 lock_held() {  # an apply/rollback of this kit runs right now (detached)
   if command -v flock >/dev/null; then [ -e "$KIT/.lock" ] || return 1; flock -n -E 75 "$KIT/.lock" true 2>/dev/null; [ $? = 75 ]; return; fi
   local o; o="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"
-  [ -n "$o" ] && kill -0 "$o" 2>/dev/null && { [ ! -r "${SITE_PROC:-/proc}/$o/cmdline" ] || tr '\0' ' ' < "${SITE_PROC:-/proc}/$o/cmdline" | grep -q 'site\.sh'; }
+  [ -n "$o" ] && kill -0 "$o" 2>/dev/null && { [ ! -r "${SITE_PROC:-/proc}/$o/cmdline" ] || grep -q 'site\.sh' <<<"$(tr '\0' ' ' < "${SITE_PROC:-/proc}/$o/cmdline")"; }
 }
 way_out() {  # API not found: say what this kit can still do instead of a dead end
-  local l; l="$(ls -t "$KIT"/logs/apply-*.log "$KIT"/logs/rollback-*.log 2>/dev/null | grep -vx "$LOG" | head -1)"
+  local l
+  # shellcheck disable=SC2010  # our own log names
+  l="$(ls -t "$KIT"/logs/apply-*.log "$KIT"/logs/rollback-*.log 2>/dev/null | grep -vx "$LOG" | head -1)"
   if [ -z "${SITE_DETACHED:-}" ] && lock_held; then
     say ""; say ">>> WAIT: an apply or rollback from this kit is still running${l:+ (log: $l)}. Nothing was changed."
     say "    Run $ME status again in a few minutes."; exit 1
@@ -401,8 +405,12 @@ inapp() {
 inapp_in() {
   if [ "$INSTALL_KIND" = docker ]; then docker exec -i -w "$APPDIR" "$CONTAINER_ID" "$@"; else (cd "$APPDIR" && "$@"); fi
 }
+# In a container asowner is root. The container's PATH and library path may name folders the API's user
+# can write (a venv's bin comes first), so root gets the system's own programs only.
 asowner() {
-  if [ "$INSTALL_KIND" = docker ]; then docker exec -u 0 -w "$APPDIR" "$CONTAINER_ID" sh -c "$1"; else (cd "$APPDIR" && sh -c "$1"); fi
+  if [ "$INSTALL_KIND" = docker ]; then
+    docker exec -u 0 -e PATH=/usr/sbin:/usr/bin:/sbin:/bin -e LD_LIBRARY_PATH= -e LD_PRELOAD= -w "$APPDIR" "$CONTAINER_ID" /bin/sh -c "$1"
+  else (cd "$APPDIR" && sh -c "$1"); fi
 }
 get_file() {
   if [ "$INSTALL_KIND" = docker ]; then docker cp "$CONTAINER_ID:$1" "$2"; else cp -a "$1" "$2"; fi
@@ -433,6 +441,7 @@ after_restore() {  # owner, mode and leftovers; needs the API's container runnin
   fix_owner
   if [ -f "$b/no_runtime_env" ]; then asowner "rm -f runtime.env"; fi
   [ -f "$b/code/DEPLOYED_VERSION" ] || asowner "rm -f DEPLOYED_VERSION"
+  restore_package "$b" || return 1
   asowner "rm -rf .site_new"
 }
 fix_owner() {
@@ -589,17 +598,211 @@ restart_api() {
 restore_backup() {
   local b="$1"
   put_tree "$b/code" || return 1
+  if [ -f "$b/onnx/COMPLETE" ] && ! container_running; then put_package_files "$b" "$(cat "$b/onnx/site")" || return 1; fi
   until_running || return 1
-  after_restore "$b"
+  after_restore "$b" || return 1
   restart_api "$b"
+}
+
+# ---- the GPU package: ONNX Runtime with CUDA support, for fast-plate-ocr ----
+# Only a carry has kit/wheels/. The code update is finished and tested before any of this runs, and
+# a package that does not work is undone on its own, so it can never cost the update.
+GPU_PKG=none      # none (this kit has no wheel) | present | install | skip
+GPU_PKG_WHY=""    # the reason for it
+GPU_FACTS=""      # key=value lines from gpu_package.py
+FPO_PROBLEM=""    # set when fast-plate-ocr cannot be imported
+GPU_FAILED="$KIT/gpu-package.failed"  # why the last try was undone
+# Where files wait on their way into site-packages: a folder root makes in the container's own root
+# folder. The API's user may own site-packages, but it can neither write nor rename anything here.
+SIDE=/.traffic-ai-onnx
+wheel_conf() { sed -n "s/^$1=//p" "$KIT/wheels/wheel.conf" | head -1; }
+gpu_fact() { sed -n "s/^$1=//p" <<<"$GPU_FACTS" | head -1; }
+code_kb() { inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }'; }
+df_free() { awk 'NR == 2 { print $4 }'; }  # from `df -Pk`
+number() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
+
+gpu_package_report() {
+  GPU_PKG=none; GPU_PKG_WHY=""; FPO_PROBLEM=""
+  [ -f "$KIT/wheels/wheel.conf" ] || return 0
+  GPU_FACTS="$(inapp "$PY" -c "$(cat "$KIT/gpu_package.py")" "$(wheel_conf NEEDS_PYTHON)" "$(wheel_conf NEEDS_MACHINE)" \
+    "$(wheel_conf NEEDS_GLIBC)" "$(wheel_conf NEEDS_CUDA)" 2>/dev/null)"
+  GPU_PKG="$(gpu_fact wheel)"; GPU_PKG_WHY="$(gpu_fact why)"
+  case "$GPU_PKG" in present|install|skip) ;; *)
+    GPU_PKG=skip; GPU_PKG_WHY="the API's python did not answer when asked for its packages"
+    say "  [WARN] GPU package: not installed, because $GPU_PKG_WHY"; return 0 ;;
+  esac
+  local cuda onnx error; cuda="$(gpu_fact cuda)"; onnx="$(gpu_fact onnxruntime)"; error="$(gpu_fact onnx_error)"
+  say "  API python: Python $(gpu_fact python), glibc $(gpu_fact glibc), CUDA ${cuda:-not named by the image}"
+  say "  ONNX Runtime: ${onnx:-not installed}; CUDA support: $(gpu_fact cuda_provider)${error:+ ($error)}"
+  case "$(gpu_fact fast_plate_ocr)" in
+    yes) ok "fast-plate-ocr imports" ;;
+    missing) FPO_PROBLEM="fast-plate-ocr is not installed in the API's python" ;;
+    *) FPO_PROBLEM="fast-plate-ocr does not import in the API's python ($(gpu_fact fast_plate_ocr))" ;;
+  esac
+  [ -z "$FPO_PROBLEM" ] || { FPO_PROBLEM="$FPO_PROBLEM, so no version of the API can read plates and the update's own test would fail"; bad "$FPO_PROBLEM"; }
+  if [ "$GPU_PKG" = install ] && [ "$INSTALL_KIND" != docker ]; then
+    GPU_PKG=skip; GPU_PKG_WHY="the API is a plain program here, and this kit never changes the Python packages of one"
+  fi
+  [ "$GPU_PKG" != install ] || gpu_package_room
+  case "$GPU_PKG" in
+    present) ok "GPU package: $GPU_PKG_WHY; the wheel in this kit is not used" ;;
+    install) ok "GPU package: apply installs $(wheel_conf WHEEL) after the code update ($GPU_PKG_WHY). It backs up what is there now" ;;
+    skip) say "  [NOTE] GPU package: not installed, because $GPU_PKG_WHY. The code update does not need it" ;;
+  esac
+}
+gpu_package_room() {  # turns install into skip when a path is unusual or a disk is too full
+  local site entries name code old kit_free ctr_free need
+  site="$(gpu_fact site)"; entries="$(gpu_fact entries)"
+  case "$site" in /*[!A-Za-z0-9._/-]*|[!/]*|/|'') GPU_PKG=skip; GPU_PKG_WHY="the package folder has an unusual name ($site)"; return 0 ;; esac
+  # The API's own python named them, and root is going to replace them: only what a package leaves in site-packages.
+  case "$site" in */site-packages|*/dist-packages) ;; *) GPU_PKG=skip; GPU_PKG_WHY="the package folder has an unusual name ($site)"; return 0 ;; esac
+  for name in $entries; do
+    case "$name" in *[!A-Za-z0-9._+-]*) ;; onnxruntime|?*.dist-info|?*.egg-info) continue ;; esac
+    GPU_PKG=skip; GPU_PKG_WHY="the installed ONNX Runtime has unusual file names ($entries)"; return 0
+  done
+  code="$(code_kb)"
+  # shellcheck disable=SC2016,SC2086  # $1 belongs to the inner shell; entries are plain names, one word each
+  old="$(inapp sh -c 'cd "$1" && shift && [ $# -gt 0 ] && du -sk "$@"' sh "$site" $entries | awk '{ s += $1 } END { print s + 0 }')"
+  kit_free="$(df -Pk "$KIT" 2>/dev/null | df_free)"
+  ctr_free="$(inapp df -Pk "$site" 2>/dev/null | df_free)"
+  need=$(( code + old + 20480 ))
+  if number "$kit_free" && [ "$kit_free" -lt "$need" ]; then
+    GPU_PKG=skip; GPU_PKG_WHY="not enough disk space for the GPU package: $(( kit_free / 1024 )) MB free in $KIT, needs about $(( need / 1024 )) MB for both backups"; return 0
+  fi
+  need=$(( need + $(wheel_conf UNPACKED_KB) ))
+  if number "$ctr_free" && [ "$ctr_free" -lt "$need" ]; then
+    GPU_PKG=skip; GPU_PKG_WHY="not enough disk space for the GPU package: $(( ctr_free / 1024 )) MB free in the container, needs about $(( need / 1024 )) MB"
+  fi
+  return 0
+}
+# end of gpu_package_report
+
+container_running() { [ "$(docker inspect --type container -f '{{.State.Status}}' "$CONTAINER_ID" 2>/dev/null)" = running ]; }
+put_package_files() {  # $1 backup, $2 folder in the container; docker cp also works on a stopped container
+  local f
+  for f in "$1"/onnx/*.tar; do
+    [ -f "$f" ] || continue
+    docker cp - "$CONTAINER_ID:$2" < "$f" || return 1
+  done
+}
+open_side() {  # an empty side folder, closed to everyone but root. The container's root folder must be root's alone
+  asowner "case \"\$(stat -c '%u:%g %a' /)\" in 0:*[0145][0145]) ;; *) exit 1 ;; esac; rm -rf $SIDE && mkdir -m 700 $SIDE"
+}
+# A user who owns site-packages can swap any path in or above it at any time. So root goes in, makes sure it
+# is where it meant to go, and then uses names in that folder only. rm and `mv -T` do not follow a link
+# there, and a move within one disk is a rename, so root never writes through a path of that user's.
+# What is left gives that user nothing new: it can make the step fail, or change the package once it is in
+# place, but the owner of site-packages decides what code the API runs anyway.
+in_site() {  # $1 site-packages, $2 commands for root to run in it
+  asowner "cd -P '$1' && [ \"\$(pwd -P)\" = '$1' ] && [ \"\$(stat -c %d .)\" = \"\$(stat -c %d $SIDE)\" ] || exit 1; $2"
+}
+move_from_side() {  # $1 site-packages, $2 names; then removes the side folder
+  in_site "$1" "for n in $2; do mv -T \"$SIDE/\$n\" \"./\$n\" || exit 1; done; rm -rf $SIDE"
+}
+names_in() { cat "$@" | tr '\n' ' '; }  # plain names, one word each (gpu_package_room)
+restore_package() {  # puts back the ONNX Runtime a backup holds; nothing to do when it was never replaced
+  [ -f "$1/onnx/site" ] || return 0
+  if [ ! -f "$1/onnx/COMPLETE" ]; then asowner "rm -rf $SIDE"; return 0; fi
+  local site; site="$(cat "$1/onnx/site")"
+  # The new files go first: a full disk then has room for the old ones.
+  open_side && in_site "$site" "rm -rf $(names_in "$1/onnx/new" "$1/onnx/old")" \
+    && put_package_files "$1" "$SIDE" && move_from_side "$site" "$(names_in "$1/onnx/old")"
+}
+
+GPU_PKG_FAIL=""
+swap_package() {  # $1 backup; replaces the container's ONNX Runtime with the kit's; sets GPU_PKG_FAIL
+  local b="$1" site new name; site="$(gpu_fact site)"
+  new="onnxruntime $(cut -d- -f1-2 <<<"$(wheel_conf WHEEL)").dist-info"
+  if [ ! -f "$b/onnx/COMPLETE" ]; then
+    rm -rf "$b/onnx"; mkdir -p "$b/onnx" && printf '%s\n' "$site" > "$b/onnx/site" || { GPU_PKG_FAIL="could not write to $b"; return 1; }
+  fi
+  : > "$b/IN_PROGRESS"
+  WROTE=1
+  # The new files are tried in the side folder; the old package is untouched until the swap. They come
+  # straight from the kit, whose checksums were checked, and are root's: the API's user only reads them.
+  open_side || { GPU_PKG_FAIL="the container has no folder that only root can write"; return 1; }
+  in_site "$site" true || { GPU_PKG_FAIL="the API's package folder is a link or on a disk of its own ($site)"; return 1; }
+  gzip -dc "$KIT/wheels/$(wheel_conf PACKAGE)" | docker cp - "$CONTAINER_ID:$SIDE" && asowner "chmod 755 $SIDE" \
+    || { GPU_PKG_FAIL="could not copy the package into the container"; return 1; }
+  inapp env PYTHONDONTWRITEBYTECODE=1 "$PY" -c "
+import sys
+sys.path.insert(0, sys.argv[1])
+import onnxruntime, fast_plate_ocr
+assert onnxruntime.__file__.startswith(sys.argv[1]), onnxruntime.__file__
+found = onnxruntime.get_available_providers()
+assert 'CUDAExecutionProvider' in found, found" "$SIDE" 2>&1 | tail -3 | sed 's/^/    /'
+  [ "${PIPESTATUS[0]}" = 0 ] || { GPU_PKG_FAIL="the new package does not import (above)"; return 1; }
+  if [ ! -f "$b/onnx/COMPLETE" ]; then
+    printf '%s\n' $new > "$b/onnx/new"
+    : > "$b/onnx/old"
+    for name in $(gpu_fact entries); do
+      docker cp "$CONTAINER_ID:$site/$name" - > "$b/onnx/$name.tar" && printf '%s\n' "$name" >> "$b/onnx/old" \
+        || { GPU_PKG_FAIL="could not back up the installed ONNX Runtime"; return 1; }
+    done
+    gpu_fact onnxruntime > "$b/onnx/version"
+    : > "$b/onnx/COMPLETE"
+    ok "backup of the installed ONNX Runtime ($(gpu_fact onnxruntime)): $b/onnx"
+  fi
+  # The files get the owner of what they replace once the folder is closed again, and each folder after
+  # what is in it: until the last chown, no part of the tree root still has to walk is the API user's.
+  asowner "chmod 700 $SIDE && cd $SIDE && [ -z \"\$(find . ! -type d ! -type f)\" ] \
+    && o=\$(stat -c %u:%g '$site/onnxruntime' 2>/dev/null || stat -c %u:%g '$site') && find $new -depth -exec chown -h \$o {} +" \
+    && in_site "$site" "rm -rf $(names_in "$b/onnx/new" "$b/onnx/old")" && move_from_side "$site" "$new" \
+    || { GPU_PKG_FAIL="could not put the new package in place"; return 1; }
+}
+fpo_state() {  # where fast-plate-ocr ran in the last read: "fpo_device=... fpo_cpu_fallback=..."
+  local body dev back; body="$(health)" || return 1
+  dev="$(sed -n 's/.*"fpo_device": *"\{0,1\}\([a-z0-9:]*\).*/\1/p' <<<"$body")"
+  back="$(sed -n 's/.*"fpo_cpu_fallback": *\([a-z]*\).*/\1/p' <<<"$body")"
+  printf 'fpo_device=%s fpo_cpu_fallback=%s' "${dev:-unknown}" "${back:-unknown}"
+}
+fpo_report() {  # call it right after a plate read
+  [ "$GPU_PKG" != none ] || return 0
+  local s; s="$(fpo_state)" || { say "  [WARN] /health did not say where fast-plate-ocr runs"; return 0; }
+  case "$s" in
+    fpo_device=cuda*) ok "fast-plate-ocr runs on the GPU: $s" ;;
+    *=true) say "  [WARN] fast-plate-ocr runs on the CPU, slower, although the API uses the GPU: $s" ;;
+    fpo_device=cpu*) say "  [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: $s" ;;
+    *) say "  [WARN] /health does not say where fast-plate-ocr runs: $s" ;;
+  esac
+}
+try_package() {  # $1 backup; sets GPU_PKG_FAIL
+  GPU_PKG_FAIL=""
+  swap_package "$1" || return 1
+  { restart_api "$1" && wait_healthy "$HEALTH_WAIT" new; } || { GPU_PKG_FAIL="the API did not become healthy with it"; return 1; }
+  smoke || { GPU_PKG_FAIL="the test image was not read with it"; return 1; }
+  case "$(fpo_state)" in *fpo_cpu_fallback=true)
+    # shellcheck disable=SC2016  # $1 belongs to the inner shell
+    inapp sh -c 'ldd "$1" | grep "not found"' sh "$(gpu_fact site)/onnxruntime/capi/libonnxruntime_providers_cuda.so" 2>/dev/null | sed 's/^/    missing for CUDA:/'
+    GPU_PKG_FAIL="fast-plate-ocr stayed on the CPU with it, so it brings nothing"; return 1 ;;
+  esac
+}
+gpu_package_step() {  # $1 backup of the code before the update. Fails only when the API could not be put back in order
+  [ "$GPU_PKG" = install ] || return 0
+  local b="$1"
+  say "  installing the GPU package for fast-plate-ocr ($(wheel_conf WHEEL)) ..."
+  if try_package "$b"; then
+    rm -f "$GPU_FAILED"; ok "GPU package installed: ONNX Runtime with CUDA support"; return 0
+  fi
+  bad "GPU package: $GPU_PKG_FAIL"
+  if [ -f "$b/onnx/COMPLETE" ]; then
+    say "  putting the old ONNX Runtime back; the updated code stays"
+    container_running || put_package_files "$b" "$(cat "$b/onnx/site")" || return 1
+    until_running && restore_package "$b" && restart_api "$b" && wait_healthy "$HEALTH_WAIT" new || return 1
+    ok "the old ONNX Runtime ($(cat "$b/onnx/version")) is back and the API is healthy"
+    # This code already read the image with this package. A read that fails now (a full card answers 503) must not undo it.
+    smoke || say "  [WARN] the test image was not read this time; run $ME apply again later to test it"
+  else restore_package "$b" || return 1; fi
+  rm -rf "$b/onnx"
+  printf '%s\n' "$GPU_PKG_FAIL" > "$GPU_FAILED"
+  say ">>> GPU PACKAGE NOT INSTALLED: $GPU_PKG_FAIL. The code update is not affected; fast-plate-ocr runs on the CPU as before"
 }
 
 DISK_PROBLEM=""
 backup_space() {  # sets DISK_PROBLEM when the kit's disk cannot hold a backup of the running code
   local need_kb free_kb
-  need_kb="$(inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }')"
-  need_kb=$(( need_kb + 20480 )); DISK_PROBLEM=""
-  free_kb="$(df -Pk "$KIT" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+  need_kb=$(( $(code_kb) + 20480 )); DISK_PROBLEM=""
+  free_kb="$(df -Pk "$KIT" 2>/dev/null | df_free)"
   case "$free_kb" in
     ''|*[!0-9]*) say "  [WARN] could not read the free disk space of $KIT; the backup needs about $(( need_kb / 1024 )) MB" ;;
     *) if [ "$free_kb" -ge "$need_kb" ]; then ok "disk space for the backup: $(( free_kb / 1024 )) MB free, needs about $(( need_kb / 1024 )) MB"
@@ -841,6 +1044,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
       $1 ~ /^(ALPR_DEVICE|CUDA_VISIBLE_DEVICES|VEHICLE_WEIGHT|PLATE_WEIGHT|PORT|HOST|TRACKER|GPU_WORKER_TIMEOUT_SECONDS|MODEL_IDLE_UNLOAD_S|MODEL_IDLE_WORKER|MODEL_PRELOAD|MODEL_BEAT_FILE)$/ { v = substr($0, length($1) + 2); if (v ~ /:\/\/|@/) print "    " $1 "=*** (a URL; not shown)"; else print "    " $0; next }
       $1 ~ /^MODEL_/ { print "    " $1 "=*** (value not shown)" }'
   fi
+  gpu_package_report
   say "  Disk free for backups: $(df -h "$KIT" 2>/dev/null | tail -1)"
   backup_space
   reboot_report
@@ -859,15 +1063,23 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     return $any
   }
   upd="Update to ${VERSION%% *}: back up the running code, install, test with an image, undo by itself on failure"
+  add_gpu="Install the GPU package for fast-plate-ocr (this version is already running without it)"
+  [ "$GPU_PKG" = install ] && upd="$upd; then install the GPU package for fast-plate-ocr"
+  if [ -f "$GPU_FAILED" ]; then say "  [NOTE] GPU package: the last try was undone, because $(head -1 "$GPU_FAILED")"; fi
   if [ "$kit_ok" = 0 ]; then
     WHY="$PROBLEM"
   elif [ "$running" = "$VERSION" ]; then
-    if [ "$INSTALL_KIND" = native ] && [ "$REBOOT_OK" = 0 ] && boot_opts "No update; " "boot BOOT_HOW="; then
+    if [ "$GPU_PKG" = install ] && [ -z "$pending" ] && [ "$healthy" = 1 ] && [ ! -f "$GPU_FAILED" ]; then
+      add_option "$add_gpu" "apply"; REC=1
+      WHY="the code is up to date, and fast-plate-ocr runs on the CPU for lack of this package"
+      add_option "Do nothing: this version is already running" "none"
+    elif [ "$INSTALL_KIND" = native ] && [ "$REBOOT_OK" = 0 ] && boot_opts "No update; " "boot BOOT_HOW="; then
       REC=1
       WHY="this version is already running, but nothing starts the API after a reboot"
       add_option "Do nothing: this version is already running" "none"
     else
       add_option "Do nothing: this version is already running" "none"; REC=1; WHY="the kit's version is already installed"
+      [ "$GPU_PKG" = install ] && [ "$healthy" = 1 ] && add_option "$add_gpu. The last try was undone" "apply"
     fi
     [ -n "$last_backup" ] && add_option "Roll back to the code from before the last update ($last_backup)" "rollback"
   elif [ -n "$DISK_PROBLEM" ]; then
@@ -877,6 +1089,8 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     WHY="an earlier update was cut off midway ($pending); this repairs it first"
   elif [ "$CODE_KIND" = unknown ]; then
     WHY="the running code is not $BASE_NAME or any version in this repo's history, so this update was not made for it"
+  elif [ -n "$FPO_PROBLEM" ]; then
+    WHY="$FPO_PROBLEM"
   elif [ -n "$CUDA_PROBLEM" ]; then
     WHY="$CUDA_PROBLEM"
   elif [ "$healthy" = 0 ]; then
@@ -1047,9 +1261,51 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
   rm -f "$M"; ok "old code restored and healthy"
 done
 running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
-if [ "$running" = "$VERSION" ]; then say ""; say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."; carry_done; exit 0; fi
+fail() {
+  bad "$1"
+  say "  >>> putting the old code back automatically"
+  restore_backup "$B" && wait_healthy "$HEALTH_WAIT" && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
+  say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: $ME rollback ; then bring back this log and ask Claude"; exit 1
+}
+backup_failed() { rm -rf "$B"; die "$1"; }
+make_backup() {
+  B="$KIT/backups/$TS"; mkdir -p "$B/code"
+  printf '%s' "$INSTALL_OWNER" > "$B/container"
+  printf '%s' "$INSTALL_OWNER_ID" > "$B/container_id"
+  save_launch "$B" || backup_failed "could not record how the API was started"
+  get_file "$APPDIR/main.py" "$B/code/main.py" && get_file "$APPDIR/utils" "$B/code/utils" \
+    && { inapp test ! -d tracking || get_file "$APPDIR/tracking" "$B/code/tracking"; } \
+    || backup_failed "could not back up the running code (disk full?)"
+  if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runtime.env" || backup_failed "could not back up runtime.env"
+  else : > "$B/no_runtime_env"; fi
+  if inapp test -f DEPLOYED_VERSION; then get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION" || backup_failed "could not back up DEPLOYED_VERSION"; fi
+  [ -s "$B/code/main.py" ] || backup_failed "backup is empty"
+  asowner 'stat -c "%u:%g %a" .' > "$B/app_mode" 2>/dev/null || true
+  printf '%s\n' "$CODE" > "$B/from"
+  : > "$B/COMPLETE"
+  : > "$B/IN_PROGRESS"
+  ok "backup of running code: $B"
+}
+gpu_package_report
+if [ "$running" = "$VERSION" ]; then
+  say ""
+  if [ "$GPU_PKG" = install ] && health >/dev/null; then
+    say "  this version is already running; only the GPU package is missing"
+    B="$(latest_backup)"
+    if [ -z "$B" ] || [ "$(cat "$B/container_id" 2>/dev/null)" != "$INSTALL_OWNER_ID" ]; then
+      make_backup; say "  (this kit folder holds no older code, so a rollback from it undoes only the GPU package)"
+    fi
+    gpu_package_step "$B" || fail "the API did not come back in order after the GPU package was undone"
+    rm -f "$B/IN_PROGRESS"; fpo_report
+  else
+    say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."
+    if [ "$GPU_PKG" != none ] && health >/dev/null; then smoke && fpo_report; fi
+  fi
+  carry_done; exit 0
+fi
 code_report
 [ "$CODE_KIND" = unknown ] && die "the running code is not $BASE_NAME or any version in this repo's history; this update was not made for it. Bring back this log and ask Claude"
+[ -z "$FPO_PROBLEM" ] || die "$FPO_PROBLEM. Bring back this log and ask Claude"
 cuda_report
 [ -z "$CUDA_PROBLEM" ] || die "$CUDA_PROBLEM"
 reboot_report >/dev/null
@@ -1060,23 +1316,7 @@ if ! health >/dev/null; then
 else ok "API healthy before update"; fi
 
 backup_space; [ -z "$DISK_PROBLEM" ] || die "$DISK_PROBLEM"
-B="$KIT/backups/$TS"; mkdir -p "$B/code"
-backup_failed() { rm -rf "$B"; die "$1"; }
-printf '%s' "$INSTALL_OWNER" > "$B/container"
-printf '%s' "$INSTALL_OWNER_ID" > "$B/container_id"
-save_launch "$B" || backup_failed "could not record how the API was started"
-get_file "$APPDIR/main.py" "$B/code/main.py" && get_file "$APPDIR/utils" "$B/code/utils" \
-  && { inapp test ! -d tracking || get_file "$APPDIR/tracking" "$B/code/tracking"; } \
-  || backup_failed "could not back up the running code (disk full?)"
-if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runtime.env" || backup_failed "could not back up runtime.env"
-else : > "$B/no_runtime_env"; fi
-if inapp test -f DEPLOYED_VERSION; then get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION" || backup_failed "could not back up DEPLOYED_VERSION"; fi
-[ -s "$B/code/main.py" ] || backup_failed "backup is empty"
-asowner 'stat -c "%u:%g %a" .' > "$B/app_mode" 2>/dev/null || true
-printf '%s\n' "$CODE" > "$B/from"
-: > "$B/COMPLETE"
-: > "$B/IN_PROGRESS"
-ok "backup of running code: $B"
+make_backup
 
 untouched() { asowner "rm -rf .site_new"; rm -f "$B/IN_PROGRESS"; die "$1"; }
 unpack_new || untouched "could not unpack the new code next to the API"
@@ -1102,12 +1342,6 @@ for root, dirs, files in os.walk(new):
 fi
 
 say "  installing and restarting the API ..."
-fail() {
-  bad "$1"
-  say "  >>> putting the old code back automatically"
-  restore_backup "$B" && wait_healthy "$HEALTH_WAIT" && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
-  say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: $ME rollback ; then bring back this log and ask Claude"; exit 1
-}
 WROTE=1
 asowner "o=\$(stat -c %u:%g .) m=\$(stat -c %a .); cp -a .site_new/. ./ && chown \$o . && chmod \$m . && rm -rf .site_new" || fail "copying files into place failed"
 fix_owner
@@ -1119,7 +1353,9 @@ ok "test image read OK"
 printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_version"
 if [ "$INSTALL_KIND" = docker ]; then docker cp "$B/new_version" "$CONTAINER_ID:$APPDIR/DEPLOYED_VERSION"; else cp "$B/new_version" "$APPDIR/DEPLOYED_VERSION"; fi \
   && fix_owner || fail "could not record the installed version"
+gpu_package_step "$B" || fail "the API did not come back in order after the GPU package was undone"
 rm -f "$B/IN_PROGRESS"
+fpo_report
 if [ -n "${SET_RESTART:-}" ] && [ "$INSTALL_KIND" = docker ]; then
   if docker update --restart unless-stopped "$CONTAINER_ID" >/dev/null; then ok "Docker will now start it again after a reboot (restart policy unless-stopped)"
   else bad "could not set the restart policy (the update itself is fine)"; fi

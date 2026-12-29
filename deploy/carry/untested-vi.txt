@@ -1,6 +1,8 @@
 c09 chạy 6ec8b18: suy ra từ ngày commit; lệnh check xác nhận
 VRAM đỉnh của từng model trên L40 (box 222 chạy API bằng CPU)
-fast-plate-ocr trên GPU: xem fpo_device trong /health sau một lần đọc
+image c09 có Python 3.10 và CUDA 12: suy ra; lệnh check in ra cả hai
+image c09 có fast-plate-ocr: requirements không ghi; lệnh check cho biết
+fast-plate-ocr trên GPU với gói này: apply in ra fpo_device
 khóa GPU dùng chung với audio-api và chi-ban (cần mount -v)
 CUDA của image so với driver c09 (image trên box 222 chỉ có CPU)
 model rời GPU về 0 MiB trên L40: bash kit/run.sh probe

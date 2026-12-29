@@ -1,0 +1,28 @@
+KIT_ID 6c565fbb406c14de2abc55dab3dc1d92c1f6e3a66ea10d5cbd1a2d42c54389ea
+BOX 222
+DATE 2026-12-29
+IMAGE traffic-ai:cpu-98da916 (prod image of traffic-ai-7862 on box 222, CPU, Python 3.13) for wheel-skipped-on-wrong-python
+IMAGE carry-rehearse-py310:cpu (the same API on Python 3.10, made by rehearse_py310.sh) for every other step
+WHEEL onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (its real files, sha256 checked by the kit)
+SIMULATED Python 3.10 came from uv, not from the paddlepaddle/paddle image c09 is thought to run
+SIMULATED CUDA_VERSION=12.6 was set by hand on the scratch container; it has no CUDA and saw no GPU
+SIMULATED the wheel read plates with its CPU provider (ALPR_DEVICE=cpu)
+PASS wheel-skipped-on-wrong-python
+PASS install
+PASS health
+PASS rollback
+PASS rerun
+PASS cut-in-package-step-then-stopped
+PASS broken-package-undone-code-update-kept
+PASS gpu-package-already-there-untouched
+PASS gpu-package-api-venv-owner
+PASS gpu-package-api-root
+UNTESTED c09 runs 6ec8b18: inferred from commit dates; check confirms it
+UNTESTED peak VRAM of each model on the L40 (box 222 ran the API on CPU)
+UNTESTED c09's image has Python 3.10 and CUDA 12: inferred; check prints both
+UNTESTED fast-plate-ocr is in c09's image: not in its requirements; check says
+UNTESTED fast-plate-ocr on the GPU with this wheel: apply prints fpo_device
+UNTESTED GPU lock shared with audio-api and chi-ban (needs a -v mount)
+UNTESTED image CUDA against the c09 driver (box 222's image is CPU-only)
+UNTESTED idle unload to 0 MiB on the L40: bash kit/run.sh probe
+UNTESTED c09 python packages: box 222 had f534a0d's; apply tests imports first

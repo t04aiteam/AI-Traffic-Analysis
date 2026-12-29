@@ -1145,7 +1145,7 @@ def test_install_keeps_the_app_folder_owner_and_mode(tmp_path: pathlib.Path):
     _, calls = _carry(tmp_path / "run", "apply", STUB_CODE="a29522e")
     install = [c for c in calls if "cp -a .site_new/. ./" in c]
     assert install, calls
-    script = install[0].split(" sh -c ", 1)[1]
+    script = install[0].split("sh -c ", 1)[1]
     shims = tmp_path / "gnu"
     shims.mkdir()
     for n, p in gnu.items():

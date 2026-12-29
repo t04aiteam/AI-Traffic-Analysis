@@ -8,8 +8,10 @@ The check names the code it finds. "running code: a29522e" is fine:
 @BASE@ changed only documents, its code is a29522e's.
 
 WHAT TO BRING
-  @NAME@.zip        the update (@SIZE@), code only
+  @NAME@.zip        the update (@SIZE@)
   @NAME@.zip.sha256 its checksum
+  It holds the code, and one Python package that lets fast-plate-ocr use
+  the GPU.
 
 BEFORE YOU GO
   - Expected: the server runs traffic-ai @BASE@ (inferred; site profile
@@ -31,10 +33,25 @@ ON SITE (about 15 minutes, no internet needed)
        bash kit/run.sh
   4. Success shows, near the end:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
+     Just above it, a line says where fast-plate-ocr runs:
+       fpo_device=cuda:0 fpo_cpu_fallback=false   on the GPU
+       fpo_device=cpu fpo_cpu_fallback=true       on the CPU, slower
   5. If the SSH session drops, log in again and run:
        bash kit/run.sh status
   6. Then measure GPU memory, with no other requests running (3 min):
        bash kit/run.sh probe
+
+THE GPU PACKAGE (kit/wheels/, ONNX Runtime with CUDA support)
+  fast-plate-ocr needs it to run on the GPU. The server needs no pip.
+  check says which case it is; apply does the rest by itself, after the
+  code update is done:
+  - "already has CUDA support": nothing is installed.
+  - "apply installs onnxruntime_gpu...": the server lacks it. The old
+    package is backed up, the new one is put in, the API restarts and a
+    test image is read. If any of that fails, the old package comes back
+    and the code update stays.
+  - "GPU package: not installed, because ...": it does not fit this
+    server. The code is updated, fast-plate-ocr stays on the CPU.
 
 IF IT SAYS
   "kit files are damaged"     copy the folder again (step 1)
@@ -55,8 +72,18 @@ IF IT SAYS
                               repo; the update still works and DONE
                               names that commit. Write it in
                               kit/notes.txt
+  ">>> GPU PACKAGE NOT INSTALLED"
+                              the code update is fine and the old
+                              package is back; fast-plate-ocr runs on
+                              the CPU. Bring home the results file
+  "fast-plate-ocr is not installed" or "does not import"
+                              nothing was changed: without it no
+                              version can read plates. Bring home the
+                              results file and ask Claude
   "not enough disk space"     free space in the folder it names, or
-                              copy the folder to a bigger disk
+                              copy the folder to a bigger disk. If it
+                              names the GPU package, only that package
+                              is skipped
   "NO OPTION I CAN RECOMMEND" pick "Do nothing"; bring home the results
   ">>> WAIT"                  an apply or rollback still runs (after an
                               SSH drop): run bash kit/run.sh status
@@ -68,6 +95,7 @@ IF IT SAYS
 
 UNDO LATER (if a problem shows up after you leave)
   bash kit/run.sh rollback
+  It puts back the old code and, if apply replaced it, the old package.
 
 BRING HOME
   The results file it prints at the end:
@@ -82,6 +110,10 @@ WHAT IT CHANGES
   Backs up: main.py, utils/, tracking/ (with its weights, about 60 MB)
             into kit/backups/ first; it stops if the disk is too full
             (not the probe script: it stays after a rollback, unused)
+  May replace: the onnxruntime package in the container's Python, only
+            in the case above. The old one goes into kit/backups/ first
+            (50 to 500 MB). It needs 600 MB to 1.1 GB free where
+            Docker keeps its containers. No other package changes
   Keeps:    the image, weights, volumes, run flags, container settings
             (an option that says "docker update --restart" also sets
             the restart policy to unless-stopped; rollback keeps that)
@@ -90,7 +122,8 @@ WHAT IT CHANGES
 
 LIMITS
   - Re-creating the container (docker rm + docker run, or compose up
-    with changes) brings the old code back: run "bash kit/run.sh" again.
+    with changes) brings the old code back and loses the GPU package:
+    run "bash kit/run.sh" again. Keep this folder on the server for that.
   - The GPU lock is not shared with audio-api and chi-ban until the
     container is re-created with
       -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock

@@ -56,6 +56,10 @@ or later); the Docker image is Python 3.10 with CUDA 12.6, where pip picks 1.23.
 CUDA session cannot start, ONNX Runtime uses the CPU. The service then logs one warning and
 `GET /health` reports `fpo_device: "cpu"` with `fpo_cpu_fallback: true`.
 
+The c09 carry brings that wheel and installs it only when the image lacks CUDA support and fits it
+(`deploy/carry/README.md`, "GPU package"). It lives in the container, like the code: re-creating the
+container loses both.
+
 ## Historical measurements with per-model unloading only
 
 - The CUDA context stays allocated, roughly 300-500 MB per process per GPU. Only exiting the process frees it.
