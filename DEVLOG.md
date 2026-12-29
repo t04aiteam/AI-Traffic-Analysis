@@ -20,6 +20,18 @@
 
 ## Log
 
+### 2026-12-29 · Carry 6ec8b18 -> 18a96b6 with the onnxruntime-gpu wheel (not deployed) [in progress]
+- **Goal:** fast-plate-ocr (FPO) runs on the GPU on c09. The carry brings `onnxruntime_gpu-1.23.2-cp310` (286 MB, pinned sha256) and installs it only when c09's image lacks CUDA support; the old package is backed up. Logan approved the wheel; the container, image and flags stay
+- **Order:** the code update is finished and tested first, then the package is a step of its own with its own undo, so it cannot cost the update. pip installs into a side folder (`--no-index --no-deps`) and the import is tried there; only then is the old `onnxruntime` saved and swapped out. No health, no plate read or no CUDA session: old package back, code stays, `>>> GPU PACKAGE NOT INSTALLED: <reason>`
+- **Found while testing:** a read that failed after the old package was back (a full shared card answers 503) rolled the whole update back; now it only warns. The new code had already read the image with that package
+- **Undo:** the package sits in the same backup as the code (`backups/<time>/onnx/`), so `rollback`, a resumed apply and a stopped container restore both. A second apply adds only a missing package
+- **Detects, never assumes:** `check` prints Python, glibc, CUDA, the ONNX Runtime found, its CUDA support, whether FPO imports, and what apply would do and why. FPO missing: no version can read plates, so apply stops before a change (before: update, failed test, rollback)
+- **Tests:** `tests/test_gpu_package.py` runs `site.sh` against a stand-in docker that works on real folders and looks at the files left behind; `tests/test_carry_kit.py` covers the pinned download
+- **Rehearsal on box 222 (CPU, no GPU used):** its prod image is Python 3.13, so a scratch image runs the same API on Python 3.10 (`rehearse_py310.sh`). The real wheel: installed, read a plate on its CPU provider, rolled back (owner, mode and sha256 of every file the same), cut off with `kill -9` in both parts, resumed from a stopped container, undone when it broke reads, left alone when CUDA support was there, skipped on Python 3.13
+- **Library check:** with CUDA 12.6 and cuDNN 9.5 on the path, `ldd` finds every library the wheel's CUDA provider needs (`gpu_read_222.sh --no-gpu`)
+- **Not run:** any GPU session with this wheel. `gpu_read_222.sh --gpu` is ready and needs Logan's yes
+- **Next:** hand the zip over after review; on c09 read the `fpo_device` line that apply prints
+
 ### 2026-12-28 · fast-plate-ocr on CUDA, measured GPU need for ReID and FPO (not deployed) [done]
 - **Goal:** on a GPU server fast-plate-ocr (FPO) really runs on the GPU, and DeepSORT's ReID slot asks for the memory it uses
 - **Cause:** the project installed the CPU-only `onnxruntime`, so the CUDA request fell back to the CPU with a Python warning. `deepsort_reid` (98da916) had no entry in the need table and got the 1000 MiB default

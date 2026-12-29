@@ -8,8 +8,9 @@ Lệnh check cho biết code đang chạy. "running code: a29522e" là đúng:
 @BASE@ chỉ sửa tài liệu, code của nó là code của a29522e.
 
 CẦN MANG THEO
-  @NAME@.zip        cập nhật (@SIZE@), chỉ code
+  @NAME@.zip        cập nhật (@SIZE@)
   @NAME@.zip.sha256 mã kiểm tra
+  Gồm code, và một gói Python để fast-plate-ocr chạy được trên GPU.
 
 TRƯỚC KHI ĐI
   - Dự kiến máy chủ chạy traffic-ai @BASE@ (suy ra; hồ sơ site
@@ -32,10 +33,23 @@ TẠI SITE (khoảng 15 phút, không cần internet)
        bash kit/run.sh
   4. Thành công khi gần cuối có dòng:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
+     Ngay phía trên có dòng cho biết fast-plate-ocr chạy ở đâu:
+       fpo_device=cuda:0 fpo_cpu_fallback=false   trên GPU
+       fpo_device=cpu fpo_cpu_fallback=true       trên CPU, chậm hơn
   5. Nếu mất kết nối SSH, đăng nhập lại và chạy:
        bash kit/run.sh status
   6. Sau đó đo bộ nhớ GPU, khi không có request nào khác (3 phút):
        bash kit/run.sh probe
+
+GÓI GPU (kit/wheels/, ONNX Runtime có hỗ trợ CUDA)
+  fast-plate-ocr cần gói này để chạy trên GPU. Lệnh check cho biết thuộc
+  trường hợp nào; apply tự làm phần còn lại sau khi cập nhật code xong:
+  - "already has CUDA support": không cài gì.
+  - "apply installs onnxruntime_gpu...": máy chủ chưa có. Gói cũ được
+    sao lưu, gói mới được đưa vào, API khởi động lại và đọc thử một ảnh.
+    Nếu có bước nào lỗi, gói cũ được trả lại và code mới vẫn giữ.
+  - "GPU package: not installed, because ...": gói không hợp với máy chủ
+    này. Code được cập nhật, fast-plate-ocr vẫn chạy trên CPU.
 
 NẾU THẤY
   "kit files are damaged"     chép lại thư mục (bước 1)
@@ -55,8 +69,17 @@ NẾU THẤY
                               máy chủ chạy một phiên bản khác của repo;
                               vẫn cập nhật được và DONE ghi commit đó.
                               Ghi commit đó vào kit/notes.txt
+  ">>> GPU PACKAGE NOT INSTALLED"
+                              code đã cập nhật xong và gói cũ đã được
+                              trả lại; fast-plate-ocr chạy trên CPU.
+                              Mang file kết quả về
+  "fast-plate-ocr is not installed" hoặc "does not import"
+                              chưa thay đổi gì: thiếu nó thì không bản
+                              nào đọc được biển số. Mang file kết quả
+                              về và hỏi Claude
   "not enough disk space"     giải phóng chỗ trong thư mục nó nêu, hoặc
-                              chép thư mục sang ổ lớn hơn
+                              chép thư mục sang ổ lớn hơn. Nếu dòng đó
+                              nói về gói GPU thì chỉ bỏ qua gói này
   "NO OPTION I CAN RECOMMEND" chọn "Do nothing"; mang file kết quả về
   ">>> WAIT"                  apply hoặc rollback vẫn đang chạy (sau khi
                               mất SSH): vài phút sau chạy lại
@@ -68,6 +91,7 @@ NẾU THẤY
 
 HOÀN TÁC SAU NÀY (nếu có lỗi sau khi bạn đã về)
   bash kit/run.sh rollback
+  Lệnh này trả lại code cũ và gói cũ (nếu apply đã thay gói đó).
 
 MANG VỀ
   File kết quả được in ở cuối:
@@ -82,6 +106,10 @@ THAY ĐỔI GÌ
   Sao lưu: main.py, utils/, tracking/ (gồm weights, khoảng 60 MB) vào
          kit/backups/ trước; dừng nếu ổ đĩa không đủ chỗ
          (trừ script probe: nó ở lại sau rollback, không được dùng)
+  Có thể thay: gói onnxruntime trong Python của container, chỉ trong
+         trường hợp nêu trên. Gói cũ được chép vào kit/backups/ trước
+         (50 đến 500 MB). Cần khoảng 900 MB trống ở nơi Docker lưu
+         container. Không gói nào khác bị thay đổi
   Giữ:   image, weights, volume, tham số chạy, cấu hình container
          (lựa chọn có ghi "docker update --restart" còn đặt restart
          policy thành unless-stopped; rollback giữ nguyên thiết lập đó)
@@ -90,7 +118,8 @@ THAY ĐỔI GÌ
 
 GIỚI HẠN
   - Tạo lại container (docker rm + docker run, hoặc compose up có thay
-    đổi) sẽ đưa code cũ trở lại: chạy lại "bash kit/run.sh".
+    đổi) sẽ đưa code cũ trở lại và mất gói GPU: chạy lại
+    "bash kit/run.sh". Vì vậy hãy giữ thư mục này trên máy chủ.
   - Khóa GPU chưa dùng chung với audio-api và chi-ban cho tới khi
     container được tạo lại với
       -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock

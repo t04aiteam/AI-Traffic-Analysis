@@ -23,7 +23,7 @@ base="${name#traffic-ai-update-}"; base="${base%%-to-*}"
 head="${name##*-to-}"
 box="$(sed -n 's/^BOX //p' "$rl" | head -1)"
 rehearsed="$(sed -n 's/^DATE //p' "$rl" | head -1)"
-size="$(du -sk "$out/kit" | cut -f1) KB"
+size="$(du -sk "$out/kit" | awk '{ if ($1 < 10240) print $1 " KB"; else print int($1 / 1024 + 0.5) " MB" }')"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/carry-pkg.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT
 render() {
   sed 's/^/      /' "$2" > "$tmp/items"

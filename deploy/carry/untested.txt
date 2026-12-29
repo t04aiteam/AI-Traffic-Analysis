@@ -1,6 +1,8 @@
 c09 runs 6ec8b18: inferred from commit dates; check confirms it
 peak VRAM of each model on the L40 (box 222 ran the API on CPU)
-fast-plate-ocr on the GPU: see fpo_device in /health after one read
+c09's image has Python 3.10 and CUDA 12: inferred; check prints both
+fast-plate-ocr is in c09's image: not in its requirements; check says
+fast-plate-ocr on the GPU with this wheel: apply prints fpo_device
 GPU lock shared with audio-api and chi-ban (needs a -v mount)
 image CUDA against the c09 driver (box 222's image is CPU-only)
 idle unload to 0 MiB on the L40: bash kit/run.sh probe

@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import tarfile
+import zipfile
 
 import pytest
 
@@ -31,23 +32,51 @@ HEAD = _git("rev-parse", "--short=7", "HEAD")
 NAME = f"traffic-ai-update-{BASE}-to-{HEAD}"
 
 
-def _build(tmp_path: pathlib.Path) -> subprocess.CompletedProcess:
-    """Run build.sh against this repo into tmp_path.
+WHEEL = "onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+
+
+def _wheel_env(tmp_path: pathlib.Path) -> dict:
+    """Build settings with a tiny wheel in place of the 286 MB one, "downloaded" from a file.
 
     Args:
-        tmp_path: pytest temp dir (dist/ and logs/ go there).
+        tmp_path: pytest temp dir.
 
     Returns:
-        The completed build.
+        Environment for build.sh.
     """
-    env = {
+    source = tmp_path / "pypi" / WHEEL
+    if not source.exists():
+        source.parent.mkdir(parents=True)
+        with zipfile.ZipFile(source, "w") as z:
+            z.writestr("onnxruntime/__init__.py", "")
+    conf = (REPO / "deploy/carry/wheel.conf").read_text()
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    conf = re.sub(r"(?m)^WHEEL_URL=.*", f"WHEEL_URL={source.as_uri()}", conf)
+    conf = re.sub(r"(?m)^WHEEL_SHA256=.*", f"WHEEL_SHA256={digest}", conf)
+    (tmp_path / "wheel.conf").write_text(conf)
+    return {
         **os.environ,
         "CARRY_DIST": str(tmp_path / "dist"),
         "CARRY_LOGS": str(tmp_path / "logs"),
         "CARRY_ALLOW_DIRTY": "1",
+        "CARRY_WHEEL_CONF": str(tmp_path / "wheel.conf"),
+        "CARRY_WHEELS": str(tmp_path / "wheels"),
     }
+
+
+def _build(tmp_path: pathlib.Path, head: str = "") -> subprocess.CompletedProcess:
+    """Run build.sh against this repo into tmp_path.
+
+    Args:
+        tmp_path: pytest temp dir (dist/ and logs/ go there).
+        head: commit to build, empty for HEAD.
+
+    Returns:
+        The completed build.
+    """
+    env = _wheel_env(tmp_path)
     return subprocess.run(
-        ["bash", str(REPO / "deploy/carry/build.sh"), BASE],
+        ["bash", str(REPO / "deploy/carry/build.sh"), BASE, *([head] if head else [])],
         env=env,
         capture_output=True,
         text=True,
@@ -82,7 +111,7 @@ def test_kit_holds_exactly_the_contract_files(built: pathlib.Path):
         built: the shared build.
     """
     kit = built / "dist" / NAME / "kit"
-    files = sorted(p.name for p in kit.iterdir())
+    files = sorted(str(p.relative_to(kit)) for p in kit.rglob("*") if p.is_file())
     assert files == sorted(
         [
             "run.sh",
@@ -93,6 +122,9 @@ def test_kit_holds_exactly_the_contract_files(built: pathlib.Path):
             "BASE",
             "known_code.txt",
             "identify_commit.py",
+            "gpu_package.py",
+            f"wheels/{WHEEL}",
+            "wheels/wheel.conf",
             "SHA256SUMS",
         ]
     ), files
@@ -170,7 +202,7 @@ def test_build_log_says_packages_ok_and_why(built: pathlib.Path):
 
 
 def test_build_lets_the_cuda_onnxruntime_be_missing_on_site(built: pathlib.Path):
-    """The code falls back to the CPU without onnxruntime-gpu, so its lines do not stop a carry.
+    """onnxruntime-gpu does not stop a carry: the kit brings the wheel, and without it the code uses the CPU.
 
     Args:
         built: the shared build.
@@ -178,6 +210,7 @@ def test_build_lets_the_cuda_onnxruntime_be_missing_on_site(built: pathlib.Path)
     log = (built / "logs" / f"{NAME}.build.log").read_text()
     lines = [line for line in log.splitlines() if line.startswith("OPTIONAL")]
     assert lines and all("onnxruntime-gpu" in line for line in lines), log
+    assert f"kit/wheels/ carries {WHEEL}" in log and "installs it only when" in log, log
     assert "MISSING" not in log
 
 
@@ -279,15 +312,19 @@ def test_package_writes_readmes_that_hold_the_contract(built: pathlib.Path):
         assert "./kit" not in text
         assert '"ROLLBACK DID NOT COME BACK HEALTHY"' in text and '"ROLLBACK" ' not in text
         assert '"This step HAD changed the API"' in text
+        assert "GPU PACKAGE NOT INSTALLED" in text and "fpo_device=cuda:0 fpo_cpu_fallback=false" in text
     assert "STOP" in en and "DỪNG" in vi
     pattern = r"bash kit/run\.sh(?: [a-z]+)?"
     commands = set(re.findall(pattern, en))
     assert commands == set(re.findall(pattern, vi)) and "bash kit/run.sh probe" in commands
     for item in (REPO / "deploy/carry/untested.txt").read_text().splitlines():
         assert item in en, item
+    for item in (REPO / "deploy/carry/untested-vi.txt").read_text().splitlines():
+        assert item in vi, item
     assert (
         "-v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock" in en
-        and "brings the old code back" in en
+        and "brings the old code back and loses the GPU package" in en
+        and "đưa code cũ trở lại và mất gói GPU" in vi
     )
     assert (built / "dist" / f"{NAME}.zip").exists()
     line = (built / "dist" / f"{NAME}.zip.sha256").read_text().split()
@@ -385,13 +422,57 @@ def test_build_takes_the_code_from_an_explicit_head(tmp_path: pathlib.Path):
     Args:
         tmp_path: pytest temp dir.
     """
-    env = {**os.environ, "CARRY_DIST": str(tmp_path / "dist"), "CARRY_LOGS": str(tmp_path / "logs"),
-           "CARRY_ALLOW_DIRTY": "1"}
-    r = subprocess.run(["bash", str(REPO / "deploy/carry/build.sh"), BASE, "f534a0d"], env=env,
-                       capture_output=True, text=True, timeout=300)
+    r = _build(tmp_path, "f534a0d")
     assert r.returncode == 0, r.stdout + r.stderr
     kit = tmp_path / "dist" / f"traffic-ai-update-{BASE}-to-f534a0d" / "kit"
     assert (kit / "VERSION").read_text().startswith("f534a0d ")
     with tarfile.open(kit / "code.tar") as t:
         names = [n.removeprefix("./") for n in t.getnames()]
     assert "utils/idle_worker.py" in names and "utils/gpu_admission.py" not in names
+
+
+def test_wheel_conf_pins_the_approved_wheel():
+    """The exact PyPI file: name, sha256 and size; and the needs its own tags state."""
+    conf = dict(
+        line.split("=", 1)
+        for line in (REPO / "deploy/carry/wheel.conf").read_text().splitlines()
+        if line and not line.startswith("#")
+    )
+    assert conf["WHEEL"] == WHEEL and conf["WHEEL_URL"].endswith("/" + WHEEL)
+    assert conf["WHEEL_SHA256"] == "18de50c6c8eea50acc405ea13d299aec593e46478d7a22cd32cdbbdf7c42899d"
+    assert conf["WHEEL_BYTES"] == "300525411"
+    assert conf["NEEDS_PYTHON"] == "3.10" and "-cp310-" in WHEEL
+    assert conf["NEEDS_GLIBC"] == "2.28" and conf["NEEDS_CUDA"] == "12"
+
+
+def test_build_fetches_the_wheel_once_and_checks_it_every_time(tmp_path: pathlib.Path):
+    """A cached wheel is reused; a damaged one is fetched again; a wrong download stops the build.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    env = _wheel_env(tmp_path)
+    source, cached = tmp_path / "pypi" / WHEEL, tmp_path / "wheels" / WHEEL
+    good = source.read_bytes()
+
+    def build() -> subprocess.CompletedProcess:
+        """Build into an empty dist folder.
+
+        Returns:
+            The completed build.
+        """
+        for p in (tmp_path / "dist").glob("*"):
+            p.rename(tmp_path / f"old-{len(list(tmp_path.iterdir()))}")
+        return subprocess.run(
+            ["bash", str(REPO / "deploy/carry/build.sh"), BASE], env=env, capture_output=True, text=True, timeout=300
+        )
+
+    r = build()
+    assert r.returncode == 0 and cached.read_bytes() == good, r.stdout + r.stderr
+    source.write_bytes(b"not reachable any more")
+    r = build()
+    assert r.returncode == 0, r.stdout + r.stderr
+    cached.write_bytes(b"damaged")
+    r = build()
+    assert r.returncode != 0 and "does not match its pinned sha256" in r.stderr, r.stdout + r.stderr
+    assert not list((tmp_path / "dist").glob("*/kit/SHA256SUMS")) and not cached.exists()

@@ -88,6 +88,8 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 | `its folder ... belongs to someone else` | The API runs as one user from a folder another user owns. Nothing changed; ask Claude |
 | `links or not writable by you` | Some files the update would write can't be written. Nothing changed; ask Claude |
 | `new code fails to import` | The server lacks a package this version needs. Nothing changed; bring back `logs/` |
+| `>>> GPU PACKAGE NOT INSTALLED` | The code update is fine and the old ONNX Runtime is back; fast-plate-ocr runs on the CPU. Bring back `logs/` |
+| `fast-plate-ocr is not installed` / `does not import` | No version can read plates without it. Nothing changed; ask Claude |
 | `started with --rm` | Docker deletes that container when it stops, so an update would not last. Ask Claude |
 | `$'\r': command not found` | The file got Windows line endings: `sed -i 's/\r$//' site.sh` |
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, then bring back `logs/` and ask Claude |
@@ -134,6 +136,12 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   it cannot, the memory check still works but a load can race the other services. A model
   call stuck for 10 minutes (`GPU_WORKER_TIMEOUT_SECONDS=600`) kills the inference process,
   which frees its GPU memory; that request gets `503` and the next one starts a new process.
+- GPU package (only when the kit has a `wheels/` folder, and only for Docker): fast-plate-ocr runs on
+  the GPU only with a CUDA build of ONNX Runtime. `check` prints what the API has and what `apply`
+  would do. `apply` installs the wheel after the code update, and only when CUDA support is missing
+  and the wheel fits; if it does not work, the old package comes back and the code update stays.
+  `rollback` puts back both. Re-creating the container loses both the code and the package, so run
+  `bash site.sh` again.
 - Backups of the replaced code (main.py, utils/, tracking/ with its weights, about 60 MB) are in
   `backups/`, one folder per update; `COMPLETE` marks a finished one. A container that is stopped
   can still be rolled back: the kit copies the backup in and starts it.
