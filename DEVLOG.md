@@ -30,6 +30,7 @@
 - **Rehearsal on box 222 (CPU, no GPU used):** its prod image is Python 3.13, so a scratch image runs the same API on Python 3.10 (`rehearse_py310.sh`). The real wheel: installed, read a plate on its CPU provider, rolled back (owner, mode and sha256 of every file the same), cut off with `kill -9` in both parts, resumed from a stopped container, undone when it broke reads, left alone when CUDA support was there, skipped on Python 3.13
 - **Library check:** with CUDA 12.6 and cuDNN 9.5 on the path, `ldd` finds every library the wheel's CUDA provider needs (`gpu_read_222.sh --no-gpu`)
 - **Not run:** any GPU session with this wheel. `gpu_read_222.sh --gpu` is ready and needs Logan's yes
+- **Result:** all 8 rehearsal steps pass on the committed build, checker `RESULT: PASS`, zip sha256 `9e0863b1...cbc`; apply took 73 to 105 s on box 222
 - **Next:** hand the zip over after review; on c09 read the `fpo_device` line that apply prints
 
 ### 2026-12-28 · fast-plate-ocr on CUDA, measured GPU need for ReID and FPO (not deployed) [done]

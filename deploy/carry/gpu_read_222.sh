@@ -10,7 +10,7 @@
 # drawn plate on the GPU and on the CPU, and removes everything it made.
 #
 # Needs, measured with --no-gpu on 2026-12-29: 5 GB of RAM (/dev/shm), about 1.1 GB of disk while
-# it runs (the wheel packed twice and unpacked once), 74 s when the scratch image exists.
+# it runs (the wheel packed twice and unpacked once), 74 s, plus 82 s to build the scratch image.
 # GPU memory: about 350 MiB (CUDA context 300, model 50; measured 2026-12-28 with another
 # ONNX Runtime version).
 set -euo pipefail
