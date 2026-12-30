@@ -35,7 +35,7 @@ IF THE SSH SESSION DROPS
        cd ~/@NAME@
        bash kit/run.sh status
   When it shows the version and "health", do step 3 again. It goes on
-  from where it was, or says ALREADY INSTALLED.
+  from where it was and ends with the DONE line or ALREADY INSTALLED.
 
 IF THE API IS DOWN, or a problem shows up later
        cd ~/@NAME@

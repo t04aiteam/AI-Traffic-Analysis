@@ -36,7 +36,7 @@ NẾU MẤT KẾT NỐI SSH
        cd ~/@NAME@
        bash kit/run.sh status
   Khi thấy phiên bản và "health", làm lại bước 3. Script làm tiếp phần
-  còn lại, hoặc báo ALREADY INSTALLED.
+  còn lại và kết thúc bằng dòng DONE hoặc ALREADY INSTALLED.
 
 NẾU API NGỪNG CHẠY, hoặc sau này có lỗi
        cd ~/@NAME@

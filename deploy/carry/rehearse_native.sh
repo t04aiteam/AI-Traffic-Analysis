@@ -238,7 +238,6 @@ echo "GATE same as AI-03: $gate"
 said "running code: $base" || said "the same code as $base" || fail "check did not recognize the code of $base"
 said "the API runs as a plain program" || fail "check did not see a plain program"
 said ">>> READY" || fail "check recommends nothing"
-said "two ONNX Runtime packages share one folder here" || fail "check did not see the two ONNX Runtime packages in one folder"
 [ "$(pid)" = "$before" ] && code_files | cmp -s - "$work/code.before" || fail "check changed something"
 passed
 
@@ -246,6 +245,7 @@ step=install; apply_ok; passed
 
 if [ "$round" = cpu ]; then
   step=gpu-trial-fails  # the package fits, but there is no GPU: the kit must try it, say why not, and leave no trace
+  said "two ONNX Runtime packages share one folder here" || fail "apply did not see the two ONNX Runtime packages in one folder"
   said ">>> GPU PACKAGE NOT INSTALLED: " || fail "apply did not say that the GPU package is not installed"
   grep -F ">>> GPU PACKAGE" "$work/out.txt"
   trial="$(root sh -c "ls -t $kit/logs/gpu-trial-*.log | head -1")"
@@ -291,7 +291,11 @@ start_apply; apply_reaches "backup of running code"; kill_apply
 root sh -c "ls $kit/backups/*/IN_PROGRESS" >/dev/null || fail "the killed apply left no unfinished backup"
 echo "  the apply is killed (kill -9)"
 apply_ok; said "a previous apply was interrupted" || fail "apply did not finish the killed one first"
-kit_run apply && said "ALREADY INSTALLED" || fail "a second apply did not say ALREADY INSTALLED"
+before="$(pid)"; again="ALREADY INSTALLED"
+[ "$round" != cpu ] || again="only the GPU package is missing"  # so it tries the package once more, and that fails again
+kit_run apply && said "$again" || fail "a second apply did not say: $again"
+[ "$(pid)" = "$before" ] || fail "a second apply restarted the API"
+[ "$round" != cpu ] || package_files | cmp -s - "$work/packages.before" || fail "a second apply changed the installed ONNX Runtime"
 passed
 
 if [ "$server" = plain ]; then
