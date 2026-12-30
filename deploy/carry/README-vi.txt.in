@@ -29,6 +29,7 @@ TẠI SITE (khoảng 20 phút, không cần internet)
      đổi gì.) Nhập mật khẩu khi sudo hỏi.
   5. Chờ dòng này:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
+     Nếu nó kết thúc bằng ">>> STARTED" thì làm lại bước 3.
   6. Đo bộ nhớ GPU, khi không ai dùng API (4 phút):
        cd ~/@NAME@
        bash kit/run.sh probe

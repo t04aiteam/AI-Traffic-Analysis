@@ -554,6 +554,20 @@ def test_rollback_reaches_the_old_code_after_uv_sync_and_a_second_apply(gpu: Gpu
         assert (rc, gpu.code()) == (0, "old") and "old code is back and healthy" in log, log
 
 
+@pytest.mark.parametrize("package", ["still there", "gone"])
+def test_rollback_reaches_the_old_code_after_the_version_file_was_lost(gpu: GpuHost, package: str):
+    before = gpu.snapshot()
+    assert gpu.site("apply")[0] == 0
+    (gpu.app / "DEPLOYED_VERSION").unlink()
+    if package == "gone":
+        _uv_sync(gpu)
+    rc, log = gpu.site("apply")
+    assert (rc, gpu.code()) == (0, "new") and "[ OK ] fast-plate-ocr runs on the GPU" in log, log
+    rc, log = gpu.site("rollback")
+    assert (rc, gpu.code()) == (0, "old") and "old code is back and healthy" in log, log
+    assert package == "gone" or gpu.snapshot() == before, log
+
+
 def test_rollback_of_the_package_alone_does_not_claim_older_code(gpu: GpuHost):
     assert gpu.site("apply")[0] == 0
     for backup in (gpu.kit / "backups").iterdir():

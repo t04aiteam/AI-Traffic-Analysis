@@ -20,6 +20,17 @@
 
 ## Log
 
+### 2026-12-31 · Site kit: the 5 low findings of the second attack round fixed [in progress]
+- **Goal:** the last build before the visit to C09-SVR-AI-03 has no known finding left. There is no third attack round, so each fix is small
+- **API hung on arrival:** the plan offers `start RESTART=1` first and recommends it, then names the kit's own command for the update. It recommended nothing before. The carry READMEs say to do step 3 again after `>>> STARTED`
+- **Not tested:** `kit/not-tested` is there from a test read that found the card busy until a read works. `status` and `check` name it while this version runs and is healthy. It is never written through a link
+- **`rollback` without a backup:** says that the backup can be in another copy of the same kit. It names no folder: a command for a folder that others may write to is not safe, and under umask 002 most copies are group-writable
+- **Cut-off update:** `boot` stops with the command that finishes it, and says `WAIT` while an `apply` or `rollback` runs. `status` and `check` leave the boot line out until then. `start` with an API that answers names what is left, exit 1
+- **`DEPLOYED_VERSION` lost:** when it is missing and every file is the kit's, `apply` keeps the last backup of this API and makes no backup of the new code. So `rollback` also gives back the old GPU package, which a second backup would not hold. A version file that names another version still gets its own backup
+- **Tests:** the 5 attack tests and the `start` case in `tests/test_site_kit_surprises.py`, the lost version file with the GPU package in `tests/test_site_kit_native_gpu.py`
+- **Not proven:** a real GPU, a real systemd
+- **Next:** merge, build the kit, rehearse that build with `--full`
+
 ### 2026-12-31 · Rehearse the c09 kit on a copy of AI-03, not in Docker [in progress]
 - **Goal:** a kit that would fail on C09-SVR-AI-03 fails in the rehearsal first. The kit of 18a96b6 passed the Docker rehearsal and then left the API down for 21 minutes: the site runs a plain program, under umask 002
 - **What:** `rehearse.sh <name>` runs `rehearse_native.sh`: one container with Ubuntu 24.04, real systemd (only in the Mac's Docker VM, never on a server others use), SSH logins, no network, the base's locked packages and real models, the API started by hand with its output in an older kit's folder. A read of a plate ends every step; an API that is down is a FAIL. Only this rehearsal writes the log `package.sh` needs; the Docker one is `--docker`
