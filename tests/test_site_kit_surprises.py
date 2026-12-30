@@ -720,7 +720,7 @@ def _pretend_systemd(h: Host) -> None:
     h.seal()
 
 
-@pytest.mark.parametrize("sudo", ["exit 1", 'case "$1 $2" in "systemctl daemon-reload") exit 1 ;; systemctl*) ;; *) "$@" ;; esac'], ids=["refused", "no reload"])
+@pytest.mark.parametrize("sudo", ["exit 1", 'case "$1 $2" in "systemctl daemon-reload") exit 1 ;; systemctl*) ;; "install "*) shift $(($# - 2)); cp "$1" "$2" ;; *) "$@" ;; esac'], ids=["refused", "no reload"])
 def test_a_service_that_sudo_does_not_install_leaves_a_good_update_looking_good(host: Host, tmp_path: pathlib.Path, sudo: str):
     assert host.site("apply")[0] == 0
     _pretend_systemd(host)
