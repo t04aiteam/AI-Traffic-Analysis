@@ -67,6 +67,8 @@ class Host:
         _write_code(self.app, "old", "30A12345")
         _write_code(tmp_path / "new", "new", new_plate)
         self.kit.mkdir()
+        (self.kit / "backups").mkdir()
+        (self.kit / "backups").chmod(0o775)
         (self.kit / "site.sh").write_text(SITE.read_text())
         (self.kit / "VERSION").write_text("abc 2026-12-30 test\n")
         with tarfile.open(self.kit / "code.tar", "w") as tar:
@@ -193,6 +195,7 @@ def test_apply_under_umask_002_ends_with_the_new_code_running(host: Host):
     assert host.code() == "new", log
     assert rc == 0, log
     assert ">>> DONE" in log, log
+    assert (host.kit / "backups").stat().st_mode & 0o022 == 0
     rc, log = host.site("rollback")
     assert (rc, host.code()) == (0, "old"), log
 
@@ -221,3 +224,37 @@ def test_a_restore_that_cannot_copy_every_file_leaves_a_running_api_alone(host: 
     rc, log = host.site("rollback")
     assert host.pids() == pids and host.code() == "new", log
     assert rc == 1 and "could not copy the whole backup back" in log, log
+
+
+def test_a_start_record_changed_after_the_stop_is_not_used(host: Host):
+    def spoil():
+        host.api.wait()
+        (record,) = (host.kit / "backups").glob("*/launch.argv")
+        record.write_bytes(b"false\0")
+        record.with_name("launch.env").unlink()
+        record.with_name("launch.out").unlink()
+
+    spoiler = threading.Thread(target=spoil)
+    spoiler.start()
+    rc, log = host.site("apply")
+    spoiler.join()
+    assert host.code() == "new", log
+    assert rc == 0, log
+
+
+def test_an_empty_start_record_never_stops_the_running_api(host: Host):
+    assert host.site("apply")[0] == 0
+    pids = host.pids()
+    (record,) = (host.kit / "backups").glob("*/launch.argv")
+    record.write_bytes(b"")
+    rc, log = host.site("rollback")
+    assert host.pids() == pids, log
+    assert rc == 1 and "launch.argv" in log, log
+
+
+def test_a_start_works_when_the_recorded_output_file_is_gone(host: Host):
+    assert host.site("apply")[0] == 0
+    (record,) = (host.kit / "backups").glob("*/launch.out")
+    record.write_text(str(host.app / "no-such-folder" / "api.log"))
+    rc, log = host.site("rollback")
+    assert (rc, host.code()) == (0, "old"), log

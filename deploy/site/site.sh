@@ -28,6 +28,7 @@ PORT="${PORT:-7862}"
 HEALTH_WAIT="${SITE_HEALTH_WAIT:-300}"  # seconds to wait for /health after a restart
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$KIT/logs" "$KIT/backups" 2>/dev/null
+[ ! -O "$KIT/backups" ] || chmod go-w "$KIT/backups" 2>/dev/null  # start records live here, and c09 has umask 002
 for p in "$KIT/logs" "$KIT/backups" "$KIT/.lock"; do  # an earlier `sudo` run leaves these owned by root
   [ ! -e "$p" ] || [ -w "$p" ] || { echo ">>> STOPPED: $p belongs to another user (an earlier run used sudo). Run it the same way: sudo $ME $MODE . Nothing was changed."; exit 1; }
 done
@@ -553,7 +554,8 @@ save_launch() {
 
 restart_native() {
   WROTE=1
-  local spec="$1" pid i x
+  local spec="$1" pid i x out
+  local -a argv=() envv=()
   if [ -n "$UNIT" ] && [ "$(id -u)" = 0 ]; then systemctl restart "$UNIT"; return $?; fi
   if [ -n "$UNIT" ]; then
     pid="$(listen_pids | head -1)"
@@ -567,8 +569,14 @@ restart_native() {
     say "  systemd started it again ($UNIT): pid ${APP_PID:-?}"
     [ -n "$APP_PID" ]; return $?
   fi
-  # Before the stop: a start record this kit will not use must not cost the running API.
+  # Check and read the whole start record before the stop: nothing about it may cost the running API,
+  # and nobody can change it in the time the stop takes.
   spec_ok "$spec" || { say "  $PROBLEM"; return 1; }
+  { while IFS= read -r -d '' x; do argv+=("$x"); done < "$spec/launch.argv"; } && [ -n "${argv[0]:-}" ] \
+    && { while IFS= read -r -d '' x; do envv+=("$x"); done < "$spec/launch.env"; } \
+    || { say "  $spec/launch.argv or launch.env is empty or cannot be read"; return 1; }
+  out="$(cat "$spec/launch.out")"
+  { : >> "$out"; } 2>/dev/null || out="$KIT/logs/api-native.log"
   pid="$(listen_pids | head -1)"
   if [ -n "$pid" ]; then
     WROTE=1
@@ -580,14 +588,11 @@ restart_native() {
     sleep 5
     if port_busy; then say "  something restarted the API by itself (pid $(listen_pids | head -1))"; APP_PID="$(listen_pids | head -1)"; return 0; fi
   fi
-  local -a argv=() envv=()
-  while IFS= read -r -d '' x; do argv+=("$x"); done < "$spec/launch.argv"
-  while IFS= read -r -d '' x; do envv+=("$x"); done < "$spec/launch.env"
   local ss=""; command -v setsid >/dev/null && ss=setsid
-  ( exec 9>&-; cd "$APPDIR" && exec env -i ${envv[@]+"${envv[@]}"} $ss nohup "${argv[@]}" </dev/null >>"$(cat "$spec/launch.out")" 2>&1 ) &
+  ( exec 9>&-; cd "$APPDIR" && exec env -i ${envv[@]+"${envv[@]}"} $ss nohup "${argv[@]}" </dev/null >>"$out" 2>&1 ) &
   i=0; while ! port_busy && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
   APP_PID="$(listen_pids | head -1)"
-  say "  started again: pid ${APP_PID:-?} (output goes to $(cat "$spec/launch.out"))"
+  say "  started again: pid ${APP_PID:-?} (output goes to $out)"
   [ -n "$APP_PID" ]
 }
 
