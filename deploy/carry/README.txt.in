@@ -10,7 +10,9 @@ one holds the only backup of the running code. Never run an old one.
 BRING
   @NAME@.zip        (@SIZE@)
   @NAME@.zip.sha256
-  Unzip it on the Mac or the Windows PC, not on the server.
+  Unzip it on the Mac or the Windows PC, not on the server. "Extract
+  All" on Windows puts the folder inside a folder of the same name: go
+  one "cd" deeper before step 1, so that you copy the inner one.
 
 ON SITE (about 20 minutes, no internet needed)
   1. Copy the whole folder to the server:
@@ -46,10 +48,12 @@ THREE COMMANDS TO KNOW (each works from a new login)
      It puts the old code and the old package back and starts the API.
 
 IF THE SSH SESSION DROPS
-  The update goes on without you. Log in again, wait 5 minutes and do
-  STATUS. When it shows the version and "health", do step 3 again. It
-  goes on from where it was and ends with the DONE line or
-  ALREADY INSTALLED.
+  The update goes on without you. Log in again and do STATUS:
+    >>> WAIT           it still runs. Do STATUS again in 5 minutes
+    >>> NOT FINISHED   it was cut off. Run the command it prints
+    [ OK ] health      it does not run any more. Do step 3 again: it
+                       ends with the DONE line, or it recommends what is
+                       left to do
 
 THE GPU PACKAGE
   fast-plate-ocr needs ONNX Runtime with CUDA support to use the GPU.
@@ -90,12 +94,17 @@ IF IT SAYS
                               nothing; bring home the results file
   "NO SAFE OPTION" for another reason, "NO OPTION I CAN RECOMMEND"
                               change nothing; bring home the results
+  "belongs to root" or "you cannot write to"
+                              root copied the folder. Run the cp command
+                              it prints; it goes on from the copy. From
+                              then on use the folder in that command
   "Run it without sudo"       run the same command without sudo
   "keeps no file permissions" the kit runs from a USB stick or a shared
                               drive: copy the folder to the home folder
                               (step 1) and do step 3 there
   ">>> NOT TESTED WITH AN IMAGE"
-                              the GPU was busy. The update stays. Later:
+                              the GPU was busy or full. The update
+                              stays. Later:
                                 cd ~/@NAME@
                                 bash kit/run.sh apply
                               It only repeats the test
@@ -103,16 +112,36 @@ IF IT SAYS
                               the update is done. Run the command it
                               prints, or the API stays down after the
                               next reboot
+  ">>> START AT BOOT IS NOT SET UP:"
+                              for example a wrong sudo password. The
+                              update is fine: no UNDO. Run the command
+                              it prints
+  "the GPU lock file"         nothing was changed. Run the sudo command
+                              it prints, then step 3 again
+  "/health does not answer", ">>> NOT DONE" or "THE API DOES NOT ANSWER"
+                              wait a minute and do STATUS. Still no
+                              answer: restart it with
+                                cd ~/@NAME@
+                                RESTART=1 bash kit/run.sh start
+                              If that does not help either: UNDO
+  ">>> TEST FAILED"           the new code does not read plates: do UNDO
+                              and bring home the results file
   "ROLLED BACK"               the old version is back and running;
                               bring home the results file
   "ROLLBACK DID NOT COME BACK HEALTHY"
-  "This step HAD changed the API"
                               do UNDO
+  "This step HAD changed the API"
+                              if the line above it names a command, run
+                              that one. Otherwise do STATUS. "health" is
+                              OK: no UNDO, bring home the results file.
+                              No health: do UNDO
   "[WARN] running code: <commit>, not @BASE@"
                               fine, the update still works
   ">>> WAIT"                  an update still runs, or the API is still
                               starting: wait 5 minutes, then do STATUS
-  "ALREADY INSTALLED"         nothing to do
+  ">>> NOT FINISHED"          an update or an UNDO was cut off. Run the
+                              command it prints, also if health is OK
+  "ALREADY INSTALLED"         fine when the last lines say DONE
   Anything else: do not improvise. Bring home the results file.
   Write anything odd you saw in kit/notes.txt; the next command puts it
   in the results file.

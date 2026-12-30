@@ -12,6 +12,8 @@ CẦN MANG THEO
   @NAME@.zip        (@SIZE@)
   @NAME@.zip.sha256
   Giải nén trên Mac hoặc máy Windows, không giải nén trên máy chủ.
+  "Extract All" của Windows đặt thư mục vào trong một thư mục cùng tên:
+  "cd" thêm một cấp trước bước 1, để chép thư mục bên trong.
 
 TẠI SITE (khoảng 20 phút, không cần internet)
   1. Chép nguyên thư mục lên máy chủ:
@@ -47,9 +49,11 @@ BA LỆNH CẦN NHỚ (đều chạy được ngay sau khi đăng nhập lại)
      Lệnh này trả lại code cũ, gói cũ và khởi động API.
 
 NẾU MẤT KẾT NỐI SSH
-  Bản cập nhật vẫn tự chạy tiếp. Đăng nhập lại, chờ 5 phút, rồi làm
-  STATUS. Khi thấy phiên bản và "health", làm lại bước 3. Script làm
-  tiếp phần còn lại và kết thúc bằng dòng DONE hoặc ALREADY INSTALLED.
+  Bản cập nhật vẫn tự chạy tiếp. Đăng nhập lại và làm STATUS:
+    >>> WAIT           còn đang chạy. 5 phút sau làm lại STATUS
+    >>> NOT FINISHED   đã bị ngắt giữa chừng. Chạy lệnh được in ra
+    [ OK ] health      không còn chạy nữa. Làm lại bước 3: nó kết thúc
+                       bằng dòng DONE, hoặc đề xuất việc còn lại
 
 GÓI GPU
   fast-plate-ocr cần ONNX Runtime có hỗ trợ CUDA để chạy trên GPU.
@@ -90,13 +94,17 @@ NẾU THẤY
                               thay đổi gì, mang file kết quả về
   "NO SAFE OPTION" vì lý do khác, "NO OPTION I CAN RECOMMEND"
                               không thay đổi gì; mang file kết quả về
+  "belongs to root" hoặc "you cannot write to"
+                              root đã chép thư mục. Chạy lệnh cp được in
+                              ra; nó chạy tiếp từ bản chép. Từ đó dùng
+                              thư mục có trong lệnh ấy
   "Run it without sudo"       chạy lại đúng lệnh đó, bỏ sudo
   "keeps no file permissions" kit đang chạy từ USB hoặc ổ dùng chung:
                               chép thư mục vào thư mục home (bước 1) và
                               làm bước 3 ở đó
   ">>> NOT TESTED WITH AN IMAGE"
-                              GPU đang bận. Bản cập nhật vẫn giữ. Lúc
-                              khác chạy:
+                              GPU đang bận hoặc đầy. Bản cập nhật vẫn
+                              giữ. Lúc khác chạy:
                                 cd ~/@NAME@
                                 bash kit/run.sh apply
                               Lệnh này chỉ làm lại phần kiểm tra
@@ -104,16 +112,35 @@ NẾU THẤY
                               cập nhật đã xong. Chạy lệnh được in ra, nếu
                               không API sẽ không tự chạy sau lần khởi
                               động lại tới
+  ">>> START AT BOOT IS NOT SET UP:"
+                              ví dụ sai mật khẩu sudo. Bản cập nhật vẫn
+                              tốt: không làm UNDO. Chạy lệnh được in ra
+  "the GPU lock file"         chưa thay đổi gì. Chạy lệnh sudo được in
+                              ra, rồi làm lại bước 3
+  "/health does not answer", ">>> NOT DONE" hoặc "THE API DOES NOT ANSWER"
+                              chờ một phút rồi làm STATUS. Vẫn không trả
+                              lời thì khởi động lại:
+                                cd ~/@NAME@
+                                RESTART=1 bash kit/run.sh start
+                              Nếu vẫn không được: làm UNDO
+  ">>> TEST FAILED"           code mới không đọc được biển số: làm UNDO
+                              và mang file kết quả về
   "ROLLED BACK"               bản cũ đã được khôi phục và đang chạy;
                               mang file kết quả về
   "ROLLBACK DID NOT COME BACK HEALTHY"
-  "This step HAD changed the API"
                               làm UNDO
+  "This step HAD changed the API"
+                              nếu dòng ngay trên có ghi lệnh thì chạy
+                              lệnh đó. Nếu không, làm STATUS. "health"
+                              OK: không làm UNDO, mang file kết quả về.
+                              Không có health: làm UNDO
   "[WARN] running code: <commit>, not @BASE@"
                               bình thường, vẫn cập nhật được
   ">>> WAIT"                  bản cập nhật còn đang chạy, hoặc API đang
                               khởi động: chờ 5 phút, rồi làm STATUS
-  "ALREADY INSTALLED"         không cần làm gì
+  ">>> NOT FINISHED"          cập nhật hoặc UNDO bị ngắt giữa chừng. Chạy
+                              lệnh được in ra, kể cả khi health OK
+  "ALREADY INSTALLED"         tốt, nếu các dòng cuối có DONE
   Trường hợp khác: không tự xử lý. Mang file kết quả về.
   Ghi điều gì bất thường vào kit/notes.txt; lệnh chạy sau đó sẽ đưa nó
   vào file kết quả.

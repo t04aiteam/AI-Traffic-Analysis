@@ -435,7 +435,7 @@ def _run(tmp_path: pathlib.Path, *args: str, rc: str = "0") -> tuple:
     kit = tmp_path / "carry" / "kit"
     kit.mkdir(parents=True, exist_ok=True)
     (kit / "run.sh").write_text((REPO / "deploy/carry/run.sh").read_text())
-    (kit / "site.sh").write_text(STUB_SITE)
+    (kit / "site.sh").write_text(STUB_SITE.replace("\n", '\n[ "$1" != may-run ] || exit 0\n', 1))
     (kit / "CARRY").write_text("traffic-ai 6ec8b18 -> abc1234\n")
     (kit / "SHA256SUMS").write_text("")
     r = subprocess.run(

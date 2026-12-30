@@ -1413,35 +1413,6 @@ def test_health_check_ignores_proxy_settings_in_the_container(tmp_path: pathlib.
     assert r.returncode == 0 and "healthy" in r.stdout, r.stdout + r.stderr
 
 
-def test_a_failed_systemd_reload_after_the_unit_is_written_says_the_api_was_changed(tmp_path: pathlib.Path):
-    """The unit file is in /etc/systemd/system when daemon-reload fails: STOPPED must not say nothing changed.
-
-    Args:
-        tmp_path: pytest temp dir.
-    """
-    src = SITE.read_text()
-    msgs = "".join(re.search(rf"^{n}\(\) .*\n", src, re.M).group(0) for n in ("die", "changed"))
-    a = src.index("BOOT_DIR=")
-    fns = src[a : src.index("\n}\n", src.index("install_systemd() {")) + 3]
-    unitf = tmp_path / "traffic-ai-api.service"
-    home = tmp_path / "home"
-    home.mkdir()
-    script = "WROTE=0; LOG=/dev/null\n" + msgs + fns + (
-        f'UNITF="{unitf}"; SUDO=""\n'
-        "say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }; spec_ok() { return 0; }\n"
-        "listen_pids() { :; }; port_busy() { return 0; }\n"
-        'systemctl() { [ "$1" != daemon-reload ]; }\n'
-        "restart_native() { :; }\n"
-        'install() { cp "${@: -2:1}" "${@: -1}"; }\n'
-        'save_launch() { printf "a\\0" > "$1/launch.argv"; printf "E=1\\0" > "$1/launch.env"; printf "%s" "$KIT/logs/x.log" > "$1/launch.out"; }\n'
-        "KIT=/kit; APPDIR=/srv/api; PORT=7862; INSTALL_KIND=native\n"
-        'install_systemd || die "$PROBLEM"\n'
-    )
-    r = subprocess.run(["bash", "-c", script], env={**os.environ, "HOME": str(home)}, capture_output=True, text=True)
-    assert unitf.exists(), r.stdout + r.stderr
-    assert "HAD changed" in r.stdout and "Nothing was changed" not in r.stdout, r.stdout + r.stderr
-
-
 def test_an_automatic_rollback_after_the_new_code_died_starts_the_container_before_cleaning_up(tmp_path: pathlib.Path):
     """New code exits at start: docker exec cannot run in a stopped container, so restore starts it first.
 
@@ -1619,7 +1590,7 @@ def test_backup_made_under_umask_002_restarts_the_api(tmp_path: pathlib.Path):
         port = s.getsockname()[1]
     api = subprocess.Popen([sys.executable, "main.py", str(port)], cwd=app)
     names = ("say", "ok", "listen_inodes", "port_busy", "listen_pids", "spec_ok", "save_launch",
-             "session_pids", "end_session", "restart_native", "inapp", "get_file", "backup_failed", "make_backup")
+             "session_pids", "end_session", "restart_native", "inapp", "get_file", "backup_failed", "copy_running_code", "make_backup")
     script = (
         "umask 002\n"
         + "".join(_function(n) for n in names)

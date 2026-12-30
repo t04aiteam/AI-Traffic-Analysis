@@ -138,7 +138,9 @@ def run(new: str) -> int:
         print("CUDA libraries loaded:", cuda_libraries())
         reason = str(e) if isinstance(e, NotProven) else f"{type(e).__name__}: {e}"
         print("why=" + " ".join(reason.split())[:300])
-        return 3 if type(e).__name__ == "GpuBusy" else 1
+        # A lock file that cannot be opened raises GpuBusy too, and does not pass by itself.
+        busy = type(e).__name__ == "GpuBusy" and "GPU startup lock" not in reason
+        return 3 if busy else 1
 
 
 if __name__ == "__main__":

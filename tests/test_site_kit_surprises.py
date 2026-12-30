@@ -11,7 +11,7 @@ import time
 
 import pytest
 from test_site_kit import _function
-from test_site_kit_native import Host
+from test_site_kit_native import SITE, Host
 from test_site_kit_native_gpu import GpuHost, _start
 
 pytestmark = pytest.mark.skipif(
@@ -383,7 +383,7 @@ def sudo_host(tmp_path: pathlib.Path):
     (kit / "run.sh").write_text(RUN_SH.read_text())
     (kit / "backups").rmdir()
 
-    def run(mode: str, port: str = env["PORT"], **who: object) -> subprocess.CompletedProcess:
+    def run(mode: str, port: str = env["PORT"], kit: pathlib.Path = kit, **who: object) -> subprocess.CompletedProcess:
         return subprocess.run(
             ["bash", kit / "run.sh", mode], env={**env, "PORT": port}, stdin=subprocess.DEVNULL,
             capture_output=True, text=True, timeout=200, **who,
@@ -391,7 +391,7 @@ def sudo_host(tmp_path: pathlib.Path):
 
     yield kit, run
     os.killpg(keeper.pid, signal.SIGKILL)
-    subprocess.run(["pkill", "-9", "-u", "1000", "-f", "main.py"])
+    subprocess.run(["pkill", "-9", "-u", "1000", "-f", f"main.py {env['PORT']}"])
     keeper.wait()
 
 
@@ -433,6 +433,52 @@ def test_sudo_follows_no_planted_link_and_trusts_no_program_on_the_port(sudo_hos
         other.wait()
     assert [(p.name, p.stat().st_uid) for p in theirs.iterdir()] == [("secret", 0)]
     assert theirs.stat().st_uid == 0 and (theirs / "secret").read_text() == "x"
+
+
+@pytest.mark.parametrize("place", ["on a stick", "in the home folder"])
+def test_a_kit_of_root_stops_at_once_and_names_one_command_that_works(sudo_host: tuple, tmp_path: pathlib.Path, place: str):
+    kit, run = sudo_host
+    home = kit.parent
+    theirs = (tmp_path if place == "on a stick" else home) / "a carry" / "kit"
+    shutil.copytree(kit, theirs)
+    for p in (theirs.parent, *theirs.parent.rglob("*")):
+        os.chown(p, 0, 0)
+        p.chmod(0o755)
+    before = sorted(theirs.rglob("*"))
+    for mode in ("check", "apply", "status"):
+        started = time.time()
+        r = run(mode, kit=theirs, **USER)
+        assert r.returncode == 1 and ">>> READY" not in r.stdout and time.time() - started < 20, r.stdout + r.stderr
+        assert "Permission denied" not in r.stdout + r.stderr, r.stdout + r.stderr
+    as_root, as_user = run("check", kit=theirs).stdout, run("check", kit=theirs, **USER).stdout
+    (command,) = set(re.findall(r"cp -r .* check$", as_user, re.M))
+    if place == "on a stick":
+        assert command in as_root, as_root  # sudo leads to the same command, not back to the first one
+    assert "without sudo" in as_root and "sudo -u" not in as_root, as_root
+    assert sorted(theirs.rglob("*")) == before
+    env = {**os.environ, "HOME": str(home), "PYTHONPATH": str(home / "stubs"), "PORT": (home / "port").read_text()}
+    r = subprocess.run(["bash", "-c", command], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=100, cwd="/", **USER)
+    assert r.returncode == 0 and ">>> READY" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_run_that_never_began_is_noticed_in_seconds(host: Host, tmp_path: pathlib.Path):
+    _command(tmp_path / "bin", "setsid", "#!/bin/sh\nexit 1\n")
+    started = time.time()
+    rc, out = _run(host, "apply", PATH=f"{tmp_path / 'bin'}:{host.env['PATH']}")
+    assert rc == 1 and "did not begin. Nothing was changed" in out and time.time() - started < 30, out
+
+
+@pytest.mark.skipif(not os.path.ismount("/small"), reason="needs `docker run --tmpfs /small:size=8m`")
+def test_apply_on_a_full_disk_says_why_it_stopped(host: Host):
+    subprocess.run("rm -rf /small/*", shell=True, check=True)
+    shutil.copytree(host.kit, "/small/kit")
+    host.kit = pathlib.Path("/small/kit")
+    try:
+        subprocess.run("cat /dev/zero > /small/fill", shell=True, stderr=subprocess.DEVNULL)
+        rc, out = _run(host, "apply")
+        assert rc == 1 and "no disk space left in /small/kit" in out and "Nothing was changed" in out, out
+    finally:
+        subprocess.run("rm -rf /small/*", shell=True, check=True)
 
 
 START = r"bash \S*site\.sh start"
@@ -654,3 +700,283 @@ def test_an_update_whose_crontab_line_is_refused_is_still_done(host: Host, cron:
     log = _pick_1_and_drop(host)
     assert ">>> DONE" in log and host.code() == "new", log
     assert ">>> START AT BOOT IS NOT SET UP YET" in log, log
+
+
+def _pretend_systemd(h: Host) -> None:
+    """Makes the kit believe that systemd and sudo are there; the test brings its own commands for them.
+
+    Args:
+        h: the host.
+    """
+    site = h.kit / "site.sh"
+    text = site.read_text()
+    for old, new in (
+        ('  [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||', "  true ||"),
+        ('[ "$(id -u)" = 0 ] && SUDO=""', ":"),  # the tests run as root
+    ):
+        assert text.count(old) == 1
+        text = text.replace(old, new)
+    site.write_text(text)
+    h.seal()
+
+
+@pytest.mark.parametrize("sudo", ["exit 1", 'case "$1 $2" in "systemctl daemon-reload") exit 1 ;; systemctl*) ;; "install "*) shift $(($# - 2)); cp "$1" "$2" ;; *) "$@" ;; esac'], ids=["refused", "no reload"])
+def test_a_service_that_sudo_does_not_install_leaves_a_good_update_looking_good(host: Host, tmp_path: pathlib.Path, sudo: str):
+    assert host.site("apply")[0] == 0
+    _pretend_systemd(host)
+    _command(tmp_path / "bin", "systemctl", "#!/bin/sh\nexit 1\n")
+    _command(tmp_path / "bin", "sudo", f"#!/bin/sh\n{sudo}\n")
+    unit, pids = tmp_path / "unit", host.pids()
+    rc, out = _run(host, "boot", BOOT_HOW="systemd", SITE_UNIT_FILE=str(unit), PATH=f"{tmp_path / 'bin'}:{host.env['PATH']}")
+    assert rc == 1 and host.pids() == pids and not unit.exists(), out
+    assert ">>> START AT BOOT IS NOT SET UP" in out and "no rollback" in out, out
+    assert "HAD changed" not in out and "STOPPED" not in out and "ask Claude" not in out, out
+    assert re.search(r"BOOT_HOW=systemd bash \S*site\.sh boot", out), out
+
+
+def test_status_and_check_say_that_the_update_still_runs(busy_host: BusyHost):
+    busy_host.busy(4)
+    busy_host.env["SITE_SMOKE_WAIT"] = "60"
+    env = {k: v for k, v in busy_host.env.items() if k != "SITE_DETACHED"}
+    update = subprocess.Popen(["bash", busy_host.kit / "site.sh", "apply"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    while "trying again" not in update.stdout.readline():
+        assert update.poll() is None
+    seen = [_run(busy_host, mode) for mode in ("status", "check")]
+    out, _ = update.communicate()
+    for rc, text in seen:
+        assert rc == 1 and ">>> WAIT: an apply or rollback from this kit is still running" in text, text
+        assert "cut off" not in text and "[ OK ]" not in text, text
+    assert update.returncode == 0 and ">>> DONE" in out, out  # asking did not disturb it
+    assert _run(busy_host, "status")[0] == 0
+
+
+def test_an_api_that_hangs_is_not_done_and_one_command_restarts_it(host: Host):
+    assert host.site("apply")[0] == 0
+    host.env["SITE_HEALTH_WAIT"] = "5"
+    hung = host.pids()
+    [os.kill(p, signal.SIGSTOP) for p in hung]
+    try:
+        for mode in ("check", "apply", "status", "start"):
+            rc, out = _run(host, mode)
+            assert rc == 1 and ">>> DONE" not in out and ">>> READY" not in out and "[ OK ] the API is already" not in out, out
+            if mode != "check":  # that one offers the restart as an option
+                assert re.search(r"RESTART=1 bash \S*site\.sh start", out), out
+        host.env["SITE_HEALTH_WAIT"] = "20"
+        rc, out = _run(host, "start", RESTART="1")
+    finally:
+        for p in hung:
+            if pathlib.Path(f"/proc/{p}").exists():
+                os.kill(p, signal.SIGKILL)
+    assert (rc, host.code()) == (0, "new") and ">>> STARTED" in out and host.pids() != hung, out
+
+
+def test_an_api_that_pauses_for_a_moment_is_no_reason_to_stop(host: Host):
+    pids = host.pids()
+    [os.kill(p, signal.SIGSTOP) for p in pids]
+    update = subprocess.Popen(["bash", host.kit / "site.sh", "apply"], env=host.env)
+    time.sleep(12)  # one /health answer is given up after 5 s
+    [os.kill(p, signal.SIGCONT) for p in pids]
+    assert update.wait(timeout=200) == 0 and host.code() == "new"
+
+
+def test_a_repeated_test_that_fails_is_not_done(busy_host: BusyHost):
+    busy_host.busy(-1)
+    assert ">>> NOT TESTED WITH AN IMAGE" in busy_host.site("apply")[1]
+    busy_host.busy(-1, "Inference worker unavailable")  # the card is free now, and the new code cannot read
+    rc, log = busy_host.site("apply")
+    assert rc == 1 and ">>> DONE" not in log and ">>> TEST FAILED" in log, log
+    assert re.search(r"To put the old code back: bash \S*site\.sh rollback$", log.strip()), log
+
+
+def test_a_lock_file_that_the_api_cannot_open_is_not_a_busy_card(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):
+    lock = tmp_path / "gpu.lock"
+    _command(tmp_path / "bin", "nvidia-smi", "#!/bin/sh\n")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    monkeypatch.setenv("GPU_LOCK_PATH", str(lock))
+
+    class Planted(BusyHost):  # the link appears after the first look at the lock file
+        def _write_code(self, folder: pathlib.Path, code: str, plate: str, starts_in: int = 0) -> None:
+            super()._write_code(folder, code, plate, starts_in)
+            if code == "new":
+                with (folder / "utils" / "traffic_analysis.py").open("a") as f:
+                    f.write(f"import os\nif not os.path.lexists({str(lock)!r}): os.symlink('/dev/null', {str(lock)!r})\n")
+
+    h = Planted(tmp_path, "30A12345")
+    h.env["SITE_SMOKE_WAIT"] = "5"
+    try:
+        h.busy(-1, f"GPU startup lock {lock}: [Errno 40] Too many levels of symbolic links: '{lock}'")
+        rc, log = h.site("apply")
+        assert rc == 1 and ">>> ROLLED BACK" in log and h.code() == "old", log
+        assert f"sudo mv -T {lock} {lock}.old" in log and "chmod 666" not in log, log
+    finally:
+        h.close()
+
+
+@pytest.mark.parametrize(
+    ("make", "name", "command"),
+    [
+        ("touch", "gpu.lock", f"sudo -u '#{os.getuid()}' chmod 666 {{0}}"),
+        ("ln -s /etc/passwd", "gpu.lock", "sudo mv -T {0} {0}.old"),
+        ("mkdir", "gpu.lock", "sudo mv -T {0} {0}.old"),
+        ("ln other", "gpu.lock", "sudo mv -T {0} {0}.old"),
+        ("touch", "a;id", "sudo mv -T {1}/a\\;id {1}/a\\;id.old"),
+    ],
+    ids=["plain", "link", "folder", "second hard link", "unusual name"],
+)
+def test_root_is_told_to_chmod_only_a_plain_lock_file(tmp_path: pathlib.Path, make: str, name: str, command: str):
+    folder = tmp_path / "locks"
+    folder.mkdir()
+    (folder / "other").write_text("")
+    subprocess.run([*make.split(), name], cwd=folder, check=True)
+    r = subprocess.run(["bash", "-c", _function("lock_fix") + 'lock_fix "$1"', "x", folder / name], capture_output=True, text=True)
+    assert r.stdout == command.format(folder / name, folder), r
+
+
+@pytest.mark.parametrize("lock_is", ["a link", "closed", "open", "missing", "closed, and the API uses the CPU"])
+def test_the_gpu_lock_file_is_looked_at_before_anything_changes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, lock_is: str):
+    if "closed" in lock_is and os.geteuid() == 0:
+        pytest.skip("root can open anything")
+    lock = tmp_path / "gpu.lock"
+    if lock_is == "a link":
+        lock.symlink_to("/dev/null")
+    elif lock_is != "missing":
+        lock.write_text("")
+        lock.chmod(0o666 if lock_is == "open" else 0)
+    _command(tmp_path / "bin", "nvidia-smi", "#!/bin/sh\n")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    monkeypatch.setenv("GPU_LOCK_PATH", str(lock))
+    if "CPU" in lock_is:
+        monkeypatch.setenv("ALPR_DEVICE", "cpu")
+    h = Host(tmp_path, "30A12345")
+    try:
+        pids = h.pids()
+        (check, seen), (rc, log) = _run(h, "check"), h.site("apply")
+        if lock_is in ("a link", "closed"):
+            assert check == rc == 1 and ">>> READY" not in seen and h.pids() == pids, seen + log
+            for text in (seen, log):
+                assert str(lock) in text and "Fix it with: sudo " in text and "ask Claude" not in text, text
+            assert not list((h.kit / "backups").iterdir())
+        else:
+            assert check == rc == 0 and h.code() == "new", seen + log
+    finally:
+        h.close()
+
+
+class ErrorHost(Host):
+    """An API that answers 200 with an error item, as main.py does, and writes the reason to its output only."""
+
+    def _write_code(self, folder: pathlib.Path, code: str, plate: str, starts_in: int = 0) -> None:
+        """Writes one version of the API.
+
+        Args:
+            folder: where main.py and utils/ go.
+            code: name of the version.
+            plate: the plate it reads.
+            starts_in: seconds before it opens its port.
+        """
+        super()._write_code(folder, code, plate, starts_in)
+        main = (folder / "main.py").read_text()
+        read = "        self.reply({\"results\""
+        assert main.count(read) == 1
+        (folder / "main.py").write_text(main.replace(read, """        errors = json.load(open("errors")) if os.path.exists("errors") else []
+        if errors:
+            json.dump(errors[1:], open("errors", "w")); print(errors[0], file=sys.stderr, flush=True)
+            self.reply({"results": [{"type": "error", "error": "processing failed, see server log"}]}); return
+""" + read))
+
+
+OOM = "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 20.00 MiB. GPU 0 has a total capacity of 44.98 GiB"
+BUG = "AttributeError: 'NoneType' object has no attribute 'shape'"
+
+
+@pytest.mark.parametrize(
+    ("errors", "rc", "code", "says"),
+    [
+        ([OOM], 0, "new", "test image read OK"),
+        ([OOM] * 3, 0, "new", ">>> NOT TESTED WITH AN IMAGE"),
+        ([BUG] * 3, 1, "old", ">>> ROLLED BACK"),
+        ([OOM, BUG, BUG], 1, "old", ">>> ROLLED BACK"),
+    ],
+    ids=["full once", "stays full", "broken code", "full, then broken"],
+)
+def test_a_full_card_during_the_read_does_not_undo_good_code(tmp_path: pathlib.Path, errors: list, rc: int, code: str, says: str):
+    class Logged(ErrorHost):
+        api_output = tmp_path / "api.log"
+
+    h = Logged(tmp_path, "30A12345")
+    h.env["SITE_SMOKE_PAUSE"] = "1"
+    try:
+        (tmp_path / "api.log").write_text(OOM + "\n")  # an old one, from before the update, says nothing
+        (h.app / "errors").write_text(json.dumps(errors))
+        got, log = h.site("apply")
+        assert (got, h.code()) == (rc, code) and says in log, log
+    finally:
+        h.close()
+
+
+def test_an_api_whose_output_is_a_pipe_does_not_make_the_test_wait(tmp_path: pathlib.Path):
+    h = ErrorHost(tmp_path, "30A12345")
+    h.env["SITE_SMOKE_PAUSE"] = "1"
+    try:
+        assert h.site("apply")[0] == 0
+        h.kill_api()
+        api = subprocess.Popen([h.python, "main.py", str(h.port)], cwd=h.app, env=h.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        while not h.pids():
+            time.sleep(0.1)
+        (h.app / "errors").write_text(json.dumps([OOM] * 3))
+        started = time.time()
+        rc, log = h.site("apply")
+        assert rc == 1 and ">>> TEST FAILED" in log and time.time() - started < 60, log
+        api.kill()
+        assert api.communicate()[0].decode().count(OOM) == 3
+    finally:
+        h.close()
+
+
+def test_the_reasons_of_a_busy_card_are_the_ones_the_real_code_gives(tmp_path: pathlib.Path):
+    """site.sh tells a busy card by two phrases of utils/gpu_admission.py: this breaks when one is reworded."""
+    import importlib.util
+
+    source = pathlib.Path(__file__).resolve().parents[1] / "utils" / "gpu_admission.py"
+    spec = importlib.util.spec_from_file_location("gpu_admission", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def reason(free: int, lock: pathlib.Path) -> str:
+        gate = module.GpuAdmission("0", str(lock), {"slot": 500}, 0, smi=lambda gpu: free)
+        with pytest.raises(module.GpuBusy) as error, gate.admit("slot"):
+            pass
+        return str(error.value)
+
+    lock = tmp_path / "lock"
+    full = reason(10, lock)
+    with module.GpuAdmission("0", str(lock), {"slot": 0}, 0).admit("slot"):
+        loading = reason(1000, lock)
+    (tmp_path / "link").symlink_to(lock)
+    closed = reason(1000, tmp_path / "link")
+    text = (SITE).read_text()
+    (line,) = [x for x in text.splitlines() if "sys.exit(3)" in x and "in reason" in x]
+    phrases = re.findall(r'"([^"]+)" in reason', line)
+    assert [[p in r for p in phrases].count(True) for r in (full, loading, closed)] == [1, 1, 0], (full, loading, closed)
+    assert closed.startswith(re.search(r'reason\.startswith\("([^"]+)"\)', text)[1])
+
+
+@pytest.mark.parametrize("put_back", ["running", "on the disk only"])
+def test_old_code_under_the_kits_version_file_is_installed_again(host: Host, tmp_path: pathlib.Path, put_back: str):
+    old = tmp_path / "saved"
+    shutil.copytree(host.app, old)
+    assert host.site("apply")[0] == 0
+    # each version of the test API differs in one file only
+    shutil.copy(old / "utils" / "traffic_analysis.py", host.app / "utils" / "traffic_analysis.py")
+    if put_back == "running":
+        host.kill_api()
+        assert _run(host, "start")[0] == 0 and host.code() == "old"
+    rc, out = _run(host, "check")
+    assert rc == 0 and "utils/traffic_analysis.py is not this kit's file" in out and "already running" not in out, out
+    rc, log = host.site("apply")
+    assert (rc, host.code()) == (0, "new") and "ALREADY INSTALLED" not in log, log
+    (host.app / "runtime.env").write_text("MODEL_IDLE_UNLOAD_S=90\n")  # a setting changed on site is no other version
+    rc, log = host.site("apply")
+    assert rc == 0 and "ALREADY INSTALLED" in log, log
+    rc, log = host.site("rollback")
+    assert (rc, host.code()) == (0, "old") and "old code is back" in log, log
