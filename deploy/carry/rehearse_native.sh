@@ -2,19 +2,22 @@
 # Runs ON the rehearsal box (rehearse.sh copies it there), or on this Mac. Rehearses a carry the way
 # C09-SVR-AI-03 runs the API: a plain program that a person started by hand, no Docker in sight.
 #
-#   bash rehearse_native.sh <work dir> <name> <base> <head> [cpu|cu12|cu13]
+#   SERVER=systemd|plain bash rehearse_native.sh <work dir> <name> <base> <head> [cpu|cu12|cu13]
 #
 # <work dir> holds in/<name>/kit, base.tar (the code, weights and uv.lock of <base>) and models/.
-# The "server" is one container: Ubuntu 24.04 with a real systemd as process 1, real SSH logins (so umask
-# 002 and login sessions are the system's own) and no network. A restart of it is the reboot.
+# The "server" is one container: Ubuntu 24.04, real SSH logins (so umask 002 is the system's own) and no network.
+# SERVER=systemd runs a real systemd in it as process 1; a restart of it is the reboot. That container needs SYS_ADMIN
+# and no seccomp or AppArmor, so it runs only where Docker is a VM of a desktop, never on a server others use.
+# SERVER=plain is an ordinary container with the SSH server as process 1; the steps that need systemd are UNTESTED.
 # Every step ends with the API answering, or it is a FAIL. The first FAIL ends the round.
 #
-# cpu, the default, needs no GPU: torch is its CPU build. cu12 and cu13 need --gpus and read plates on the GPU.
-# KEEP=1 keeps the image and the package cache for the next run. cu12 and cu13 put their 8 GB of packages in
-# memory (a folder of our own in /dev/shm), because box 222 is short of disk.
+# cpu, the default, has the packages of the lock and no GPU, so the kit's test read on the GPU fails and must change
+# nothing. cu12 and cu13 need --gpus and read plates on the GPU.
+# KEEP=1 keeps the image and the package cache for the next run. On a server the 9 GB of packages are in memory
+# (a folder of our own in /dev/shm), because box 222 is short of disk.
 set -uo pipefail
 
-work="$1" name="$2" base="$3" head="$4" round="${5:-cpu}"
+work="$1" name="$2" base="$3" head="$4" round="${5:-cpu}" server="${SERVER:-plain}"
 case "$work" in /*) ;; *) echo "FAIL setup: the work dir must be absolute"; exit 1 ;; esac
 case "$round" in cpu|cu12|cu13) ;; *) echo "FAIL setup: no such round: $round"; exit 1 ;; esac
 img=carry-rehearse-native:os ctr=carry-rehearse-native vol=carry-rehearse-native-data
@@ -27,7 +30,9 @@ home="/home/$user"
 kit="$home/$name/kit"
 old="$home/traffic-ai-update-6ec8b18-to-18a96b6/kit"  # its log takes the API's output, as on AI-03
 gate="ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no"  # AI-03, 2026-12-30
-steps="check install health probe rollback dropped-session rerun systemd-option reboot rollback-under-systemd"
+# package.sh and rehearse.sh read this line: a kit is packed only when each of these passed.
+steps="check install gpu-trial-fails health probe-leaves-the-api-up rollback dropped-session rerun systemd-option reboot rollback-under-systemd"
+[ "$round" = cpu ] || steps="${steps/gpu-trial-fails/gpu-package-installed}"
 step=setup
 finished=" "
 began="$(date +%s)"
@@ -57,7 +62,7 @@ reads_plate() {  # sets $plate. The base has no /predict/plates/auto yet: there,
 pid() { root pgrep -o -u "$user" -f 'python3 main.py'; }
 newest() { root sh -c "ls -t $kit/logs/$1-*.log 2>/dev/null | head -1"; }
 code_files() { root sh -c "cd $app && find main.py utils tracking runtime.env DEPLOYED_VERSION -type f ! -name '*.pyc' 2>/dev/null | sort | xargs sha256sum"; }
-package_files() { root sh -c "cd $site_packages && find . -path './onnxruntime*' -type f ! -name '*.pyc' | sort | xargs sha256sum"; }
+package_files() { root sh -c "cd $site_packages && find . -path './onnxruntime*' ! -name '*.pyc' ! -name __pycache__ -printf '%p %u:%g %m %l\n' | sort; find . -path './onnxruntime*' -type f ! -name '*.pyc' | sort | xargs sha256sum"; }
 old_kit_files() { root sh -c "cd $old && find . -type f ! -name api-native.log | sort | xargs stat -c '%n %a %s %Y'"; }
 version() { root head -1 "$app/DEPLOYED_VERSION" 2>/dev/null | cut -d' ' -f1; }
 
@@ -138,37 +143,47 @@ os_script='
   /opt/setup/bin/pip install -q uv
   apt-get clean'
 # As the API user: the code of <base>, its locked packages, then the two ONNX Runtimes over each other.
-# cpu and cu12 leave torch and its CUDA packages out of the lock and take another build of torch.
+# Every file must have the hash the lock names (onnxruntime-gpu: the one of wheel-cp312-cu12.conf). Only the CUDA 12
+# torch of round cu12 has none: the lock has no such build, so its version and PyTorch's own index have to do.
 venv_script='
   umask 002; mkdir -p "$app"; cd "$app"; tar -xf /in/base.tar
   uv venv -q --python /usr/bin/python3 .venv
-  uv export -q --frozen --no-dev --no-emit-project --no-hashes -o /tmp/lock.txt
-  case "$round" in
-    cu13) torch="" ;;
-    cu12) torch="torch==2.11.0 torchvision --torch-backend cu128" ;;
-    cpu) torch="$(grep -oE "^torch(vision)?==[0-9.]+" /tmp/lock.txt | tr "\n" " ") --torch-backend cpu" ;;
-  esac
-  [ -z "$torch" ] || sed -i -E "/^(torch|torchvision|triton|nvidia-|cuda-)/d" /tmp/lock.txt
-  [ -z "$torch" ] || uv pip install -q $torch
-  uv pip install -q --no-deps -r /tmp/lock.txt
-  uv pip install -q --no-deps onnxruntime-gpu==1.26.0
-  uv pip install -q --no-deps --reinstall-package onnxruntime onnxruntime==1.27.0'
+  uv export -q --frozen --no-dev --no-emit-project -o /tmp/lock.txt
+  pick() { awk -v names="$1" -v want="$2" "/^[^ #]/ { hit = \$0 ~ names } hit == want" /tmp/lock.txt; }  # with their hashes
+  pick "^onnxruntime==1.27.0" 1 > /tmp/onnx-cpu.txt
+  echo "onnxruntime-gpu==1.26.0 --hash=sha256:3c01119ed4d9449d60367fa8ccffcd02bd3fe736754284e4b198d131f54edad6" > /tmp/onnx-gpu.txt
+  if [ "$round" = cu12 ]; then
+    pick "^(torch|torchvision|triton|nvidia-|cuda-)" 0 > /tmp/lock2.txt; mv /tmp/lock2.txt /tmp/lock.txt
+    uv pip install -q torch==2.11.0 torchvision --torch-backend cu128
+  fi
+  uv pip install -q --require-hashes --no-deps -r /tmp/lock.txt
+  uv pip install -q --require-hashes --no-deps -r /tmp/onnx-gpu.txt
+  uv pip install -q --require-hashes --no-deps --reinstall-package onnxruntime -r /tmp/onnx-cpu.txt'
 
 # ---- the server ----
 ! docker container inspect "$ctr" >/dev/null 2>&1 || { echo "FAIL setup: $ctr exists (an earlier run?)"; exit 1; }
+daemon="$(docker info -f '{{.OperatingSystem}}' 2>/dev/null)"
+case "$daemon" in OrbStack|"Docker Desktop") vm=1 ;; *) vm="" ;; esac
+case "$server" in
+  plain) ;;
+  systemd) [ -n "$vm" ] || { echo "FAIL setup: systemd needs a container with SYS_ADMIN, and that is refused here: Docker runs on ${daemon:-an unknown system}, not in a desktop VM"; exit 1; } ;;
+  *) echo "FAIL setup: no such SERVER: $server"; exit 1 ;;
+esac
 trap cleanup EXIT
 gpus=()
 case "$round" in cu12|cu13)
   driver="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)"
   need=525; [ "$round" = cu12 ] || need=580
   [ "${driver%%.*}" -ge "$need" ] 2>/dev/null || fail "round $round needs an NVIDIA driver $need or newer, this box has ${driver:-none}"
-  gpus=(--gpus "${GPUS:-device=0}")
+  gpus=(--gpus "${GPUS:-device=0}") ;;
+esac
+if [ -z "$vm" ]; then  # a server that others use: nothing big on its disk, and never the last free space
   [ "$(df -Pm /dev/shm | awk 'NR == 2 { print $4 }')" -ge 24000 ] || fail "under 24 GB free in /dev/shm"
   ! docker volume inspect "$vol" >/dev/null 2>&1 || fail "volume $vol exists (an earlier run with KEEP=1?): docker volume rm $vol"
-  ram="$(mktemp -d /dev/shm/carry-rehearse-native.XXXXXX)" || fail "no folder in /dev/shm" ;;
-esac
-# Box 222 is shared and short of disk: this run takes 5 GB and leaves 10.
-[ "$(uname -s)" = Darwin ] || [ "$(df -Pm / | awk 'NR == 2 { print $4 }')" -ge 15000 ] || fail "under 15 GB free on /"
+  [ "$(df -Pm / | awk 'NR == 2 { print $4 }')" -ge 15000 ] || fail "under 15 GB free on /"
+  ram="$(mktemp -d /dev/shm/carry-rehearse-native.XXXXXX)" || fail "no folder in /dev/shm"
+fi
+limits=(--cpus "${CPUS:-4}" --oom-score-adj 1000)
 if ! docker image inspect "$img" >/dev/null 2>&1; then
   docker run --platform linux/amd64 --name "$ctr-setup" ubuntu:24.04 bash -ec "$os_script" _ "$user" > "$work/os.txt" 2>&1 || { tail -20 "$work/os.txt"; fail "the Ubuntu image was not made"; }
   docker commit "$ctr-setup" "$img" >/dev/null && docker rm "$ctr-setup" >/dev/null || fail "docker commit"
@@ -176,20 +191,25 @@ fi
 volume=(); [ -z "$ram" ] || volume=(--driver local --opt type=none --opt o=bind --opt "device=$ram")
 docker volume create ${volume[@]+"${volume[@]}"} "$vol" >/dev/null || fail "docker volume create"
 docker run --rm --platform linux/amd64 --name "$ctr-setup" -v "$vol:$data" "$img" sh -ec 'cd "$1"; rm -rf nblong-t04; install -d -o "$2" -g "$2" nblong-t04 .uv-cache' _ "$data" "$user" || fail "the data disk"
-docker run --rm --platform linux/amd64 --name "$ctr-setup" -v "$vol:$data" -v "$work:/in:ro" -u "$user" -e HOME="$home" \
+docker run --rm --platform linux/amd64 --name "$ctr-setup" "${limits[@]}" -v "$vol:$data" -v "$work:/in:ro" -u "$user" -e HOME="$home" \
   -e round="$round" -e app="$app" -e UV_CACHE_DIR="$data/.uv-cache" -e UV_LINK_MODE=hardlink -e UV_NO_PROGRESS=1 -e PATH=/opt/setup/bin:/usr/bin:/bin \
   "$img" bash -ec "$venv_script" > "$work/venv.txt" 2>&1 || { tail -20 "$work/venv.txt"; fail "the environment of $base was not made"; }
-docker run -d --platform linux/amd64 --name "$ctr" --hostname C09-SVR-AI-03 --network none --cpus "${CPUS:-4}" --oom-score-adj 1000 --memory "${MEMORY:-8g}" \
-  --cgroupns=private --tmpfs /run --tmpfs /run/lock --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
-  --stop-signal SIGRTMIN+3 -v "$vol:$data" -v "$work/in:/srv/in:ro" -v "$work/models:/srv/models:ro" ${gpus[@]+"${gpus[@]}"} \
-  "$img" sh -c 'mount -o remount,rw /sys/fs/cgroup; exec /lib/systemd/systemd' >/dev/null || fail "docker run"
+if [ "$server" = systemd ]; then
+  kind=(--cgroupns=private --tmpfs /run --tmpfs /run/lock --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined --stop-signal SIGRTMIN+3)
+  boot='mount -o remount,rw /sys/fs/cgroup; exec /lib/systemd/systemd'
+else kind=(--init) boot='mkdir -p /run/sshd; exec /usr/sbin/sshd -D'; fi
+docker run -d --platform linux/amd64 --name "$ctr" --hostname C09-SVR-AI-03 --network none "${limits[@]}" --memory "${MEMORY:-8g}" "${kind[@]}" \
+  -v "$vol:$data" -v "$work/in:/srv/in:ro" -v "$work/models:/srv/models:ro" ${gpus[@]+"${gpus[@]}"} \
+  "$img" sh -c "$boot" >/dev/null || fail "docker run"
 i=0; until login true 2>/dev/null; do i=$((i+1)); [ $i -lt 60 ] || { docker logs "$ctr" 2>&1 | tail; fail "no SSH login after 60 tries"; }; sleep 1; done
 [ "$(login umask)" = 0002 ] || fail "umask is $(login umask), AI-03 has 0002"
-[ "$(root cat /proc/1/comm)" = systemd ] || fail "process 1 is not systemd"
-login 'grep -q "user-1000.slice/session-" /proc/self/cgroup' || fail "an SSH login gets no session from systemd: $(login cat /proc/self/cgroup)"
+if [ "$server" = systemd ]; then
+  [ "$(root cat /proc/1/comm)" = systemd ] || fail "process 1 is not systemd"
+  login 'grep -q "user-1000.slice/session-" /proc/self/cgroup' || fail "an SSH login gets no session from systemd: $(login cat /proc/self/cgroup)"
+fi
 if root sh -c 'command -v docker'; then fail "the kit can see Docker"; fi
 if root curl -s -m 5 https://pypi.org >/dev/null; then fail "there is a network"; fi
-echo "setup: $(root sh -c '. /etc/os-release; echo $PRETTY_NAME'), $(root "$app/.venv/bin/python3" -V), user $user ($(login id -u)), umask $(login umask), round $round"
+echo "setup: $(root sh -c '. /etc/os-release; echo $PRETTY_NAME'), $(root "$app/.venv/bin/python3" -V), user $user ($(login id -u)), umask $(login umask), round $round, server $server"
 
 # The older kit's folder, as the visit of 2026-12-30 left it: the backup, and the log the API writes to.
 login "mkdir -p $old/logs $old/backups/20261230-090732/code ~/.paddlex ~/.cache && cd $app && cp -a main.py utils tracking $old/backups/20261230-090732/code/ \
@@ -218,10 +238,25 @@ echo "GATE same as AI-03: $gate"
 said "running code: $base" || said "the same code as $base" || fail "check did not recognize the code of $base"
 said "the API runs as a plain program" || fail "check did not see a plain program"
 said ">>> READY" || fail "check recommends nothing"
+said "two ONNX Runtime packages share one folder here" || fail "check did not see the two ONNX Runtime packages in one folder"
 [ "$(pid)" = "$before" ] && code_files | cmp -s - "$work/code.before" || fail "check changed something"
 passed
 
 step=install; apply_ok; passed
+
+if [ "$round" = cpu ]; then
+  step=gpu-trial-fails  # the package fits, but there is no GPU: the kit must try it, say why not, and leave no trace
+  said ">>> GPU PACKAGE NOT INSTALLED: " || fail "apply did not say that the GPU package is not installed"
+  grep -F ">>> GPU PACKAGE" "$work/out.txt"
+  trial="$(root sh -c "ls -t $kit/logs/gpu-trial-*.log | head -1")"
+  root grep -q "^why=" "$trial" || fail "no test read was tried on the GPU"
+  package_files | cmp -s - "$work/packages.before" || fail "the refused package changed the installed ONNX Runtime"
+  ! root sh -c "ls -d $site_packages/.traffic-ai-onnx-*" >/dev/null 2>&1 || fail "the refused package left its folder in site-packages"
+else
+  step=gpu-package-installed
+  said ">>> GPU PACKAGE INSTALLED: " || fail "apply did not install the GPU package: $(grep -F ">>> GPU PACKAGE" "$work/out.txt")"
+fi
+passed
 
 step=health
 kit_run status || fail "status ended with an error"
@@ -231,18 +266,17 @@ if [ "$round" != cpu ]; then
 fi
 passed
 
-step=probe
+step=probe-leaves-the-api-up
 kit_run probe; rc=$?
-if [ "$round" = cpu ]; then
-  passed > /dev/null; echo "PASS probe-leaves-the-api-up (what the probe measures needs a GPU, see UNTESTED)"
+if [ "$round" = cpu ]; then echo "  what the probe measures needs a GPU, see UNTESTED"
 else
   # nvidia-smi in a container does not see its own processes, so the kit's probe cannot pass here: measure from the box.
   sleep 90; pids=" $(docker top "$ctr" -eo pid | tr '\n' ' ') "
   mib="$(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits | awk -F', *' -v p="$pids" 'index(p, " " $1 " ") { s += $2 } END { print s + 0 }')"
   echo "  kit probe exit $rc; GPU memory of the API after 90 idle seconds, seen from the box: $mib MiB"
   [ "$mib" = 0 ] || fail "the API still holds $mib MiB when idle"
-  passed
 fi
+passed
 
 step=rollback; rollback_ok; passed
 
@@ -259,6 +293,11 @@ echo "  the apply is killed (kill -9)"
 apply_ok; said "a previous apply was interrupted" || fail "apply did not finish the killed one first"
 kit_run apply && said "ALREADY INSTALLED" || fail "a second apply did not say ALREADY INSTALLED"
 passed
+
+if [ "$server" = plain ]; then
+  for s in systemd-option reboot rollback-under-systemd; do echo "UNTESTED $s: needs systemd, which runs only in a desktop VM (rehearse.sh on the Mac)"; done
+  echo "ROUND $round DONE in $(( $(date +%s) - began )) s"; exit 0
+fi
 
 step=systemd-option  # what a person types on site: bash kit/run.sh, then the recommended number
 rollback_ok

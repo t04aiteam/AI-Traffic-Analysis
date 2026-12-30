@@ -40,17 +40,30 @@ IF THE SSH SESSION DROPS
 IF THE API IS DOWN, or a problem shows up later
        cd ~/@NAME@
        bash kit/run.sh rollback
-  It puts the old code back and starts the API.
+  It puts the old code and the old package back and starts the API.
 
 THE GPU PACKAGE
   fast-plate-ocr needs ONNX Runtime with CUDA support to use the GPU.
-  There is nothing to type: apply looks after it once the code update is
-  done, and check says what it will do. The log shows the result:
-    fpo_device=cuda:0 fpo_cpu_fallback=false   on the GPU
-    fpo_device=cpu fpo_cpu_fallback=true       on the CPU, slower
-  The API works in both cases. ">>> GPU PACKAGE NOT INSTALLED" and
-  "GPU package: not installed, because ..." are no reason to roll back:
-  bring home the results file.
+  There is nothing to type. The kit holds two packages, for CUDA 12 and
+  CUDA 13, and takes the one that fits the API's torch. It reads a test
+  plate on the GPU first, while the API runs. The last lines say:
+    >>> GPU PACKAGE INSTALLED: ...
+         good: fpo_device=cuda:0 fpo_cpu_fallback=false
+    >>> GPU PACKAGE NOT INSTALLED: <reason>
+         not a failed update. The new code runs, and plates are read on
+         the CPU as before. No rollback. If the reason says "the GPU is
+         busy now", run the command it prints later. Otherwise bring
+         home the results file.
+    >>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU: ...
+         the API reads plates. No rollback; bring home the results file.
+  Later, "uv sync" or "pip install" in the API's folder can remove the
+  package. Then do step 3 again.
+
+FOLDERS THAT MUST STAY (do not delete, move or rename)
+  - this folder: it holds the backup that rollback needs
+  - every older traffic-ai-update-... folder in the home folder
+  - .traffic-ai-onnx-<time> inside the API's .venv, when the GPU package
+    is installed: it is the old package, and rollback needs it
 
 IF IT SAYS
   "kit files are damaged"     copy the folder again (step 1)
@@ -86,10 +99,10 @@ WHAT IT CHANGES
             adds runtime.env and DEPLOYED_VERSION
   Adds:     the systemd service traffic-ai-api (the recommended option):
             it starts the API after a reboot or a crash. rollback keeps
-            the service and puts back only the code
+            the service and puts back the code and the package
+  Swaps:    ONNX Runtime in the API's .venv, when the GPU package fits
   Backs up: the old code (about 60 MB) into this kit/backups/ first
   Keeps:    models, weights, settings, the folders of older updates
-  Leave this folder on the server too: it holds the backup.
   After it: models leave the GPU after 60 idle seconds, so the first
             request after a pause waits for a load (37 s on box 222)
 

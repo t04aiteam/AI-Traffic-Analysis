@@ -41,18 +41,30 @@ NẾU MẤT KẾT NỐI SSH
 NẾU API NGỪNG CHẠY, hoặc sau này có lỗi
        cd ~/@NAME@
        bash kit/run.sh rollback
-  Lệnh này trả lại code cũ và khởi động API.
+  Lệnh này trả lại code cũ, gói cũ và khởi động API.
 
 GÓI GPU
   fast-plate-ocr cần ONNX Runtime có hỗ trợ CUDA để chạy trên GPU.
-  Không phải gõ gì thêm: apply tự lo phần này sau khi cập nhật code
-  xong, và check cho biết nó sẽ làm gì. Log ghi kết quả:
-    fpo_device=cuda:0 fpo_cpu_fallback=false   trên GPU
-    fpo_device=cpu fpo_cpu_fallback=true       trên CPU, chậm hơn
-  API chạy được trong cả hai trường hợp. Thấy
-  ">>> GPU PACKAGE NOT INSTALLED" hoặc
-  "GPU package: not installed, because ..." thì không cần hoàn tác:
-  mang file kết quả về.
+  Không phải gõ gì thêm. Kit có hai gói, cho CUDA 12 và CUDA 13, và tự
+  lấy gói hợp với torch của API. Kit đọc thử một biển số trên GPU trước,
+  trong lúc API vẫn chạy. Các dòng cuối cho biết:
+    >>> GPU PACKAGE INSTALLED: ...
+         tốt: fpo_device=cuda:0 fpo_cpu_fallback=false
+    >>> GPU PACKAGE NOT INSTALLED: <lý do>
+         không phải cập nhật lỗi. Code mới đang chạy, biển số được đọc
+         trên CPU như trước. Không cần hoàn tác. Nếu lý do là "the GPU
+         is busy now", lúc khác chạy lại lệnh được in ra. Trường hợp
+         khác: mang file kết quả về.
+    >>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU: ...
+         API vẫn đọc biển số. Không cần hoàn tác; mang file kết quả về.
+  Sau này, "uv sync" hoặc "pip install" trong thư mục của API có thể làm
+  mất gói này. Khi đó làm lại bước 3.
+
+THƯ MỤC PHẢI GIỮ (không xóa, di chuyển hay đổi tên)
+  - thư mục này: nó giữ bản sao lưu mà rollback cần
+  - mọi thư mục traffic-ai-update-... cũ trong thư mục home
+  - .traffic-ai-onnx-<time> trong .venv của API, khi gói GPU đã được
+    cài: đó là gói cũ, rollback cần nó
 
 NẾU THẤY
   "kit files are damaged"     chép lại thư mục (bước 1)
@@ -88,10 +100,10 @@ THAY ĐỔI GÌ
            thêm runtime.env và DEPLOYED_VERSION
   Thêm:    dịch vụ systemd traffic-ai-api (phương án được đề xuất): tự
            chạy lại API sau khi máy khởi động lại hoặc API bị lỗi.
-           rollback giữ dịch vụ này và chỉ trả lại code cũ
+           rollback giữ dịch vụ này, trả lại code và gói cũ
+  Đổi:     ONNX Runtime trong .venv của API, khi gói GPU phù hợp
   Sao lưu: code cũ (khoảng 60 MB) vào kit/backups/ của thư mục này
   Giữ:     model, weights, cấu hình, thư mục của các bản cập nhật cũ
-  Cũng để thư mục này lại trên máy chủ: nó giữ bản sao lưu.
   Sau đó:  model rời GPU sau 60 giây rảnh, nên request đầu tiên sau
            khi nghỉ phải chờ nạp model (37 giây trên box 222)
 

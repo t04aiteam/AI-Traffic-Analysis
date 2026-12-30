@@ -22,7 +22,8 @@
 
 ### 2026-12-31 · Rehearse the c09 kit on a copy of AI-03, not in Docker [in progress]
 - **Goal:** a kit that would fail on C09-SVR-AI-03 fails in the rehearsal first. The kit of 18a96b6 passed the Docker rehearsal and then left the API down for 21 minutes: the site runs a plain program, under umask 002
-- **What:** `rehearse.sh <name>` runs `rehearse_native.sh`: one container with Ubuntu 24.04, real systemd, SSH logins, no network, the base's locked packages and real models, the API started by hand with its output in an older kit's folder. A read of a plate ends every step; an API that is down is a FAIL. Only this rehearsal writes the log `package.sh` needs; the Docker one is `--docker`
+- **What:** `rehearse.sh <name>` runs `rehearse_native.sh`: one container with Ubuntu 24.04, real systemd (only in the Mac's Docker VM, never on a server others use), SSH logins, no network, the base's locked packages and real models, the API started by hand with its output in an older kit's folder. A read of a plate ends every step; an API that is down is a FAIL. Only this rehearsal writes the log `package.sh` needs; the Docker one is `--docker`
+- **Packing:** `package.sh` refuses a log with any FAIL or a missing step, and a run voids the older log when it starts
 - **Gate:** `check` must print AI-03's own line, `onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no`
 - **Result (Mac, x86_64 translated):** `--self-test` (site.sh of 61d2c0c) fails at `apply`: "backups/... can be changed by other users", undo refused, API down, as on 30/12; kit 4b27a9a -> 8ae1b0b: all 10 steps pass, 11 minutes (1 to 5 more for the first environment)
 - **Found on the way:** without a login session from systemd-logind the API sits in `ssh.service`, and the kit then refuses it as a service it cannot restart. Same cause as `cron.service` in the list of surprises (gap 9)

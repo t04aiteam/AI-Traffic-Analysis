@@ -7,8 +7,8 @@ rehearsal log, the checker) lives in the `carry` skill; `carry.conf` tells it ho
 does each step. The work on the server is `deploy/site/site.sh`, shipped as `kit/site.sh`.
 
 ```bash
-bash deploy/carry/build.sh <base> [<head>]   # dist/<name>/kit/ + logs/<name>.build.log (PACKAGES OK); fetches the wheel once
-bash deploy/carry/rehearse.sh <name>         # a copy of AI-03 on box 222: update, undo, SSH drop, kill, systemd, reboot
+bash deploy/carry/build.sh <base> [<head>]   # dist/<name>/kit/ + logs/<name>.build.log (PACKAGES OK); fetches the wheels once
+bash deploy/carry/rehearse.sh <name>         # a copy of AI-03 in Docker on this Mac: update, undo, SSH drop, kill, systemd, reboot
 bash deploy/carry/package.sh <name>          # READMEs from *.txt.in, dist/<name>.zip + .sha256
 bash ~/.claude/skills/carry/scripts/verify_carry.sh --repo . dist/<name>.zip
 ```
@@ -34,58 +34,57 @@ scripts always come from the working tree, which must be committed.
   pinned, at an accepted version, in `<base>`'s `uv.lock`. `onnxruntime-gpu` is the exception: the build logs
   `OPTIONAL` and ships the package (next item). On site, `apply` also imports the
   new code with the API's own python before it touches anything.
-- **GPU package.** `wheel.conf` pins the one wheel a carry brings (onnxruntime-gpu 1.23.2, 286 MB,
-  sha256) and what it needs (Python 3.10, x86_64, glibc 2.28, CUDA 12). `build.sh` keeps it in
-  `.cache/wheels/` (untracked). A wheel is a zip, and this one holds two folders to copy and nothing
-  to run, so the server needs no pip: `pack_wheel.sh` checks every file against the wheel's own
-  RECORD, refuses links and any path outside the two folders, and packs them as one tar owned by root,
-  which ships in `kit/wheels/` and is listed in `SHA256SUMS`. The three `.onnx` samples of the
-  wheel's documentation (1 KB) stay out, because a carry brings no model files. On site
-  `kit/gpu_package.py` reads what the API's python has. `apply` installs the package only when ONNX
-  Runtime there has no CUDA support and every need is met, and only after the code update is done and
-  tested:
-  1. root unpacks it into a side folder, `/.traffic-ai-onnx` in the container. Only root can write to
-     the container's root folder, so the API's user can read the side folder but not change or move it.
-     The import is tried from there, as the API's user. Root runs no python at all;
-  2. the old `onnxruntime` files go into the same backup as the old code (`backups/<time>/onnx/`);
-  3. root closes the side folder, gives the files the owner of the package they replace, and moves
-     them into site-packages by name, never through a link (`mv -T`). The API restarts, and the
-     test image must be read with fast-plate-ocr on the GPU (or on the CPU when the API is set to use
-     the CPU).
-
-  The API's packages must be in the container itself, not on a volume of their own: a move between
-  disks is a copy, which is not safe in a folder another user owns.
-
-  If any step fails, the old package comes back, the new code stays, and the log says
-  `>>> GPU PACKAGE NOT INSTALLED` with the reason. `rollback`, a resumed apply and a stopped
-  container restore code and package together. A later `apply` tries again when only the package is
-  missing. Re-creating the container loses both the code and the package: run the carry again.
-  A plain (non-Docker) install is only reported on.
+- **GPU package.** `wheel-<id>.conf` pins each wheel a carry brings (`WHEELS` in `carry.conf`), its sha256 and what it
+  needs: onnxruntime-gpu 1.27.0 for CUDA 13 (`cp312-cu13`) and 1.26.0 for CUDA 12 (`cp312-cu12`), both for Python 3.12,
+  x86_64, glibc 2.28; 497 MB together. `build.sh` keeps them in `.cache/wheels/` (untracked). A wheel is a zip that holds two
+  folders to copy and nothing to run, so the server needs no pip: `pack_wheel.sh` checks every file against the wheel's
+  own RECORD, refuses links and any path outside the two folders, and packs them as one tar, which ships in
+  `kit/wheels/` beside `<id>.conf`. The three `.onnx` samples of the wheel's documentation stay out, because a carry
+  brings no model files.
+  - On site `kit/gpu_package.py` reads what the API's python has and takes the package for the CUDA version its torch is built
+    for. `apply` installs it after the code update is done and tested, and only when ONNX Runtime there has no
+    CUDA support. An image with another Python (3.10, 3.13) gets none.
+  - Plain program: the package is unpacked into `.traffic-ai-onnx-<time>/new` in site-packages, and `gpu_trial.py` reads a
+    plate with it on the GPU while the API runs. Then `gpu_swap.py` renames the folders, keeps the old ones in
+    `.traffic-ai-onnx-<time>/old`, and the API restarts. The steps for a container are in `deploy/site/README.md`.
+  - If any of it fails, the old package comes back and the new code stays. The last line of `apply` is
+    `>>> GPU PACKAGE INSTALLED` or `>>> GPU PACKAGE NOT INSTALLED: <reason>`; the second is not a failed update.
+    `rollback` restores code and package together. A later `uv sync` or `pip install` can remove the package.
+  - Untested: the CUDA 13 package, and a read on any real GPU with either package.
 - **Without fast-plate-ocr** no version can read a plate, so the update's own test would fail:
   `check` recommends nothing and `apply` stops before a change.
 - **Rehearsal.** The kit of 18a96b6 passed a rehearsal in Docker and then left AI-03 down for 21 minutes.
   So `rehearse.sh` now runs the kit on a copy of AI-03 (`rehearse_native.sh`): one container with Ubuntu
   24.04, Python 3.12, a real systemd, real SSH logins (umask 002) and no network; the base's code, models
-  and locked packages; the API started by hand, its output in an older kit's folder. `check` must
-  print AI-03's own ONNX Runtime line, or the run ends as not true to the site. After every step the API must
-  read a plate and the older kit's folder must be unchanged; an API that is down is always a FAIL.
-  - Steps: check, install, health, probe, rollback, SSH session dropped in an apply, apply killed
-    halfway and run again, the systemd option, a restart of the container as the reboot, rollback.
+  and locked packages, with onnxruntime 1.27.0 over onnxruntime-gpu 1.26.0 as on AI-03; the API started by hand, its
+  output in an older kit's folder. `check` must print AI-03's own ONNX Runtime line, or the run ends as not true to
+  the site. After every step the API must read a plate and the older kit's folder must be unchanged; an API that is
+  down is always a FAIL.
+  - Steps: check, install, the GPU package refused because there is no GPU (no file may differ), health, probe,
+    rollback, SSH session dropped in an apply, apply killed halfway and run again, the systemd option, a restart
+    of the container as the reboot, rollback.
+  - `package.sh` refuses a log with any FAIL or without PASS for one of these steps. From its start until its end
+    a run replaces the log with a FAIL, so an older good one can't be packed by mistake.
   - `--self-test` puts the `site.sh` of 61d2c0c in the kit and must see AI-03's failure. Run it after
     every change to the rehearsal.
-  - `--gpu cu12` (box 222) and `--gpu cu13` (driver 580 or newer, box c11) repeat the steps on a card and
+  - The systemd container needs SYS_ADMIN and no seccomp or AppArmor. `rehearse_native.sh` starts it only when Docker
+    itself is a desktop VM (OrbStack, Docker Desktop). On a server (`REHEARSE_HOST=...`) an ordinary container runs
+    the steps up to the killed apply; the rest is `UNTESTED` there and comes from the run on the Mac.
+  - `--gpu cu12` (box 222) and `--gpu cu13` (driver 580 or newer, box c11) run those steps on a card and
     want `fpo_device=cuda`. Both cards are shared: ask first. A round not run on this kit is `UNTESTED`.
-  - Not like AI-03: torch is its CPU build outside the GPU rounds, sudo asks for no password, the fusion
-    engines are stand-ins (no step uses them), and the kit's GPU probe has no card to measure.
+  - Packages are installed with the hashes of the base's `uv.lock`. Only torch in `--gpu cu12` has none, because the lock
+    has no CUDA 12 build of it.
+  - Not like AI-03: sudo asks for no password, the fusion engines are stand-ins (no step uses them), and without a
+    GPU round the kit's probe has no card to measure.
   - It makes only `carry-rehearse-native*` containers, image and volume, publishes no port, and removes them
     at the end (`KEEP=1` keeps image and packages: the next run is faster).
 - **Rehearsal in Docker.** `rehearse.sh --docker` is the older one, for a server that runs a container
-  (`rehearse_docker.sh`, `rehearse_py310.sh`). It needs a kit with the Python 3.10 package and writes
+  (`rehearse_docker.sh`, box 222's prod image). No GPU package fits that image, and the kit must say so. It writes
   `<name>.docker.log`, which `package.sh` does not accept.
 - **Scratch folders on box 222.** `/dev/shm` is shared with other users and the scripts empty their
-  folders with a root container. `/dev/shm/carry-rehearse-py310` is used only when it is a real folder
+  folders with a root container. `/dev/shm/carry-rehearse-py312` is used only when it is a real folder
   (not a link), owned by the current user and mode 0700; the GPU read makes its own with `mktemp -d`.
-- **GPU read on box 222.** `gpu_read_222.sh` reads a plate with the package of a built carry on the RTX 3090.
+- **GPU read on box 222.** `gpu_read_222.sh` reads a plate with the CUDA 12 package of a built carry on the RTX 3090.
   It uses the shared card, so it needs a yes first; see its header for time, disk and memory.
 - **Probe on site.** `untested.txt` (and `untested-vi.txt`) list what the rehearsal box can't
   show; they become the rehearsal log's `UNTESTED` lines and the READMEs' "Probe on site".

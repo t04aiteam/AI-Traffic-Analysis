@@ -52,7 +52,7 @@ class Box:
         for name, text in {"docker": DOCKER, "stat": STAT, "df": DF}.items():
             (bin_ / name).write_text(text)
             (bin_ / name).chmod(0o755)
-        for name in ("rehearse_py310.sh", "gpu_read_222.sh"):
+        for name in ("rehearse_py312.sh", "gpu_read_222.sh"):
             (tmp / "scripts" / name).write_text((CARRY / name).read_text().replace("/dev/shm", str(self.shm)))
         self.env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "BOX": str(tmp)}
 
@@ -103,37 +103,37 @@ class Box:
 
 @pytest.mark.parametrize("kind", ["link", "other owner", "open mode"])
 @pytest.mark.parametrize("step", ["build", "clean"])
-def test_a_py310_folder_that_is_not_ours_is_refused_and_left_alone(tmp_path: pathlib.Path, kind: str, step: str):
+def test_a_py312_folder_that_is_not_ours_is_refused_and_left_alone(tmp_path: pathlib.Path, kind: str, step: str):
     """Neither reused nor emptied.
 
     Args:
         tmp_path: pytest temp dir.
         kind: what sits at the path.
-        step: rehearse_py310.sh command.
+        step: rehearse_py312.sh command.
     """
     box = Box(tmp_path)
-    env = box.plant("carry-rehearse-py310", kind)
+    env = box.plant("carry-rehearse-py312", kind)
     (tmp_path / "image").write_text("")
-    r = box.run("rehearse_py310.sh", step, "img", **env)
+    r = box.run("rehearse_py312.sh", step, "img", **env)
     assert r.returncode != 0 and "not a folder of ours" in r.stderr, r.stdout + r.stderr
     assert box.survived()
 
 
-def test_our_own_py310_folder_is_reused_and_then_removed(tmp_path: pathlib.Path):
+def test_our_own_py312_folder_is_reused_and_then_removed(tmp_path: pathlib.Path):
     """build, build again, clean: private outside, readable by the API's user inside.
 
     Args:
         tmp_path: pytest temp dir.
     """
     box = Box(tmp_path)
-    ram = box.shm / "carry-rehearse-py310"
-    r = box.run("rehearse_py310.sh", "build", "img")
+    ram = box.shm / "carry-rehearse-py312"
+    r = box.run("rehearse_py312.sh", "build", "img")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert ram.stat().st_mode & 0o777 == 0o700 and (ram / "py310").stat().st_mode & 0o777 == 0o755
-    assert f"{ram}/py310:/opt/py310" in (tmp_path / "docker.log").read_text()
-    r = box.run("rehearse_py310.sh", "build", "img")
+    assert ram.stat().st_mode & 0o777 == 0o700 and (ram / "py312").stat().st_mode & 0o777 == 0o755
+    assert f"{ram}/py312:/opt/py312" in (tmp_path / "docker.log").read_text()
+    r = box.run("rehearse_py312.sh", "build", "img")
     assert r.returncode == 0 and "reusing" in r.stdout, r.stdout + r.stderr
-    r = box.run("rehearse_py310.sh", "clean", "img")
+    r = box.run("rehearse_py312.sh", "clean", "img")
     assert r.returncode == 0 and not ram.exists(), r.stdout + r.stderr
 
 

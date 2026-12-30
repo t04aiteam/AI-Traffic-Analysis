@@ -279,6 +279,9 @@ def test_build_never_overwrites_a_carry(built: pathlib.Path):
     assert (built / "dist" / NAME / "kit" / "SHA256SUMS").read_text() == sums
 
 
+STEPS = re.search(r'(?m)^steps="(.*)"$', (REPO / "deploy/carry/rehearse_native.sh").read_text()).group(1).split()
+
+
 def _rehearsal_log(built: pathlib.Path) -> pathlib.Path:
     """A rehearsal log naming the built kit, as rehearse.sh writes it.
 
@@ -295,8 +298,8 @@ def _rehearsal_log(built: pathlib.Path) -> pathlib.Path:
     rl = built / "logs" / f"{NAME}.rehearsal.log"
     rl.write_text(
         "\n".join(
-            [f"KIT_ID {kit_id}", "BOX 222", "DATE 2026-12-16"]
-            + [f"PASS {s}" for s in ("install", "health", "rollback", "rerun")]
+            [f"KIT_ID {kit_id}", "BOX 222", "DATE 2026-12-16", "GATE same as AI-03: x"]
+            + [f"PASS {s}" for s in STEPS]
             + [f"UNTESTED {u}" for u in untested]
         )
         + "\n"
@@ -343,6 +346,24 @@ def test_package_refuses_an_unrehearsed_kit(built: pathlib.Path):
     r = _package(built)
     assert r.returncode != 0 and "is for another kit" in r.stderr
     assert not (built / "dist" / f"{NAME}.zip").exists()
+
+
+def test_package_refuses_a_rehearsal_that_failed_or_skipped_a_step(built: pathlib.Path):
+    """A FAIL at the very end counts, however many steps passed before it; so does each missing PASS and the gate.
+
+    Args:
+        built: the shared build.
+    """
+    rl = _rehearsal_log(built)
+    good = rl.read_text()
+    bad = {"has a FAIL": good + "FAIL gpu-cu12: FAIL health: the API is down at the end\n", "true to the site": good.replace("GATE ", "")}
+    bad |= {f"lacks PASS {s}": good.replace(f"PASS {s}\n", "") for s in STEPS}
+    for words, text in bad.items():
+        rl.write_text(text)
+        r = _package(built)
+        assert r.returncode != 0 and words in r.stderr, words + r.stdout + r.stderr
+        assert not (built / "dist" / f"{NAME}.zip").exists()
+    assert {"check", "dropped-session", "rerun", "reboot", "rollback", "rollback-under-systemd"} <= set(STEPS)
 
 
 def test_package_writes_readmes_that_hold_the_contract(built: pathlib.Path):
