@@ -29,6 +29,7 @@ ASKED_DIR="${APPDIR:-}"; ASKED_DIR="${ASKED_DIR%/}"  # `start` only: the API's f
 PORT="${PORT:-7862}"
 HEALTH_WAIT="${SITE_HEALTH_WAIT:-300}"  # seconds to wait for /health after a restart
 SMOKE_WAIT="${SITE_SMOKE_WAIT:-300}"    # seconds the test read waits for a busy GPU
+SMOKE_PAUSE="${SITE_SMOKE_PAUSE:-30}"   # seconds before a read that ended in an error is tried again
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
 port_owners() {  # names of containers whose HOST side binds $PORT (`docker ps --filter publish=` matches the container side); $1=-a adds stopped ones
   local id name
@@ -62,10 +63,31 @@ listen_pids() {
   done
 }
 # As root in a kit of another user, every file made here would lock that user out, who is the one that can update a
-# plain program. So this comes before the first write; kit/run.sh asks for it alone (`sudo-check`) for the same reason.
+# plain program. So this comes before the first write; kit/run.sh asks for it alone (`may-run`) for the same reason.
+copy_command() {  # $1 the home folder it is for: one command that copies this kit there and goes on from the copy
+  local folder="$KIT" script=site.sh name to i=2
+  [ ! -f "$KIT/run.sh" ] || script=run.sh
+  [ "${KIT##*/}" != kit ] || { folder="${KIT%/kit}"; script="kit/$script"; }
+  name="${folder##*/}"
+  # shellcheck disable=SC2088  # the text of a command, for the user who runs it
+  to="~/"
+  # shellcheck disable=SC2088
+  while [ -e "$1/$name" ]; do name="${folder##*/}-$i"; to="~/'$name'"; i=$((i+1)); done
+  printf "cp -r '%s' %s && cd ~/'%s' && bash %s" "$folder" "$to" "$name" "$script"
+  [ "$MODE" = plan ] || printf ' %s' "$MODE"
+}
 sudo_is_wrong() {  # sets PROBLEM
-  [ "$(id -u)" = 0 ] && [ ! -O "$KIT/site.sh" ] || return 1
-  local pid p
+  [ "$(id -u)" = 0 ] || return 1
+  local pid p user
+  if [ -O "$KIT/site.sh" ]; then  # root's own kit: right for Docker and for an API of root, a dead end for any other
+    [ -z "${CONTAINER:-}" ] || return 1
+    if command -v docker >/dev/null && [ -n "$(port_owners -a)" ]; then return 1; fi
+    pid="$(listen_pids | head -1)"
+    [ -n "$pid" ] && [ ! -O "/proc/$pid" ] && ! grep -q docker "/proc/$pid/cgroup" 2>/dev/null || return 1
+    user="$(ls -ld "/proc/$pid" | awk '{ print $3 }')"
+    PROBLEM="this kit's folder belongs to root, and the API runs as user $user, who has to run the kit. As $user, without sudo: $(copy_command "$(sed -n "s/^$user:.*:\(\/[^:]*\):[^:]*\$/\1/p" /etc/passwd | head -1)")"
+    return 0
+  fi
   for p in logs backups reports .lock .lockdir; do
     [ ! -L "$KIT/$p" ] || { PROBLEM="$KIT/$p is a link, and root must not write through it. Delete the link and run this again"; return 0; }
   done
@@ -79,32 +101,56 @@ sudo_is_wrong() {  # sets PROBLEM
   [ "$(ls -nd "/proc/$pid" | awk '{ print $3 }')" = "$(ls -n "$KIT/site.sh" | awk '{ print $3 }')" ] \
     || PROBLEM="the program on port $PORT runs as user $(ls -ld "/proc/$pid" | awk '{ print $3 }'), and this kit belongs to $(ls -l "$KIT/site.sh" | awk '{ print $3 }'). Copy the kit's folder to the home of the API's user, log in as that user and run it there without sudo"
 }
-[ "$MODE" != sudo-check ] || { MODE="${2:-plan}"; ONLY_CHECK=1; }
-if sudo_is_wrong; then echo ">>> STOPPED: $PROBLEM"; echo ">>> Nothing was changed."; exit 1; fi
+kit_is_closed() {  # sets PROBLEM when this user cannot write to the kit: root unpacked or copied it, or ran it before
+  local p closed=""
+  for p in "$KIT/.lock" "$KIT/backups" "$KIT/logs" "$KIT"; do
+    [ ! -e "$p" ] || [ -w "$p" ] || closed="$p"
+  done
+  [ -n "$closed" ] || return 1
+  if [ -n "${CONTAINER:-}" ] || { [ -z "$(listen_pids)" ] && { port_busy || [ -n "$(port_owners -a)" ]; }; }; then  # Docker, or a program of another user
+    PROBLEM="$closed belongs to another user (an earlier run used sudo). Run it the same way: sudo $ME $MODE"
+  elif [ -O "$KIT" ] && [ ! -w "$KIT" ]; then PROBLEM="you cannot write to this kit's folder. Allow it, then run this again: chmod -R u+w '$KIT'"
+  else PROBLEM="you cannot write to $closed (it belongs to $(ls -ld "$closed" | awk '{ print $3 }')). Copy the kit to your home folder and go on from there, without sudo: $(copy_command "${HOME:-/nonexistent}")"; fi
+}
+[ "$MODE" != may-run ] || { MODE="${2:-plan}"; ONLY_CHECK=1; }
+if sudo_is_wrong || kit_is_closed; then echo ">>> STOPPED: $PROBLEM"; echo ">>> Nothing was changed."; exit 1; fi
 [ -z "${ONLY_CHECK:-}" ] || exit 0
 mkdir -p "$KIT/logs" "$KIT/backups" 2>/dev/null
+[ -d "$KIT/logs" ] && [ -d "$KIT/backups" ] || { echo ">>> STOPPED: could not create $KIT/logs and $KIT/backups (no disk space left?). Nothing was changed."; exit 1; }
 [ ! -O "$KIT/backups" ] || chmod go-w "$KIT/backups" 2>/dev/null  # start records live here, and c09 has umask 002
-for p in "$KIT/logs" "$KIT/backups" "$KIT/.lock"; do  # an earlier `sudo` run leaves these owned by root
-  [ ! -e "$p" ] || [ -w "$p" ] || { echo ">>> STOPPED: $p belongs to another user (an earlier run used sudo). Run it the same way: sudo $ME $MODE . Nothing was changed."; exit 1; }
-done
 LOG="$KIT/logs/$MODE-$TS.log"
 RC="$KIT/logs/$MODE-$TS.rc"
 
+lock_held() {  # an apply, rollback or start of this kit runs right now
+  if command -v flock >/dev/null; then [ -e "$KIT/.lock" ] || return 1; flock -n -E 75 "$KIT/.lock" true 2>/dev/null; [ $? = 75 ]; return; fi
+  local o; o="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"
+  [ -n "$o" ] && kill -0 "$o" 2>/dev/null && { [ ! -r "${SITE_PROC:-/proc}/$o/cmdline" ] || grep -q 'site\.sh' <<<"$(tr '\0' ' ' < "${SITE_PROC:-/proc}/$o/cmdline")"; }
+}
 if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-}" ]; then
-  : > "$LOG"
+  { printf '\n' > "$LOG"; } 2>/dev/null || { echo ">>> STOPPED: no disk space left in $KIT, so not even a log can be written. Free some space and run this again. Nothing was changed."; exit 1; }
   ss=""; command -v setsid >/dev/null && ss=setsid
-  SITE_DETACHED=1 SITE_TS="$TS" nohup $ss bash "$0" "$MODE" </dev/null >/dev/null 2>&1 &
+  SITE_DETACHED=1 SITE_TS="$TS" nohup $ss bash "$0" "$MODE" </dev/null >/dev/null 2>&1 & run=$!
   printf '(runs in the background; safe if this SSH session drops. Log: %s)\n' "$LOG"
   tail -n +1 -f "$LOG" & tailpid=$!
-  i=0; while [ ! -f "$RC" ] && [ $i -lt 2400 ]; do sleep 1; i=$((i+1)); done
-  if [ ! -f "$RC" ]; then kill "$tailpid" 2>/dev/null; echo ">>> still running after 40 min; check later with: $ME status"; exit 1; fi
+  i=0; gone=0
+  while [ ! -f "$RC" ] && [ $i -lt 2400 ] && [ $gone -lt 3 ]; do
+    sleep 1; i=$((i+1))
+    if kill -0 "$run" 2>/dev/null || lock_held; then gone=0; else gone=$((gone+1)); fi
+  done
   sleep 1; kill "$tailpid" 2>/dev/null
-  exit "$(cat "$RC")"
+  rc="$(cat "$RC" 2>/dev/null)"
+  [ -z "$rc" ] || exit "$rc"
+  if [ -f "$RC" ]; then echo ">>> STOPPED: no disk space left in $KIT, so the result could not be written. Free some space, then see what is installed: $ME check"
+  elif [ $gone -lt 3 ]; then echo ">>> still running after 40 min; check later with: $ME status"
+  elif grep -q 'site kit' "$LOG"; then echo ">>> STOPPED: the $MODE was cut off before its end. See what is left to do: $ME check"
+  else echo ">>> STOPPED: the $MODE did not begin. Nothing was changed. Bring back $LOG and ask Claude"; fi
+  exit 1
 fi
 take_lock() {  # one apply, rollback or start at a time
   exec 9>"$KIT/.lock"
   busy() { printf '\n>>> STOPPED: another apply/rollback from this kit is still running%s\n>>> Nothing was changed by this step. Log: %s\n' "${1:-}" "$LOG"; exit 1; }
-  if command -v flock >/dev/null; then flock -n 9 || busy
+  # `status` and `check` hold the lock for a moment when they ask whether it is free.
+  if command -v flock >/dev/null; then flock -n 9 || { sleep 1; flock -n 9; } || busy
   else  # no flock here: a lock folder holding the owner's pid; a dead owner's lock is taken over
     if ! mkdir "$KIT/.lockdir" 2>/dev/null; then
       owner="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"; [ -n "$owner" ] || { sleep 2; owner="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"; }
@@ -406,25 +452,25 @@ adopt_docker_backup() {
 latest_backup() {  # newest backup that finished (COMPLETE); a backup cut off by a full disk is skipped
   local d last=""; for d in "$KIT"/backups/*/; do [ -f "${d}COMPLETE" ] && last="${d%/}"; done; printf '%s' "$last"
 }
-lock_held() {  # an apply/rollback of this kit runs right now (detached)
-  if command -v flock >/dev/null; then [ -e "$KIT/.lock" ] || return 1; flock -n -E 75 "$KIT/.lock" true 2>/dev/null; [ $? = 75 ]; return; fi
-  local o; o="$(cat "$KIT/.lockdir/pid" 2>/dev/null)"
-  [ -n "$o" ] && kill -0 "$o" 2>/dev/null && { [ ! -r "${SITE_PROC:-/proc}/$o/cmdline" ] || grep -q 'site\.sh' <<<"$(tr '\0' ' ' < "${SITE_PROC:-/proc}/$o/cmdline")"; }
+wait_if_running() {  # what an update that is not finished shows is not final, so nothing is said about it
+  lock_held || return 0
+  # shellcheck disable=SC2012  # our own log names
+  local l; l="$(ls -t "$KIT"/logs/apply-*.log "$KIT"/logs/rollback-*.log 2>/dev/null | head -1)"
+  say ""; say ">>> WAIT: an apply or rollback from this kit is still running${l:+ (log: $l)}. Nothing was changed."
+  say "    Run $ME status again in a few minutes."; exit 1
+}
+cut_off_in_rollback() { [ "$(cat "$1/IN_PROGRESS" 2>/dev/null)" = rollback ]; }  # $1 backup
+cut_off() {  # $1 backup with IN_PROGRESS: what was cut off, and the command that finishes it
+  if cut_off_in_rollback "$1"; then say "    A rollback from this kit was cut off. To finish it: $ME rollback"
+  else say "    An update from this kit was cut off. To finish it: $ME apply"; fi
 }
 way_out() {  # API not found: say what this kit can still do instead of a dead end
-  local l
-  # shellcheck disable=SC2010  # our own log names
-  l="$(ls -t "$KIT"/logs/apply-*.log "$KIT"/logs/rollback-*.log 2>/dev/null | grep -vx "$LOG" | head -1)"
-  if [ -z "${SITE_DETACHED:-}" ] && lock_held; then
-    say ""; say ">>> WAIT: an apply or rollback from this kit is still running${l:+ (log: $l)}. Nothing was changed."
-    say "    Run $ME status again in a few minutes."; exit 1
-  fi
   local p b; p="$(pending_backup)"; b="${p:-$(latest_backup)}"
   case "$PROBLEM" in
     *" is not running ("*)
       [ -n "$b" ] || return 0
       say ""; say ">>> STOPPED: $PROBLEM. Nothing was changed."
-      [ -z "$p" ] || say "    An update from this kit was cut off. To finish it: $ME apply"
+      [ -z "$p" ] || cut_off "$p"
       say "    To put back the code from the last backup and start the container: $ME rollback"
       exit 1 ;;
     ""|*"was not found on port"*) ;;  # a plain program that is down looks the same as no API at all
@@ -440,7 +486,7 @@ way_out() {  # API not found: say what this kit can still do instead of a dead e
     say "    Run $ME $MODE again in a minute. If it still says this: $ME start"; exit 1
   fi
   say ""; say ">>> STOPPED: the API is not running (nothing listens on port $PORT). Nothing was changed."
-  if [ -n "$p" ]; then say "    An update from this kit was cut off. To finish it: $ME apply"
+  if [ -n "$p" ]; then cut_off "$p"
   else say "    To start it again as it last ran, from $START_DIR: $ME start"
        say "    Then run $ME again to go on."; fi
   [ -z "$b" ] || say "    To put back the code and packages from before the last update and start the API: $ME rollback"
@@ -448,6 +494,10 @@ way_out() {  # API not found: say what this kit can still do instead of a dead e
 }
 
 # ---- `start`: a plain program that is down. Nothing starts c09's API at boot. ----
+code_in() {  # $1 backup: the version of the code in it
+  local v; v="$(cat "$1/from" 2>/dev/null)"; [ -n "$v" ] || v="$(head -1 "$1/code/DEPLOYED_VERSION" 2>/dev/null)"
+  printf '%s' "${v:-a version without a name}"
+}
 pending_backup() { local m p=""; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && p="${m%/IN_PROGRESS}"; done; printf '%s' "$p"; }
 START_DIR=""   # the API's folder
 START_FROM=""  # the start record to use; empty when there is none and the folder has to do
@@ -510,10 +560,21 @@ start_api() {
   local p i=0
   if port_busy; then
     detect_install_kind || die "$PROBLEM"
-    ok "the API is already running: ${CONTAINER_NAME:-pid $APP_PID}, folder $APPDIR"; return 0
+    if [ -z "${RESTART:-}" ]; then
+      answers_health >/dev/null && { ok "the API is already running: ${CONTAINER_NAME:-pid $APP_PID}, folder $APPDIR"; return 0; }
+      die "the API runs (${CONTAINER_NAME:-pid $APP_PID}), but /health does not answer. Restart it as it runs now: RESTART=1 $ME start"
+    fi
+    p="$(pending_backup)"; [ -z "$p" ] || { say ""; say ">>> STOPPED: the installed code may be half of an update. Nothing was changed."; cut_off "$p"; exit 1; }
+    START_FROM="$KIT/start"
+    ( umask 077; rm -rf "$START_FROM" && mkdir "$START_FROM" && save_launch "$START_FROM" && printf '%s' "$APPDIR" > "$START_FROM/appdir" ) || die "could not write to $START_FROM"
+    [ "$INSTALL_KIND" = docker ] || spec_ok "$START_FROM" || die "$PROBLEM"
+    say "  restarting the API as it runs now"
+    trap '' HUP PIPE  # as below
+    restart_api "$START_FROM" || changed "the API did not start again"
+    started_again; return 0
   fi
   p="$(pending_backup)"
-  case "$(cat "$p/container" 2>/dev/null)" in native:*) SITE_DETACHED=1 way_out ;; esac  # this run holds the lock itself
+  case "$(cat "$p/container" 2>/dev/null)" in native:*) way_out ;; esac
   find_start || { [ -n "$START_WHY" ] || START_WHY="found neither a start record nor the API's folder. Name the folder: APPDIR=<folder> $ME start"; die "$START_WHY"; }
   while [ -n "$(api_processes "$START_DIR")" ] && ! port_busy && [ $i -lt "$HEALTH_WAIT" ]; do
     [ $i -gt 0 ] || say "  the API is starting already (pid $(api_processes "$START_DIR" | head -1)); waiting for port $PORT ..."
@@ -529,9 +590,12 @@ start_api() {
     trap '' HUP PIPE  # the start goes on when the SSH session drops
     restart_native "$START_FROM" || changed "the API did not start. Its output is in $(cat "$START_FROM/launch.out")"
   fi
+  started_again
+}
+started_again() {
   detect_install_kind || changed "$PROBLEM"
-  wait_healthy "$HEALTH_WAIT" || changed "the API runs (pid $APP_PID), but /health does not answer"
-  say ""; say ">>> STARTED: the API runs again (pid $APP_PID, folder $APPDIR, version: $(inapp head -1 DEPLOYED_VERSION 2>/dev/null || echo "not installed by this kit"))."
+  wait_healthy "$HEALTH_WAIT" || changed "the API runs (${CONTAINER_NAME:-pid $APP_PID}), but /health does not answer"
+  say ""; say ">>> STARTED: the API runs again (${CONTAINER_NAME:-pid $APP_PID}, folder $APPDIR, version: $(inapp head -1 DEPLOYED_VERSION 2>/dev/null || echo "not installed by this kit"))."
 }
 need_api() { detect_install_kind && return 0
   local saved="$PROBLEM"
@@ -625,6 +689,20 @@ except Exception as e:
     sys.stdout.write(str(e)); sys.exit(1)"
 }
 
+answers_health() {  # prints the answer. One long request can hold /health up for a moment, so it asks for up to 30 s
+  local until body; until=$(( $(date +%s) + (HEALTH_WAIT < 30 ? HEALTH_WAIT : 30) ))
+  while :; do
+    if body="$(health)"; then printf '%s' "$body"; return 0; fi
+    [ "$(date +%s)" -lt "$until" ] || { printf '%s' "$body"; return 1; }
+    sleep 3
+  done
+}
+no_answer_help() {  # the API holds its port but /health does not answer
+  say "    Wait a minute, then run: $ME status"
+  say "    Still no answer? Restart the API as it runs now: RESTART=1 $ME start"
+  [ -z "$(latest_backup)" ] || say "    If that does not help, put the old code back: $ME rollback"
+}
+
 wait_healthy() {
   local until=$(( $(date +%s) + $1 )) body
   while [ "$(date +%s)" -lt "$until" ]; do
@@ -638,12 +716,11 @@ wait_healthy() {
 }
 
 keeps_modes() {  # a USB stick or a shared drive can show every file as writable by all, and spec_ok refuses such a start record
-  local f="$KIT/backups/.mode-test.$$" m folder="$KIT"
+  local f="$KIT/backups/.mode-test.$$" m
   { : > "$f"; } 2>/dev/null || return 0
   chmod 600 "$f" 2>/dev/null; m="$(ls -ld "$f" | cut -c1-10)"; rm -f "$f"
   case "$m" in ?????w????|????????w?) ;; *) return 0 ;; esac
-  [ "${KIT##*/}" != kit ] || folder="${KIT%/kit}"
-  PROBLEM="this folder is on a disk that keeps no file permissions (a USB stick or a shared drive). Copy it to your home folder and run it there: cp -r '$folder' ~/ && cd ~/'${folder##*/}'"; return 1
+  PROBLEM="this folder is on a disk that keeps no file permissions (a USB stick or a shared drive). Copy it to your home folder and run it there: $(copy_command "${HOME:-/nonexistent}")"; return 1
 }
 to_disk() {  # a power cut must not leave a marker on the disk without the files it stands for. Best effort: it never stops anything
   local p limit=""; command -v sync >/dev/null || return 0
@@ -669,7 +746,7 @@ verify_kit() {
 }
 
 NOT_TESTED=""  # set when the card stayed busy, so that no test image was read
-smoke() {  # $1 seconds to wait for a busy GPU. Returns 0 the plate was read, 3 the GPU stayed busy, 1 anything else
+plate_read() {  # $1 seconds to wait for a busy GPU. Returns 0 the plate was read, 3 the GPU stayed busy, 4 the API answered with an error item, 5 it cannot open its GPU lock file, 1 anything else
   inapp_in "$PY" - "$INNER_PORT" "${1:-$SMOKE_WAIT}" <<'PYEOF'
 import json, sys, time, urllib.error, urllib.request, uuid
 urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
@@ -698,8 +775,10 @@ while True:
         waited, pause = time.monotonic() - started, min(max(int(after), 1), 60)
         if waited + pause > float(sys.argv[2]):
             print(f"  smoke problem: still HTTP 503 after {waited:.0f} s: {reason}")
-            # Every GpuBusy of utils/gpu_admission.py names the GPU. A worker that dies on every read answers 503 too, and that is no busy card.
-            sys.exit(3 if "GPU" in reason else 1)
+            # The two reasons of utils/gpu_admission.py that pass by themselves. A lock file that cannot be opened, or a worker
+            # that dies on every read, answers 503 too, and that is no busy card.
+            if "MiB free" in reason or "is still loading" in reason: sys.exit(3)
+            sys.exit(5 if reason.startswith("GPU startup lock ") else 1)
         print(f"  smoke: HTTP 503 ({reason}); trying again in {pause} s", flush=True)
         time.sleep(pause)
 out = json.loads(r.read())
@@ -713,8 +792,34 @@ if not items: problems.append("no results")
 if item.get("error") or item.get("type") == "error": problems.append(f"error: {item.get('error') or item}")
 if plate != "30A12345": problems.append(f"read {plate!r}, expected '30A12345'")
 for p in problems: print("  smoke problem:", p)
-sys.exit(1 if problems else 0)
+sys.exit(4 if item.get("type") == "error" else 1 if problems else 0)
 PYEOF
+}
+api_output() {  # the file a plain program writes its errors to. Reading a pipe or a terminal would wait and take what is in it
+  local f; f="/proc/$(listen_pids | head -1)/fd/2"; [ ! -f "$f" ] || printf '%s' "$f"
+}
+api_output_mark() {  # where the API's output ends now
+  if [ "$INSTALL_KIND" = docker ]; then date +%s; return; fi
+  local f; f="$(api_output)"; [ -z "$f" ] || wc -c < "$f"
+}
+ran_out_of_memory() {  # $1 a mark: the API's output since then names a full card. The answer itself hides the reason
+  [ -n "$1" ] || return 1
+  { if [ "$INSTALL_KIND" = docker ]; then docker logs --since "$1" "$CONTAINER_ID" 2>&1
+    else tail -c "+$(( $1 + 1 ))" "$(api_output)" 2>/dev/null; fi
+  } | grep -iE 'out of memory|OutOfMemory|ResourceExhausted|Failed to allocate memory' >/dev/null
+}
+smoke() {  # like plate_read, without 4 and 5: an error item gets two more tries, for a card that was full for a moment
+  local try mark rc
+  for try in 1 2 3; do
+    [ "$try" = 1 ] || { say "  smoke: trying again in $SMOKE_PAUSE s"; sleep "$SMOKE_PAUSE"; }
+    mark="$(api_output_mark)"
+    plate_read "$@"; rc=$?
+    [ "$rc" != 5 ] || { gpu_lock_file; [ -z "$LOCK_PROBLEM" ] || say "  smoke problem: $LOCK_PROBLEM"; return 1; }
+    [ "$rc" = 4 ] || return "$rc"
+  done
+  ran_out_of_memory "$mark" || return 1
+  say "  smoke problem: the GPU was out of memory at the last try"
+  return 3
 }
 
 read_test_image() {  # a busy card says nothing about the code, so it is no failure
@@ -1202,6 +1307,23 @@ code_report() {
   fi
 }
 
+installed_version() {  # sets running: what DEPLOYED_VERSION says, or nothing when the files are not the ones of this kit
+  running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
+  [ "$running" = "$VERSION" ] || return 0
+  local other
+  other="$(inapp_in "$PY" -c "
+import sys, tarfile
+for m in (t := tarfile.open(fileobj=sys.stdin.buffer, mode='r|*')):
+    if not m.isfile() or m.name.removeprefix('./') == 'runtime.env': continue
+    try:
+        with open(m.name, 'rb') as f: same = f.read() == t.extractfile(m).read()
+    except OSError: same = False
+    if not same: print('differs:', m.name.removeprefix('./')); break" < "$KIT/code.tar" 2>/dev/null | sed -n 's/^differs: //p')"
+  [ -n "$other" ] || return 0
+  running=""
+  say "  [WARN] DEPLOYED_VERSION names this kit's version, but $other is not this kit's file. That version file is ignored"
+}
+
 ver_gt() { local a1="${1%%.*}" a2="${1#*.}" b1="${2%%.*}" b2="${2#*.}"; [ "$a1" -gt "$b1" ] || { [ "$a1" = "$b1" ] && [ "$a2" -gt "$b2" ]; }; }
 cuda_report() {
   CUDA_PROBLEM=""
@@ -1220,7 +1342,10 @@ BOOT_MARK="# traffic-ai site kit autostart"
 gpu_lock_report() {
   local host="/tmp/tts-gpu0.lock" lock src dst env inner ids
   if [ "$INSTALL_KIND" != docker ]; then
-    say "  GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)"; return 0
+    gpu_lock_file
+    if [ -n "$LOCK_PROBLEM" ]; then bad "$LOCK_PROBLEM"
+    else say "  GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)"; fi
+    return 0
   fi
   # `--gpus device=N` shows host card N to the container as card 0.
   env="$(docker inspect --type container -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID")"
@@ -1243,6 +1368,35 @@ gpu_lock_report() {
   say "       To share it the next time the container is re-created (this kit never re-creates it):"
   say "         on the host, once: touch $host && chmod 666 $host"
   say "         docker run ... -v $host:$lock ..."
+}
+
+api_env() { { tr '\0' '\n' < "/proc/$APP_PID/environ"; } 2>/dev/null | sed -n "s/^$1=//p" | tail -1; }
+LOCK_PROBLEM=""
+gpu_lock_file() {  # sets LOCK_PROBLEM when a plain program cannot open the lock file of its card: each of its model loads would answer 503
+  LOCK_PROBLEM=""
+  [ "$INSTALL_KIND" = native ] && [ -n "$APP_PID" ] && nvidia-smi -L >/dev/null 2>&1 || return 0
+  local card=0 lock visible; local -a cards
+  case "$(api_env ALPR_DEVICE)" in ""|auto|cuda) ;; cuda:[0-9]) card="$(api_env ALPR_DEVICE)"; card="${card#cuda:}" ;; *) return 0 ;; esac
+  lock="$(api_env GPU_LOCK_PATH)"
+  if [ -z "$lock" ]; then
+    visible="$(api_env CUDA_VISIBLE_DEVICES)"
+    if [ -n "$visible" ]; then IFS=', ' read -r -a cards <<<"$visible"; card="${cards[card]:-}"
+    elif { tr '\0' '\n' < "/proc/$APP_PID/environ"; } 2>/dev/null | grep -x 'CUDA_VISIBLE_DEVICES=' >/dev/null; then return 0; fi
+    number "$card" || return 0  # a card named another way: the test read finds out
+    lock="/tmp/tts-gpu$card.lock"
+  fi
+  [ -e "$lock" ] || [ -L "$lock" ] || return 0  # the API makes it
+  [ -L "$lock" ] || [ ! -f "$lock" ] || [ ! -r "$lock" ] || return 0
+  LOCK_PROBLEM="the GPU lock file $(printf %q "$lock") belongs to $(ls -ld "$lock" | awk '{ print $3 }') and the API cannot open it, so the new code could not load a model. Fix it with: $(lock_fix "$lock")"
+}
+lock_fix() {  # $1 a lock file on this host: the command that lets the API open it
+  # In /tmp anyone can plant a link or a second hard link, also after this check, and chmod follows it. So only a plain
+  # file gets the chmod, and its owner does it, not root: that reaches no file of anyone else.
+  # The chmod keeps the lock of a service that holds it now; a move lets two load at once.
+  case "$1" in [!/]*|*[!A-Za-z0-9._/-]*) ;; *)
+    if [ ! -L "$1" ] && [ -f "$1" ] && [ "$(ls -ld "$1" | awk '{ print $2 }')" = 1 ]; then printf "sudo -u '#%s' chmod 666 %s" "$(ls -ldn "$1" | awk '{ print $3 }')" "$1"; return; fi ;;
+  esac
+  printf 'sudo mv -T %q %q' "$1" "$1.old"
 }
 
 running_process_names() {
@@ -1355,9 +1509,8 @@ WantedBy=multi-user.target
 UNIT
   chmod 644 "$BOOT_DIR/unit.tmp"
   [ -n "$SUDO" ] && say "  installing $UNITF; sudo may ask for your password"
-  WROTE=1
   $SUDO install -m 644 -o root -g root "$BOOT_DIR/unit.tmp" "$UNITF" || { PROBLEM="could not install $UNITF (sudo refused?)"; return 1; }
-  $SUDO systemctl daemon-reload || { PROBLEM="systemctl daemon-reload failed"; return 1; }
+  $SUDO systemctl daemon-reload || { $SUDO rm -f "$UNITF"; PROBLEM="systemctl daemon-reload failed"; return 1; }
   local pid x i; pid="$(listen_pids | head -1)"
   if [ -n "$pid" ]; then
     WROTE=1
@@ -1383,9 +1536,11 @@ UNIT
   $SUDO systemctl disable --now "$SVC" >/dev/null 2>&1; $SUDO rm -f "$UNITF"; $SUDO systemctl daemon-reload
   UNIT=""
   restart_native "$BOOT_DIR" && wait_healthy "$HEALTH_WAIT" \
-    || changed "the systemd service did not come up healthy (see: journalctl -u $SVC), and the API did not come back the old way either"
+    || changed "the systemd service did not come up healthy (see: journalctl -u $SVC), and the API did not come back the old way either. Start it with: $ME start"
   PROBLEM="the systemd service did not come up healthy (see: journalctl -u $SVC); the API runs as before"; return 1
 }
+
+case "$MODE" in plan|check|status|probe) [ -n "${SITE_DETACHED:-}" ] || wait_if_running ;; esac  # detached, this run holds the lock itself
 
 if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   say ""; say "== What I found"
@@ -1404,10 +1559,10 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
        say "    command: $(tr '\0' ' ' < "/proc/$APP_PID/cmdline" | redact)"; fi
   say "  API python: $PY"
   kit_ok=1; verify_kit && ok "kit files intact (checksums match, checked on $KIT_OK_HOW)" || { kit_ok=0; bad "$PROBLEM"; }
-  running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
+  installed_version
   say "  running version: ${running:-not installed by this kit before}"
   [ "$running" = "$VERSION" ] || code_report
-  healthy=0; if body="$(health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
+  healthy=0; if body="$(answers_health)"; then healthy=1; ok "API answers /health"; else bad "API does not answer /health now: $body"; fi
   say "  GPUs:"; (nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader 2>/dev/null || say "    nvidia-smi not available") | sed 's/^/    /'
   if [ "$INSTALL_KIND" = docker ]; then
     say "  Container GPU access: $(docker inspect --type container -f '{{json .HostConfig.DeviceRequests}}' "$CONTAINER_ID")"
@@ -1426,7 +1581,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   gpu_lock_report
   cuda_report
   last_backup="$(latest_backup)"
-  pending=""; for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && pending="${M%/IN_PROGRESS}"; done
+  pending="$(pending_backup)"
 
   option_texts=(); option_actions=(); REC=0; WHY=""
   add_option() { option_texts+=("$1"); option_actions+=("$2"); }
@@ -1443,8 +1598,14 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   if [ -f "$GPU_FAILED" ]; then say "  [NOTE] GPU package: the last try was undone, because $(head -1 "$GPU_FAILED")"; fi
   if [ "$kit_ok" = 0 ]; then
     WHY="$PROBLEM"
-  elif [ "$running" = "$VERSION" ]; then
-    if [ "$GPU_PKG" = install ] && [ -z "$pending" ] && [ "$healthy" = 1 ] && [ ! -f "$GPU_FAILED" ]; then
+  elif [ -n "$LOCK_PROBLEM" ]; then
+    WHY="$LOCK_PROBLEM"
+  elif [ "$running" = "$VERSION" ] && [ -z "$pending" ] && [ "$healthy" = 0 ]; then
+    add_option "Restart the API as it runs now" "start RESTART=1"; REC=1
+    WHY="this version is installed, but the API does not answer /health"
+    [ -n "$last_backup" ] && add_option "Roll back to the code from before the last update ($last_backup)" "rollback"
+  elif [ "$running" = "$VERSION" ] && [ -z "$pending" ]; then
+    if [ "$GPU_PKG" = install ] && [ "$healthy" = 1 ] && [ ! -f "$GPU_FAILED" ]; then
       add_option "$add_gpu" "apply"; REC=1
       WHY="the code is up to date, and fast-plate-ocr runs on the CPU for lack of this package"
       add_option "Do nothing: this version is already running" "none"
@@ -1459,6 +1620,9 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     [ -n "$last_backup" ] && add_option "Roll back to the code from before the last update ($last_backup)" "rollback"
   elif [ -n "$DISK_PROBLEM" ]; then
     WHY="$DISK_PROBLEM"
+  elif [ -n "$pending" ] && cut_off_in_rollback "$pending"; then
+    add_option "Finish the interrupted rollback: put back the code it saved" "rollback"; REC=1
+    WHY="an earlier rollback was cut off midway ($pending)"
   elif [ -n "$pending" ]; then
     add_option "Finish the interrupted update: put back the code it saved, then update again" "apply"; REC=1
     WHY="an earlier update was cut off midway ($pending); this repairs it first"
@@ -1496,14 +1660,15 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   say ""
   if [ "$REC" = 0 ]; then
     say ">>> NO OPTION I CAN RECOMMEND. Why: $WHY"
-    case "$WHY" in *" Copy "*) say "    Nothing was changed. Do that, then run it again." ;;
+    case "$WHY" in *" Copy "*|*" Fix it with: "*) say "    Nothing was changed. Do that, then run it again." ;;
       *) say "    Best: pick the last option (do nothing), bring back this log ($LOG) and ask Claude." ;; esac
   else
     say ">>> RECOMMENDED: $REC, because $WHY."
   fi
   if [ "$MODE" = check ]; then
-    [ "$REC" != 0 ] && say ">>> READY. To do it: $ME   (then pick $REC)"
-    [ "$REC" != 0 ]; exit $?
+    [ "$REC" != 0 ] || exit 1
+    [ "$healthy" = 1 ] || [ -n "$pending" ] || { say ">>> THE API DOES NOT ANSWER. To do it: $ME   (then pick $REC)"; exit 1; }
+    say ">>> READY. To do it: $ME   (then pick $REC)"; exit 0
   fi
 
   pick="${CHOICE:-}"
@@ -1544,8 +1709,10 @@ if [ "$MODE" = status ]; then
   need_api
   inapp sh -c "cat DEPLOYED_VERSION 2>/dev/null || echo 'deployed version: unknown (not installed by this kit)'"
   boot_missing
-  if body="$(health)"; then ok "health: $body"; else bad "health: $body"; exit 1; fi
-  exit 0
+  result=0; p="$(pending_backup)"
+  if body="$(answers_health)"; then ok "health: $body"; else bad "health: $body"; [ -n "$p" ] || no_answer_help; result=1; fi
+  [ -z "$p" ] || { say ">>> NOT FINISHED, whatever /health says:"; cut_off "$p"; result=1; }
+  exit "$result"
 fi
 
 if [ "$MODE" = probe ]; then
@@ -1587,20 +1754,29 @@ if [ "$MODE" = probe ]; then
   exit "$result"
 fi
 
+boot_failed() {  # the update, if there was one, is finished and good: this must not read as if it were not
+  local why="$1" body
+  say ""; say ">>> START AT BOOT IS NOT SET UP: $why"
+  if body="$(answers_health)"; then say "    Only that is missing. The API runs and answers /health, and an update that ended with DONE is fine: no rollback."
+  else say "    The API does not answer /health now: $body"; no_answer_help; fi
+  [ "${BOOT_HOW:-cron}" = cron ] || say "    Try again: BOOT_HOW=$BOOT_HOW $ME boot"
+  [ -n "$UNIT" ] || ! cron_ready || say "    ${2:-Without sudo}: BOOT_HOW=cron $ME boot"
+  exit 1
+}
 if [ "$MODE" = boot ]; then
   need_api
   [ "$INSTALL_KIND" = native ] || die "start-at-boot is for an API that runs as a plain program; for Docker, the update option sets the restart policy"
   case "${BOOT_HOW:-cron}" in
     cron)
-      install_boot || die "$PROBLEM"
+      install_boot || boot_failed "$PROBLEM" "Try again"
       boot_cron_done
       crontab -l | grep -F "$BOOT_MARK" | redact | sed 's/^/    /' ;;
     systemd)
-      install_systemd || die "$PROBLEM"
+      install_systemd || boot_failed "$PROBLEM"
       ok "the API now runs as the systemd service $SVC: it starts after a reboot and restarts after a crash" ;;
     enable)
       [ -n "$UNIT" ] || die "the API is not a systemd service"
-      $SUDO systemctl enable "$UNIT" || die "sudo systemctl enable $UNIT failed"
+      $SUDO systemctl enable "$UNIT" || boot_failed "sudo systemctl enable $UNIT failed"
       ok "systemd will start $UNIT after a reboot" ;;
     *) die "BOOT_HOW must be systemd, cron or enable" ;;
   esac
@@ -1615,9 +1791,12 @@ if [ "$MODE" = rollback ]; then
   [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups"
   [ "$(cat "$B/container")" = "$INSTALL_OWNER" ] || die "backup $B is for $(cat "$B/container"), not $INSTALL_OWNER"
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
-  say "  restoring $B"
+  say "  restoring $B: $(code_in "$B")"
+  printf 'rollback\n' > "$B/IN_PROGRESS"; to_disk "$B"
   restore_backup "$B" || changed "could not copy the whole backup back; run: $ME rollback again"
-  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; settle
+  if wait_healthy "$HEALTH_WAIT"; then settle
+    if [ "$(head -1 "$B/code/DEPLOYED_VERSION" 2>/dev/null)" = "$VERSION" ]; then ok "the API is healthy, still with this kit's code ($VERSION): this kit folder holds no older code"
+    else ok "old code is back and healthy: $(code_in "$B")"; fi
     [ -z "$PKG_NOT_EXACT" ] || changed "the old code is back and the API is running, but $PKG_NOT_EXACT"
     keep_note; exit 0
   fi
@@ -1628,6 +1807,7 @@ need_api
 ok "API: ${CONTAINER_NAME:-pid $APP_PID} (code in $APPDIR, python $PY)"
 verify_kit || die "$PROBLEM"
 ok "kit files intact (checksums match, checked on $KIT_OK_HOW)"
+gpu_lock_file; [ -z "$LOCK_PROBLEM" ] || die "$LOCK_PROBLEM"
 for M in "$KIT"/backups/*/IN_PROGRESS; do  # finishing an interrupted update ends in a new backup: check the disk first
   [ -f "$M" ] && { backup_space; [ -z "$DISK_PROBLEM" ] || die "$DISK_PROBLEM"; break; }
 done
@@ -1648,7 +1828,7 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
   restore_backup "$P" && wait_healthy "$HEALTH_WAIT" || changed "could not restore the interrupted update's backup; run: $ME rollback"
   B="$P"; settle; ok "old code restored and healthy"
 done
-running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
+installed_version
 fail() {
   bad "$1"
   say "  >>> putting the old code back automatically"
@@ -1656,36 +1836,50 @@ fail() {
   say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: $ME rollback ; then bring back this log and ask Claude"; exit 1
 }
 backup_failed() { rm -rf "$B"; die "$1"; }
-make_backup() {
+make_backup() {  # $1 an earlier backup whose code is the one to go back to; without it, the running code
+  local what="running code"
   # c09 has umask 002, and spec_ok refuses a start record that the group can write.
   B="$KIT/backups/$TS"; ( umask 022; mkdir -p "$B/code" ) || die "could not create $B"
   printf '%s' "$INSTALL_OWNER" > "$B/container"
   printf '%s' "$INSTALL_OWNER_ID" > "$B/container_id"
   ( umask 077; save_launch "$B" ) || backup_failed "could not record how the API was started"
   [ "$INSTALL_KIND" != native ] || spec_ok "$B" || backup_failed "$PROBLEM"
+  if [ -n "${1:-}" ]; then
+    cp -a "$1/code/." "$B/code/" && cp "$1/from" "$B/from" || backup_failed "could not copy the code of $1 (disk full?)"
+    [ ! -f "$1/no_runtime_env" ] || : > "$B/no_runtime_env"
+    what="how the API runs now, with the earlier code ($(code_in "$1"))"
+  else copy_running_code; fi
+  [ -s "$B/code/main.py" ] || backup_failed "backup is empty"
+  asowner 'stat -c "%u:%g %a" .' > "$B/app_mode" 2>/dev/null || true
+  to_disk "$B"
+  : > "$B/COMPLETE"
+  : > "$B/IN_PROGRESS"
+  to_disk "$B"
+  ok "backup of $what: $B"
+}
+copy_running_code() {
   get_file "$APPDIR/main.py" "$B/code/main.py" && get_file "$APPDIR/utils" "$B/code/utils" \
     && { inapp test ! -d tracking || get_file "$APPDIR/tracking" "$B/code/tracking"; } \
     || backup_failed "could not back up the running code (disk full?)"
   if inapp test -f runtime.env; then get_file "$APPDIR/runtime.env" "$B/code/runtime.env" || backup_failed "could not back up runtime.env"
   else : > "$B/no_runtime_env"; fi
-  if inapp test -f DEPLOYED_VERSION; then get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION" || backup_failed "could not back up DEPLOYED_VERSION"; fi
-  [ -s "$B/code/main.py" ] || backup_failed "backup is empty"
-  asowner 'stat -c "%u:%g %a" .' > "$B/app_mode" 2>/dev/null || true
+  if [ -n "$running" ]; then get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION" || backup_failed "could not back up DEPLOYED_VERSION"; fi
   printf '%s\n' "$CODE" > "$B/from"
-  to_disk "$B"
-  : > "$B/COMPLETE"
-  : > "$B/IN_PROGRESS"
-  to_disk "$B"
-  ok "backup of running code: $B"
+}
+need_health() {  # nothing is DONE while the API does not answer
+  local body; body="$(answers_health)" && return 0
+  say ""; say ">>> NOT DONE: $VERSION is installed, but the API does not answer /health now: $body"
+  no_answer_help; exit 1
 }
 gpu_package_report
 if [ "$running" = "$VERSION" ]; then
   say ""
-  if [ "$GPU_PKG" = install ] && health >/dev/null; then
+  if [ "$GPU_PKG" = install ] && answers_health >/dev/null; then
     say "  this version is already running; only the GPU package is missing"
     B="$(latest_backup)"
-    # A record that is still there belongs to a package that something else has replaced since: it stays as it is.
-    if [ -z "$B" ] || [ "$(cat "$B/container_id" 2>/dev/null)" != "$INSTALL_OWNER_ID" ] || [ -f "$B/onnx/native.json" ]; then
+    if [ -n "$B" ] && [ "$(cat "$B/container_id" 2>/dev/null)" = "$INSTALL_OWNER_ID" ] && [ -f "$B/onnx/native.json" ]; then
+      make_backup "$B"  # its record belongs to a package that something else has replaced since: it stays as it is
+    elif [ -z "$B" ] || [ "$(cat "$B/container_id" 2>/dev/null)" != "$INSTALL_OWNER_ID" ]; then
       make_backup; say "  (this kit folder holds no older code, so a rollback from it undoes only the GPU package)"
     elif [ "$INSTALL_KIND" = native ]; then refresh_launch "$B" || die "could not record how the API runs now"
     fi
@@ -1693,10 +1887,14 @@ if [ "$running" = "$VERSION" ]; then
     settle; fpo_report
   else
     say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."
-    if health >/dev/null; then
-      if read_test_image; then fpo_report; else say "  [WARN] the test image was not read; bring back this log"; fi
-    else say "  [WARN] but /health does not answer now"; fi
+    need_health
+    read_test_image || {
+      say ""; say "    $VERSION runs and answers /health. Bring back this log: $LOG"
+      say ">>> TEST FAILED: the test image was not read (reason above). To put the old code back: $ME rollback"; exit 1
+    }
+    fpo_report
   fi
+  need_health
   carry_done; test_result; gpu_result; keep_note; exit 0
 fi
 code_report
@@ -1706,8 +1904,8 @@ cuda_report
 [ -z "$CUDA_PROBLEM" ] || die "$CUDA_PROBLEM"
 reboot_report >/dev/null
 [ "$AUTOREMOVE" = true ] && [ -z "${ALLOW_RM:-}" ] && die "this container was started with --rm: Docker deletes it when it stops, so the update would not last. Re-create it without --rm (and with --restart unless-stopped) first."
-if ! health >/dev/null; then
-  [ -n "${FORCE_UNHEALTHY:-}" ] || die "API is not healthy before the update; not touching it"
+if ! body="$(answers_health)"; then
+  [ -n "${FORCE_UNHEALTHY:-}" ] || die "API is not healthy before the update; not touching it. /health: $body. To restart it as it runs now: RESTART=1 $ME start"
   say "  [WARN] API is not healthy before the update; going ahead because you chose to"
 else ok "API healthy before update"; fi
 
@@ -1756,6 +1954,7 @@ if [ -n "${SET_RESTART:-}" ] && [ "$INSTALL_KIND" = docker ]; then
   else bad "could not set the restart policy (the update itself is fine)"; fi
 fi
 boot_step
+need_health
 say ""
 say ">>> DONE. Running: $VERSION"
 carry_done

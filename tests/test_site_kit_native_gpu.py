@@ -521,3 +521,61 @@ def test_the_folder_of_an_earlier_kit_that_holds_the_apis_log_stays_and_is_named
     assert (
         h.api_output.read_text().count("the API started") >= 3
     )  # it was added to, never replaced
+
+
+def test_status_says_that_the_update_was_cut_off(gpu: GpuHost):
+    gpu.kill_after(2)
+    assert gpu.site("apply")[0] == -9  # the old ONNX Runtime is out and the new one is not in; the API still answers
+    rc, log = gpu.site("status")
+    assert rc == 1 and re.search(r"An update from this kit was cut off. To finish it: bash .*site\.sh apply", log), log
+
+
+def _uv_sync(h: GpuHost) -> None:
+    """Puts the CPU ONNX Runtime over the kit's package, as `uv sync` would.
+
+    Args:
+        h: the host.
+    """
+    (h.packages / "onnxruntime_gpu-1.27.0.dist-info").rename(h.app / "gone")
+    (h.packages / "onnxruntime" / "__init__.py").write_text(CPU_RUNTIME)
+    info = h.packages / "onnxruntime-1.27.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: onnxruntime\nVersion: 1.27.0\n")
+    (info / "RECORD").write_text("onnxruntime/__init__.py,,\n")
+
+
+def test_rollback_reaches_the_old_code_after_uv_sync_and_a_second_apply(gpu: GpuHost):
+    assert gpu.site("apply")[0] == 0
+    _uv_sync(gpu)
+    rc, log = gpu.site("apply")
+    assert rc == 0 and INSTALLED in log and "holds no older code" not in log, log
+    for _ in range(2):
+        rc, log = gpu.site("rollback")
+        assert (rc, gpu.code()) == (0, "old") and "old code is back and healthy" in log, log
+
+
+def test_rollback_of_the_package_alone_does_not_claim_older_code(gpu: GpuHost):
+    assert gpu.site("apply")[0] == 0
+    for backup in (gpu.kit / "backups").iterdir():
+        backup.rename(gpu.app.parent / backup.name)  # a fresh copy of the kit on an updated server
+    _uv_sync(gpu)
+    assert gpu.site("apply")[0] == 0
+    rc, log = gpu.site("rollback")
+    assert (rc, gpu.code()) == (0, "new") and "old code is back" not in log and "holds no older code" in log, log
+
+
+@pytest.mark.parametrize("renames", [1, 3])
+def test_the_command_named_after_a_cut_off_rollback_finishes_it(gpu: GpuHost, renames: int):
+    before = gpu.snapshot()
+    assert gpu.site("apply")[0] == 0
+    gpu.kill_after(renames)
+    assert gpu.site("rollback")[0] == -9
+    rc, log = gpu.site("status")
+    assert rc == 1 and "A rollback from this kit was cut off" in log, log
+    rc, log = gpu.site("check")
+    assert rc == 0 and "Finish the interrupted rollback" in log, log
+    gpu.kill_api()
+    rc, log = gpu.site("check")
+    assert rc == 1 and re.findall(r"site\.sh (\w+)", log)[0] == "rollback", log
+    rc, log = gpu.site("rollback")
+    assert (rc, gpu.code()) == (0, "old") and gpu.snapshot() == before, log

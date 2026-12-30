@@ -131,7 +131,7 @@ class Host:
 
     def seal(self) -> None:
         """Writes the kit's checksums for the files it holds now."""
-        files = sorted(str(p.relative_to(self.kit)) for p in self.kit.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
+        files = sorted(str(p.relative_to(self.kit)) for p in self.kit.rglob("*") if p.is_file() and p.name != "SHA256SUMS" and not {"logs", "backups"} & set(p.parts))
         sums = subprocess.run(["sha256sum", *files], cwd=self.kit, capture_output=True, text=True, check=True)
         (self.kit / "SHA256SUMS").write_text(sums.stdout)
 

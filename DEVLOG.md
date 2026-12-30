@@ -32,6 +32,21 @@
 - **Texts:** the READMEs of the kit said Docker, container, 6ec8b18; they now describe AI-03 with one path, and say that older kit folders must stay (API log, only backup)
 - **Next:** build the kit, rehearse that exact build with `--full` on the Mac, then the GPU rounds
 
+### 2026-12-31 · Site kit: 9 problems from the first attack round fixed [in progress]
+- **Goal:** the kit tells the operator the truth on C09-SVR-AI-03, and a good update never reads like a failure
+- **A kit that belongs to root:** `check` and `apply` stop before the first write and print one `cp` command that goes on from a copy. A background part that never began is noticed after about 4 s, not 40 minutes
+- **Start at boot:** a refused sudo password says that only the start at boot is missing and that no rollback is needed. It said `HAD changed the API`, which the README answers with `rollback`
+- **`status`, `check`:** they say `WAIT` during an update, and name the command after a cut. A cut-off rollback is now recorded, so the command they name is `rollback`
+- **DONE:** only when `/health` answers now. A repeated test that fails ends in `TEST FAILED`, exit 1. `RESTART=1 site.sh start` restarts an API that hangs. Each health check that can stop the kit asks for up to 30 s, so a short pause of a healthy API stops nothing
+- **Lock file:** `check` and `apply` look at `/tmp/tts-gpu<card>.lock` before anything changes and name the owner and the fix: `chmod` as the file's owner for a plain file with one name, `mv -T` for a link, a second hard link or an unusual path (root must not chmod what someone planted in `/tmp`). The test read counts only `MiB free` and `is still loading` as a busy card
+- **Out of memory:** an error item is tried again twice, 30 s apart. If the API's own output names a full card at the last try, the update stays and is `NOT TESTED`. Any other error is still undone
+- **Version file:** `DEPLOYED_VERSION` counts only when the files are the kit's. Old code under a new version file is installed again; code that is not in this repo's history still stops the kit
+- **Carry READMEs:** SSH drop, `WAIT`, `HAD changed` and the new messages, in both languages; Windows "Extract All"
+- **`uv sync`, `apply`, `rollback`:** the second backup keeps the code of the first one, and `rollback` prints the version it put back
+- **Tests:** the 13 attack tests, in `tests/test_site_kit_surprises.py` and `tests/test_site_kit_native_gpu.py`
+- **Not proven:** a real GPU, a real systemd
+- **Next:** merge, a second attack round, then build the kit
+
 ### 2026-12-31 · Site kit survives what C09-SVR-AI-03 can throw at it [in progress]
 - **Goal:** no dead end and no false stop on site. A wrong stop costs a trip
 - **API down or server rebooted:** `start` runs the installed code again from the newest start record (this kit, an earlier kit, the start at boot), else from the API's folder. `check` and `status` name it. After a cut-off update they name `apply`, which now finishes in one run (it stopped with an empty user before)

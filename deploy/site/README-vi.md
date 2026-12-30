@@ -59,8 +59,8 @@ Kiểm tra `verified` trong `reports/`. Nếu Docker ẩn PID, đối chiếu `d
 `nvidia-smi` trên máy chủ khi xử lý và sau 60 giây nghỉ. Mục tiêu là 0 MiB cho cả API và tiến trình con.
 
 Cập nhật vẫn chạy nền nếu mất kết nối SSH; chỉ cần kết nối lại và chạy `bash site.sh status`.
-Nếu cập nhật bị ngắt giữa chừng, chạy lại `bash site.sh`: nó đề xuất khôi phục mã cũ trước
-rồi cài lại từ đầu.
+Nó báo `>>> WAIT` khi cập nhật còn đang chạy, và `>>> NOT FINISHED` kèm lệnh cần chạy khi cập nhật hoặc rollback bị
+ngắt giữa chừng. Mã thoát 0 và `[ OK ] health` nghĩa là không có cập nhật nào đang chạy hay dở dang.
 
 Muốn quay lại bản cũ sau khi đã cập nhật thành công: chạy `bash site.sh` và chọn "Roll back",
 hoặc `bash site.sh rollback`.
@@ -69,6 +69,8 @@ Nếu API đang tắt (ví dụ sau khi khởi động lại máy), chạy `bash
 `start` dùng bản ghi lệnh chạy mới nhất: của kit này, của kit trước trong thư mục home, hoặc của phần tự khởi
 động. Không có bản ghi thì nó tìm thư mục API và chạy `.venv/bin/python3 main.py` ở đó. Nếu thấy nhiều thư mục,
 nó in ra một lệnh cho mỗi thư mục.
+
+Nếu API đang chạy mà `/health` không trả lời, `RESTART=1 bash site.sh start` dừng nó và chạy lại đúng code đó.
 
 Lệnh khác: `bash site.sh check` (cùng phần tìm thấy và lựa chọn, không hỏi), `status`, `start`, `apply`,
 `rollback`, `probe`, và `boot` (chỉ bước tự khởi động, không cập nhật:
@@ -95,7 +97,16 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 | `>>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU` | Gói đã cài nhưng lần đọc thử không chạy trên GPU. API vẫn đọc được biển số. Mang `logs/` về |
 | `>>> STOPPED: the API is not running` | API đang tắt. Chạy lệnh đầu tiên nó in ra: `start` khởi động lại code đang cài, `apply` làm nốt lần cập nhật bị ngắt. `rollback` trả lại code và gói cũ rồi khởi động |
 | `>>> WAIT: the API is starting` | Chương trình đang chạy nhưng chưa mở cổng. Một phút sau chạy lại đúng lệnh đó |
-| `>>> NOT TESTED WITH AN IMAGE` | GPU bận suốt 5 phút nên chưa đọc thử được biển số. Bản cập nhật vẫn giữ và API trả lời `/health`. Sau đó chạy `bash site.sh apply`: nó chỉ đọc thử lại |
+| `>>> NOT TESTED WITH AN IMAGE` | GPU bận suốt 5 phút, hoặc hết bộ nhớ ba lần liên tiếp, nên chưa đọc thử được biển số. Bản cập nhật vẫn giữ và API trả lời `/health`. Sau đó chạy `bash site.sh apply`: nó chỉ đọc thử lại |
+| `>>> TEST FAILED` | Lần `apply` sau đọc thử lại và code đang cài không đọc được biển số. API vẫn trả lời `/health`. Mang `logs/` về; `bash site.sh rollback` trả lại code cũ |
+| `>>> NOT DONE` / `API does not answer /health` | Code đã cài nhưng API đang không trả lời. Làm theo các dòng bên dưới, đúng thứ tự: chờ, khởi động lại, rollback |
+| `>>> NOT FINISHED` | Cập nhật hoặc rollback bị ngắt giữa chừng. Chạy đúng lệnh nó in ra, kể cả khi `/health` OK |
+| `>>> START AT BOOT IS NOT SET UP:` | Bản cập nhật vẫn tốt: đừng rollback. Chỉ thiếu phần tự khởi động sau khi khởi động lại máy, lý do ở cùng dòng. Chạy một trong các lệnh nó in ra |
+| `the GPU lock file ... belongs to ...` | Code mới sẽ không nạp được mô hình. Chưa có gì thay đổi. Chạy lệnh `sudo` nó in ra rồi chạy lại kit |
+| `this kit's folder belongs to root` / `you cannot write to ...` | Root đã chép hoặc giải nén kit. Chạy lệnh `cp` nó in ra: nó chạy tiếp từ bản chép. Chưa có gì thay đổi |
+| `the apply did not begin` | Phần chạy nền kết thúc trước dòng đầu tiên. Chưa có gì thay đổi; mang `logs/` về |
+| `no disk space left in ...` | Giải phóng ổ đĩa chứa kit. Nếu nó báo không ghi được kết quả, chạy `bash site.sh check` để xem đang cài bản nào |
+| `This step HAD changed the API` | Nó dừng sau khi đã bắt đầu ghi. Nếu dòng ngay trên có ghi lệnh thì chạy lệnh đó. Nếu không, chạy `bash site.sh status`. Có `[ OK ] health` và không còn việc dở dang thì đừng rollback. Nếu không có, chạy `bash site.sh rollback`. Sau đó mang `logs/` về và hỏi Claude |
 | `>>> START AT BOOT IS NOT SET UP YET` | Đã cập nhật xong, nhưng SSH bị ngắt trước bước cuối. Chạy đúng lệnh nó in ra |
 | `keeps no file permissions` | Kit đang chạy từ USB hoặc ổ chia sẻ. Chạy lệnh `cp` nó in ra rồi chạy kit từ thư mục mới. Chưa có gì thay đổi |
 | `Run it without sudo` | Chương trình chạy trực tiếp được cập nhật bằng chính user của nó. Chạy đúng lệnh nó in ra. Chưa có gì thay đổi |
@@ -104,10 +115,11 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 | `its files are not the same as before the update` | API đã chạy lại, nhưng gói cũ bị ai đó sửa trong lúc chờ. Mang `logs/` về và hỏi Claude |
 | `fast-plate-ocr is not installed` / `does not import` | Thiếu nó thì không bản nào đọc được biển số. Chưa thay đổi gì; hỏi Claude |
 | `started with --rm` | Docker xóa container đó khi nó dừng, nên cập nhật sẽ không giữ được. Hỏi Claude |
+| `DEPLOYED_VERSION names this kit's version, but ...` | Có người đã đặt code khác dưới file phiên bản. `apply` cài lại bản này nếu code đó thuộc repo này; nếu không, nó dừng và chưa thay đổi gì |
 | `$'\r': command not found` | File bị đổi sang xuống dòng kiểu Windows: `sed -i 's/\r$//' site.sh` |
 | `ROLLBACK DID NOT COME BACK HEALTHY` | `bash site.sh rollback`, rồi mang `logs/` về và hỏi Claude |
 | `the systemd service did not come up healthy` | Kit đã gỡ service và API chạy như trước. Mang `logs/` về cùng kết quả của `journalctl -u traffic-ai-api -n 100` |
-| `could not install ... (sudo refused?)` | User của bạn không dùng được sudo. Chạy lại `bash site.sh` và chọn cách crontab |
+| `could not install ... (sudo refused?)` | Sai mật khẩu, hoặc user của bạn không dùng được sudo. Bản cập nhật vẫn tốt. Chạy lệnh nó in ra: với mật khẩu đúng, hoặc lệnh dùng crontab |
 | `already exists and was not written by this kit` | Đã có `traffic-ai-api.service` do người khác tạo. Chưa có gì thay đổi; hỏi Claude |
 | `without Restart=always` | API là service chạy bằng user thường và không tự chạy lại. Chưa có gì thay đổi; hỏi Claude |
 
@@ -147,6 +159,7 @@ trong dòng lệnh được che (`***`) trước khi ghi.
   - Docker: root giải nén vào `/.traffic-ai-onnx`, thử import bằng user của API, rồi chuyển vào.
     Tạo lại container sẽ mất cả code lẫn gói, nên hãy chạy lại `bash site.sh`.
   - `uv sync` hay `pip install` chạy sau đó trong môi trường của API có thể gỡ gói này. Chạy lại `bash site.sh`.
+    `rollback` vẫn trả lại code trước khi cập nhật, và in ra đó là bản nào.
 - Đừng xóa, di chuyển hay đổi tên các thư mục mà kit liệt kê ở cuối (`Do not delete, move or rename`): thư
   mục kit này, gói cũ, và thư mục kit trước nếu API còn ghi log vào đó (nó giữ bản sao lưu của mã cũ hơn).
 - GPU dùng chung với audio-api và chi-ban. Trước khi nạp mô hình lên GPU, API lấy file khóa

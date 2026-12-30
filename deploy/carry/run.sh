@@ -19,7 +19,11 @@ case "$CMD" in
 esac
 export SITE_ME="bash $0"
 
-if [ "$(id -u)" = 0 ]; then bash "$KITDIR/site.sh" sudo-check "$CMD" || exit 1; fi
+# Before the first write: root must not leave files here that lock the API's user out, and a kit that this user cannot
+# write to is a dead end. site.sh knows the way out of both.
+if [ "$(id -u)" = 0 ] || [ ! -w "$KITDIR" ] || { [ -e "$KITDIR/logs" ] && [ ! -w "$KITDIR/logs" ]; }; then
+  bash "$KITDIR/site.sh" may-run "$CMD" || exit 1
+fi
 
 TS="$(date +%Y%m%d-%H%M%S)"
 HOST="$(hostname 2>/dev/null || uname -n)"

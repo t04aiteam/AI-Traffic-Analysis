@@ -4,5 +4,6 @@ gói Python của AI-03 dùng CUDA nào: chưa log nào ghi; check in ra
 tốc độ và bộ nhớ đỉnh của từng model trên L40
 model rời L40 sau 60 giây rảnh: bash kit/run.sh probe
 sudo hỏi mật khẩu: lúc chạy thử sudo không hỏi
+GPU hết bộ nhớ hoặc không mở được file khóa: mới thử bằng bản giả lập
 tình huống lạ, rehearse.sh --full: API đã ngừng, khởi động chậm, đầy ổ
 kit chạy từ USB; mất điện vài giây sau khi sao lưu
