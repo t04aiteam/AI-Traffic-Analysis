@@ -202,3 +202,22 @@ def test_apply_of_code_that_misreads_plates_ends_with_the_old_code_running(host:
     rc, log = host.site("apply")
     assert host.code() == "old", log
     assert rc == 1 and ">>> ROLLED BACK" in log, log
+
+
+def test_a_restore_that_cannot_copy_every_file_still_starts_a_stopped_api(host: Host):
+    assert host.site("apply")[0] == 0
+    host.kill_api()
+    host.block_restore()
+    rc, log = host.site("rollback")
+    assert "utils/__init__.py" in log, log
+    assert host.code() == "old", log
+    assert rc == 1 and "could not copy the whole backup back" in log, log
+
+
+def test_a_restore_that_cannot_copy_every_file_leaves_a_running_api_alone(host: Host):
+    assert host.site("apply")[0] == 0
+    pids = host.pids()
+    host.block_restore()
+    rc, log = host.site("rollback")
+    assert host.pids() == pids and host.code() == "new", log
+    assert rc == 1 and "could not copy the whole backup back" in log, log

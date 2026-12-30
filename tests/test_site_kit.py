@@ -1433,6 +1433,19 @@ def test_an_automatic_rollback_after_the_new_code_died_starts_the_container_befo
     assert [c for c in after if c.startswith("exec") and "rm -rf .site_new" in c], calls
 
 
+def test_a_container_the_new_code_killed_is_started_even_when_the_old_code_cannot_be_copied_back(tmp_path: pathlib.Path):
+    """The automatic undo must not leave the container stopped because one copy failed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(
+        tmp_path, "apply", STUB_CODE="a29522e", STUB_DIES="1", STUB_CP_FAIL="*/code/. id-new:*", SITE_HEALTH_WAIT="2"
+    )
+    assert "start id-new" in calls, calls
+    assert "ROLLBACK DID NOT COME BACK HEALTHY" in out, out
+
+
 def test_a_stopped_container_rollback_puts_back_the_recorded_folder_owner_and_mode(tmp_path: pathlib.Path):
     """The copy into a stopped container already changed the folder: the mode comes from the backup, not the live folder.
 

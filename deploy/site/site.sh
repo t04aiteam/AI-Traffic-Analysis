@@ -596,13 +596,20 @@ restart_api() {
   if [ "$INSTALL_KIND" = docker ]; then docker restart "$CONTAINER_ID" >/dev/null; else restart_native "$1"; fi
 }
 
+put_back() {  # the files of a backup, without the restart
+  put_tree "$1/code" || return 1
+  if [ -f "$1/onnx/COMPLETE" ] && ! container_running; then put_package_files "$1" "$(cat "$1/onnx/site")" || return 1; fi
+  until_running && after_restore "$1"
+}
 restore_backup() {
-  local b="$1"
-  put_tree "$b/code" || return 1
-  if [ -f "$b/onnx/COMPLETE" ] && ! container_running; then put_package_files "$b" "$(cat "$b/onnx/site")" || return 1; fi
-  until_running || return 1
-  after_restore "$b" || return 1
-  restart_api "$b"
+  if put_back "$1"; then restart_api "$1"; return; fi
+  # The files may now be a mix of old and new. A running API has its code in memory, so it is left alone.
+  if [ "$INSTALL_KIND" = docker ]; then until_running
+  elif ! port_busy; then
+    say "  not every file could be put back; starting the stopped API with the files that are there"
+    restart_native "$1"
+  fi
+  return 1
 }
 
 # ---- the GPU package: ONNX Runtime with CUDA support, for fast-plate-ocr ----
