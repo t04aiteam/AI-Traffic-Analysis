@@ -188,3 +188,17 @@ def test_a_kit_copied_with_mode_777_on_a_normal_disk_installs(host: Host):
     assert (rc, host.code()) == (0, "new"), log
     rc, log = host.site("rollback")
     assert (rc, host.code()) == (0, "old"), log
+
+
+def test_a_backup_is_on_the_disk_before_it_counts_as_complete(host: Host, tmp_path: pathlib.Path):
+    seen = tmp_path / "synced"
+    _command(
+        tmp_path / "bin", "sync",
+        f'#!/bin/bash\n(shopt -s nullglob; echo "$(cd {host.kit}/backups && echo */code/main.py */COMPLETE */IN_PROGRESS) | $*") >> {seen}\n',
+    )
+    host.env["PATH"] = f"{tmp_path / 'bin'}:{host.env['PATH']}"
+    rc, log = host.site("apply")
+    assert rc == 0, log
+    first, *_, last = seen.read_text().splitlines()
+    assert "code/main.py" in first and "COMPLETE" not in first, seen.read_text()
+    assert "IN_PROGRESS" in last and str(host.app) in last, seen.read_text()  # the new code, before the update counts as done

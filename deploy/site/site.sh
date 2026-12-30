@@ -520,6 +520,12 @@ keeps_modes() {  # a USB stick or a shared drive can show every file as writable
   [ "${KIT##*/}" != kit ] || folder="${KIT%/kit}"
   PROBLEM="this folder is on a disk that keeps no file permissions (a USB stick or a shared drive). Copy it to your home folder and run it there: cp -r '$folder' ~/ && cd ~/'${folder##*/}'"; return 1
 }
+to_disk() {  # a power cut must not leave a marker on the disk without the files it stands for. Best effort: it never stops anything
+  local p limit=""; command -v sync >/dev/null || return 0
+  ! command -v timeout >/dev/null || limit="timeout 120"
+  for p in "$@"; do $limit sync -f "$p" 2>/dev/null || $limit sync 2>/dev/null; done
+  return 0
+}
 verify_kit() {
   [ -f "$KIT/code.tar" ] && [ -f "$KIT/SHA256SUMS" ] || { PROBLEM="kit is incomplete (code.tar or SHA256SUMS missing). Copy the whole folder again."; return 1; }
   [ "$INSTALL_KIND" != native ] || keeps_modes || return 1
@@ -963,6 +969,11 @@ gpu_package_step() {  # $1 backup of the code before the update. Fails only when
   gpu_skip "$GPU_PKG_FAIL${PKG_NOT_EXACT:+; $PKG_NOT_EXACT}"
 }
 
+settle() {  # what is in the API's folder now is final: the backup in $B is no longer half of an update
+  if [ "$INSTALL_KIND" = native ]; then to_disk "$APPDIR"; fi
+  rm -f "$B/IN_PROGRESS"
+}
+
 DISK_PROBLEM=""
 backup_space() {  # sets DISK_PROBLEM when the kit's disk cannot hold a backup of the running code
   local need_kb free_kb
@@ -1402,7 +1413,7 @@ if [ "$MODE" = rollback ]; then
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B"
   restore_backup "$B" || changed "could not copy the whole backup back; run: $ME rollback again"
-  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"
+  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; settle
     [ -z "$PKG_NOT_EXACT" ] || changed "the old code is back and the API is running, but $PKG_NOT_EXACT"
     keep_note; exit 0
   fi
@@ -1431,13 +1442,13 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
   fi
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
   restore_backup "$P" && wait_healthy "$HEALTH_WAIT" || changed "could not restore the interrupted update's backup; run: $ME rollback"
-  rm -f "$M"; ok "old code restored and healthy"
+  B="$P"; settle; ok "old code restored and healthy"
 done
 running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
 fail() {
   bad "$1"
   say "  >>> putting the old code back automatically"
-  restore_backup "$B" && wait_healthy "$HEALTH_WAIT" && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
+  restore_backup "$B" && wait_healthy "$HEALTH_WAIT" && { settle; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
   say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: $ME rollback ; then bring back this log and ask Claude"; exit 1
 }
 backup_failed() { rm -rf "$B"; die "$1"; }
@@ -1457,8 +1468,10 @@ make_backup() {
   [ -s "$B/code/main.py" ] || backup_failed "backup is empty"
   asowner 'stat -c "%u:%g %a" .' > "$B/app_mode" 2>/dev/null || true
   printf '%s\n' "$CODE" > "$B/from"
+  to_disk "$B"
   : > "$B/COMPLETE"
   : > "$B/IN_PROGRESS"
+  to_disk "$B"
   ok "backup of running code: $B"
 }
 gpu_package_report
@@ -1473,7 +1486,7 @@ if [ "$running" = "$VERSION" ]; then
     elif [ "$INSTALL_KIND" = native ]; then refresh_launch "$B" || die "could not record how the API runs now"
     fi
     gpu_package_step "$B" || fail "the API did not come back in order after the GPU package was undone"
-    rm -f "$B/IN_PROGRESS"; fpo_report
+    settle; fpo_report
   else
     say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."
     if [ "$GPU_PKG" != none ] && health >/dev/null; then smoke && fpo_report; fi
@@ -1531,7 +1544,7 @@ printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_versio
 if [ "$INSTALL_KIND" = docker ]; then docker cp "$B/new_version" "$CONTAINER_ID:$APPDIR/DEPLOYED_VERSION"; else cp "$B/new_version" "$APPDIR/DEPLOYED_VERSION"; fi \
   && fix_owner || fail "could not record the installed version"
 gpu_package_step "$B" || fail "the API did not come back in order after the GPU package was undone"
-rm -f "$B/IN_PROGRESS"
+settle
 fpo_report
 if [ -n "${SET_RESTART:-}" ] && [ "$INSTALL_KIND" = docker ]; then
   if docker update --restart unless-stopped "$CONTAINER_ID" >/dev/null; then ok "Docker will now start it again after a reboot (restart policy unless-stopped)"
