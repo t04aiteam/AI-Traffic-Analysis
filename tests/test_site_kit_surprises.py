@@ -559,3 +559,98 @@ def test_start_does_not_start_half_an_update(host: Host):
     host.kill_api()
     rc, out = _run(host, "start")
     assert rc == 1 and host.code() == "down" and re.search(r"To finish it: bash \S*site\.sh apply", out), out
+
+
+CRONTAB = """#!/bin/bash
+case "$1" in -l) cat "$HOME/tab" 2>/dev/null ;; -) cat > "$HOME/tab.new"; mv "$HOME/tab.new" "$HOME/tab" ;; esac
+"""
+
+
+@pytest.fixture
+def cron(host: Host, tmp_path: pathlib.Path):
+    """A server where cron runs; option 1 of the plan is then the start at boot by crontab.
+
+    Args:
+        host: the host.
+        tmp_path: pytest temp dir.
+
+    Yields:
+        The crontab file.
+    """
+    _command(tmp_path / "bin", "crontab", CRONTAB)
+    shutil.copy(shutil.which("sleep"), tmp_path / "bin" / "cron")
+    daemon = subprocess.Popen([tmp_path / "bin" / "cron", "600"])
+    host.env["PATH"] = f"{tmp_path / 'bin'}:{host.env['PATH']}"
+    yield tmp_path / "tab"
+    daemon.kill()
+    daemon.wait()
+
+
+def _pick_1_and_drop(h: Host) -> str:
+    """Picks the recommended option, and closes the SSH session as soon as the backup is made.
+
+    Args:
+        h: the host.
+
+    Returns:
+        The log of the update, once it has ended.
+    """
+    env = {k: v for k, v in h.env.items() if k != "SITE_DETACHED"}
+    ssh = subprocess.Popen(
+        ["bash", h.kit / "site.sh"], env={**env, "CHOICE": "1"}, start_new_session=True,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    deadline = time.time() + 60
+    log = ""
+    while "backup of running code" not in log:
+        assert time.time() < deadline, log
+        time.sleep(0.05)
+        log = "".join(p.read_text() for p in (h.kit / "logs").glob("apply-*.log"))
+    os.killpg(ssh.pid, signal.SIGHUP)
+    ssh.wait()
+    while not list((h.kit / "logs").glob("apply-*.rc")):
+        assert time.time() < deadline
+        time.sleep(0.1)
+    (log_file,) = (h.kit / "logs").glob("apply-*.log")
+    return log_file.read_text()
+
+
+def test_a_dropped_session_does_not_lose_the_chosen_crontab_start(host: Host, cron: pathlib.Path):
+    log = _pick_1_and_drop(host)
+    assert ">>> DONE" in log and "start again after a reboot" in log, log
+    (line,) = cron.read_text().splitlines()
+    assert line.startswith("@reboot bash ") and str(host.app) in line
+    host.kill_api()
+    booted = subprocess.Popen(line.removeprefix("@reboot "), shell=True, env={"PATH": os.environ["PATH"]})
+    deadline = time.time() + 20
+    while host.code() != "new" and time.time() < deadline:
+        time.sleep(0.2)
+    assert host.code() == "new"
+    host.kill_api()
+    booted.wait()
+
+
+def test_a_dropped_session_says_that_the_chosen_service_is_still_missing(host: Host, tmp_path: pathlib.Path):
+    site = host.kit / "site.sh"
+    text = site.read_text()
+    first = '  [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'
+    assert text.count(first) == 1
+    site.write_text(text.replace(first, "  true ||"))  # a container has no systemd; nothing is installed in this test
+    host.seal()
+    _command(tmp_path / "bin", "systemctl", "#!/bin/sh\nexit 1\n")
+    _command(tmp_path / "bin", "sudo", "#!/bin/sh\nexit 1\n")
+    host.env["PATH"] = f"{tmp_path / 'bin'}:{host.env['PATH']}"
+    log = _pick_1_and_drop(host)
+    assert ">>> DONE" in log, log
+    command = r">>> START AT BOOT IS NOT SET UP YET.*: BOOT_HOW=systemd bash \S*site\.sh boot"
+    assert re.search(command, log), log
+    for mode in ("status", "check"):
+        rc, out = _run(host, mode)
+        assert rc == 0 and re.search(command, out), out
+
+
+def test_an_update_whose_crontab_line_is_refused_is_still_done(host: Host, cron: pathlib.Path, tmp_path: pathlib.Path):
+    _command(tmp_path / "bin", "crontab", '#!/bin/sh\n[ "$1" = -l ]\n')
+    log = _pick_1_and_drop(host)
+    assert ">>> DONE" in log and host.code() == "new", log
+    assert ">>> START AT BOOT IS NOT SET UP YET" in log, log

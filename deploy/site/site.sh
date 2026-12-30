@@ -1287,6 +1287,22 @@ SH
   grep -qF "$BOOT_MARK $APPDIR" <<<"$(crontab -l 2>/dev/null)" || { PROBLEM="the @reboot line did not stick in crontab"; return 1; }
 }
 
+# The start at boot that the operator picked, until it is set up. The update runs on when the SSH session drops, but
+# a service needs sudo and so a terminal: without this file nobody would know that the step is missing.
+BOOT_WANTED="$KIT/boot-wanted"
+boot_step() {  # in the background part, after a good update
+  [ "$INSTALL_KIND" = native ] && [ -n "${BOOT_HOW:-}" ] || return 0
+  printf '%s\n' "$BOOT_HOW" > "$BOOT_WANTED"
+  [ "$BOOT_HOW" = cron ] || return 0
+  if install_boot; then rm -f "$BOOT_WANTED"; boot_cron_done; else say "  [WARN] the start at boot could not be set up: $PROBLEM"; fi
+}
+boot_cron_done() { ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"; }
+boot_missing() {  # says what is left to do. Never a reason to stop
+  local how; how="$(head -1 "$BOOT_WANTED" 2>/dev/null)"
+  case "$how" in systemd|cron|enable) ;; *) return 0 ;; esac
+  say ">>> START AT BOOT IS NOT SET UP YET: after a reboot the API stays down. ${1:-Set it up with}: BOOT_HOW=$how $ME boot"
+}
+
 SVC="traffic-ai-api.service"; UNITF="${SITE_UNIT_FILE:-/etc/systemd/system/$SVC}"
 SUDO="sudo"; [ "$(id -u)" = 0 ] && SUDO=""
 systemd_ready() {
@@ -1406,6 +1422,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   earlier="$(earlier_kit)"
   [ -z "$earlier" ] || say "  [NOTE] Do not delete, move or rename $earlier: the API writes its log there, and it holds the backup of older code"
   reboot_report
+  [ "$REBOOT_OK" = 1 ] || boot_missing
   gpu_lock_report
   cuda_report
   last_backup="$(latest_backup)"
@@ -1510,7 +1527,8 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   tgt=(); [ "$INSTALL_KIND" = docker ] && tgt=(CONTAINER="$CONTAINER_NAME")
   bh=""; for a in "$@"; do case "$a" in BOOT_HOW=*) bh="${a#BOOT_HOW=}" ;; esac; done
   if [ "$sub" = apply ] && [ -n "$bh" ]; then
-    env ${tgt[@]+"${tgt[@]}"} PORT="$PORT" bash "$0" apply || exit $?
+    env ${tgt[@]+"${tgt[@]}"} PORT="$PORT" BOOT_HOW="$bh" bash "$0" apply || exit $?
+    [ -f "$BOOT_WANTED" ] || exit 0
     exec env BOOT_HOW="$bh" PORT="$PORT" bash "$0" boot
   fi
   exec env ${tgt[@]+"${tgt[@]}"} "$@" PORT="$PORT" bash "$0" "$sub"
@@ -1525,6 +1543,7 @@ fi
 if [ "$MODE" = status ]; then
   need_api
   inapp sh -c "cat DEPLOYED_VERSION 2>/dev/null || echo 'deployed version: unknown (not installed by this kit)'"
+  boot_missing
   if body="$(health)"; then ok "health: $body"; else bad "health: $body"; exit 1; fi
   exit 0
 fi
@@ -1574,7 +1593,7 @@ if [ "$MODE" = boot ]; then
   case "${BOOT_HOW:-cron}" in
     cron)
       install_boot || die "$PROBLEM"
-      ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"
+      boot_cron_done
       crontab -l | grep -F "$BOOT_MARK" | redact | sed 's/^/    /' ;;
     systemd)
       install_systemd || die "$PROBLEM"
@@ -1585,6 +1604,7 @@ if [ "$MODE" = boot ]; then
       ok "systemd will start $UNIT after a reboot" ;;
     *) die "BOOT_HOW must be systemd, cron or enable" ;;
   esac
+  rm -f "$BOOT_WANTED"
   exit 0
 fi
 
@@ -1735,10 +1755,12 @@ if [ -n "${SET_RESTART:-}" ] && [ "$INSTALL_KIND" = docker ]; then
   if docker update --restart unless-stopped "$CONTAINER_ID" >/dev/null; then ok "Docker will now start it again after a reboot (restart policy unless-stopped)"
   else bad "could not set the restart policy (the update itself is fine)"; fi
 fi
+boot_step
 say ""
 say ">>> DONE. Running: $VERSION"
 carry_done
 test_result
 gpu_result
+boot_missing "The window you started this from does it next. If that window is gone, run"
 say "    Undo any time with: $ME rollback"
 keep_note
