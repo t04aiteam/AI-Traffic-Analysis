@@ -3,9 +3,10 @@
 #
 #   bash deploy/carry/build.sh <base> [<head>]     # <head> defaults to HEAD
 #
-# The kit also carries the files of the one wheel named in wheel.conf (286 MB). It is downloaded once
-# into .cache/wheels/ (or CARRY_WHEELS), checked against its pinned sha256, and never committed;
-# pack_wheel.sh checks what is in it and makes the tar the kit ships.
+# The kit also carries the files of each wheel in WHEELS (carry.conf; wheel-<name>.conf pins it): 497 MB for both.
+# A wheel is downloaded once into .cache/wheels/ (or CARRY_WHEELS), checked against its pinned sha256, and never
+# committed; pack_wheel.sh checks what is in it and makes the tar the kit ships. On site only the one that fits
+# the API's python is installed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -31,17 +32,21 @@ logs="${CARRY_LOGS:-deploy/carry/logs}"
 blog="$logs/$name.build.log"
 [ ! -e "$out" ] || die "$out already exists; never overwriting a carry (it may be on its way to the site)"
 
-wheel_file="${CARRY_WHEEL_CONF:-deploy/carry/wheel.conf}"
-wheel_conf() { sed -n "s/^$1=//p" "$wheel_file" | head -1; }
-wheel="$(wheel_conf WHEEL)"
+wheel_names="$(sed -n 's/^WHEELS="\(.*\)"/\1/p' deploy/carry/carry.conf)"
+[ -n "$wheel_names" ] || die "carry.conf names no WHEELS"
+wheel_file() { echo "${CARRY_WHEEL_CONFS:-deploy/carry}/wheel-$1.conf"; }
+wheel_conf() { sed -n "s/^$2=//p" "$(wheel_file "$1")" | head -1; }
 wheels="${CARRY_WHEELS:-.cache/wheels}"
-wheel_ok() { [ -f "$1" ] && [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$(wheel_conf WHEEL_SHA256)" ]; }
-if ! wheel_ok "$wheels/$wheel"; then
+wheel_ok() { [ -f "$2" ] && [ "$(shasum -a 256 "$2" | cut -d' ' -f1)" = "$(wheel_conf "$1" WHEEL_SHA256)" ]; }
+for w in $wheel_names; do
+  wheel="$(wheel_conf "$w" WHEEL)"
+  [ -n "$wheel" ] || die "$(wheel_file "$w") names no WHEEL"
+  if wheel_ok "$w" "$wheels/$wheel"; then continue; fi
   mkdir -p "$wheels"; rm -f "$wheels/$wheel" "$wheels/$wheel.part"
-  curl -fsSL -o "$wheels/$wheel.part" "$(wheel_conf WHEEL_URL)" || die "could not download $wheel"
-  wheel_ok "$wheels/$wheel.part" || { rm -f "$wheels/$wheel.part"; die "the downloaded $wheel does not match its pinned sha256"; }
+  curl -fsSL -o "$wheels/$wheel.part" "$(wheel_conf "$w" WHEEL_URL)" || die "could not download $wheel"
+  wheel_ok "$w" "$wheels/$wheel.part" || { rm -f "$wheels/$wheel.part"; die "the downloaded $wheel does not match its pinned sha256"; }
   mv "$wheels/$wheel.part" "$wheels/$wheel"
-fi
+done
 mkdir -p "$kit" "$logs"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/carry.XXXXXX")"; trap 'rm -rf "$stage"' EXIT
 : > "$blog"
@@ -65,7 +70,11 @@ ver_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | he
 # Packages the code runs without: a site that lacks one gets the carry, and the log says what it loses.
 degraded_without() {
   case "$1" in
-    onnxruntime-gpu) echo "kit/wheels/ carries the files of $wheel; apply installs them only when the API lacks CUDA support and has Python $(wheel_conf NEEDS_PYTHON), CUDA $(wheel_conf NEEDS_CUDA) and glibc $(wheel_conf NEEDS_GLIBC) or newer; otherwise fast-plate-ocr stays on the CPU" ;;
+    onnxruntime-gpu)
+      local w
+      printf 'kit/wheels/ carries its files:'
+      for w in $wheel_names; do printf ' %s (Python %s, CUDA %s, glibc %s or newer);' "$(wheel_conf "$w" WHEEL)" "$(wheel_conf "$w" NEEDS_PYTHON)" "$(wheel_conf "$w" NEEDS_CUDA)" "$(wheel_conf "$w" NEEDS_GLIBC)"; done
+      echo " apply installs one only when the API lacks CUDA support and it fits; otherwise fast-plate-ocr stays on the CPU" ;;
     *) return 1 ;;
   esac
 }
@@ -117,20 +126,22 @@ chmod -R u=rwX,go=rX "$stage/code"   # mktemp dirs are 700; the app user in the 
 # No macOS ._* files or xattrs: docker cp would unpack them as junk.
 COPYFILE_DISABLE=1 tar --no-xattrs --format ustar -cf "$kit/code.tar" -C "$stage/code" .
 command cp -f deploy/site/site.sh "$kit/site.sh"
-command cp -f deploy/site/identify_commit.py deploy/site/gpu_package.py "$kit/"
+command cp -f deploy/site/identify_commit.py deploy/site/gpu_package.py deploy/site/gpu_trial.py deploy/site/gpu_swap.py "$kit/"
 mkdir "$kit/wheels"
-command cp -f "$wheel_file" "$kit/wheels/wheel.conf"
-package="$(wheel_conf PACKAGE)"
-packed="$(bash deploy/carry/pack_wheel.sh "$wheels/$wheel" "$kit/wheels/$package")" || die "no package made from $wheel (above)"
+for w in $wheel_names; do
+  command cp -f "$(wheel_file "$w")" "$kit/wheels/$w.conf"
+  wheel="$(wheel_conf "$w" WHEEL)"; package="$(wheel_conf "$w" PACKAGE)"
+  packed="$(bash deploy/carry/pack_wheel.sh "$wheels/$wheel" "$kit/wheels/$package")" || die "no package made from $wheel (above)"
+  log "wheel: $wheel ($(wheel_conf "$w" WHEEL_SHA256))"
+  log "package: $packed ($(shasum -a 256 "$kit/wheels/$package" | cut -d' ' -f1))"
+done
 command cp -f deploy/carry/run.sh "$kit/run.sh"
 printf '%s %s %s\n' "$head" "$(git log -1 --format=%cs "$head")" "$(git log -1 --format=%s "$head")" > "$kit/VERSION"
 printf 'traffic-ai %s -> %s\n' "$base" "$head" > "$kit/CARRY"
-! grep -l $'\r' "$kit/site.sh" "$kit/run.sh" "$kit"/*.py "$kit/wheels/wheel.conf" || die "CRLF line endings in the scripts"
+! grep -l $'\r' "$kit/site.sh" "$kit/run.sh" "$kit"/*.py "$kit/wheels"/*.conf || die "CRLF line endings in the scripts"
 (cd "$kit" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort | xargs shasum -a 256) > "$out/SHA256SUMS.new"
 command mv -f "$out/SHA256SUMS.new" "$kit/SHA256SUMS"
 (cd "$kit" && shasum -a 256 -c --quiet SHA256SUMS)
 log "kit id $(shasum -a 256 "$kit/SHA256SUMS" | cut -d' ' -f1)"
-log "wheel: $wheel ($(wheel_conf WHEEL_SHA256))"
-log "package: $packed ($(shasum -a 256 "$kit/wheels/$package" | cut -d' ' -f1))"
 log "kit: $kit ($(du -sk "$kit" | cut -f1) KB)"
 tar -tf "$kit/code.tar" | grep -v '/$' | sed 's/^/  /' | tee -a "$blog"

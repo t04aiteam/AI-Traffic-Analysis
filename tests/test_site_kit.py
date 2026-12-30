@@ -1597,12 +1597,12 @@ def test_backup_made_under_umask_002_restarts_the_api(tmp_path: pathlib.Path):
         port = s.getsockname()[1]
     api = subprocess.Popen([sys.executable, "main.py", str(port)], cwd=app)
     names = ("say", "ok", "listen_inodes", "port_busy", "listen_pids", "spec_ok", "save_launch",
-             "restart_native", "inapp", "get_file", "backup_failed", "make_backup")
+             "session_pids", "end_session", "restart_native", "inapp", "get_file", "backup_failed", "make_backup")
     script = (
         "umask 002\n"
         + "".join(_function(n) for n in names)
         + 'die() { echo "DIED: $*"; exit 1; }\n'
-        + f'KIT="{kit}"; APPDIR="{app}"; PORT={port}; TS=20261230-090732; MODE=apply; WROTE=0; UNIT=""\n'
+        + f'KIT="{kit}"; APPDIR="{app}"; PORT={port}; HEALTH_WAIT=30; TS=20261230-090732; MODE=apply; WROTE=0; UNIT=""\n'
         + f'INSTALL_KIND=native; INSTALL_OWNER="native:{app}"; INSTALL_OWNER_ID="native:{app}"\n'
         + f'APP_PID={api.pid}; APP_UID="$(id -u)"; PY="{sys.executable}"; CODE=base\n'
         + 'i=0; while ! port_busy && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done\n'

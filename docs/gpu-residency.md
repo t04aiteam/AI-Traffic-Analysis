@@ -56,9 +56,17 @@ or later); the Docker image is Python 3.10 with CUDA 12.6, where pip picks 1.23.
 CUDA session cannot start, ONNX Runtime uses the CPU. The service then logs one warning and
 `GET /health` reports `fpo_device: "cpu"` with `fpo_cpu_fallback: true`.
 
-The c09 carry brings that wheel and installs it only when the image lacks CUDA support and fits it
-(`deploy/carry/README.md`, "GPU package"). It lives in the container, like the code: re-creating the
-container loses both.
+The c09 carry brings two packages for Python 3.12: 1.27.0 for CUDA 13 and 1.26.0 for CUDA 12. The site kit
+takes the one for torch's CUDA version, only when the API lacks CUDA support, and only when it fits the
+API's Python and glibc. 1.27 finds the CUDA libraries that torch has loaded, so torch must be imported
+first (`utils/traffic_analysis.py` does; a test holds it). When the API is a plain program, the package first
+reads a test plate on the GPU next to the running API and is then swapped in by renaming folders; `rollback`
+gives back the same files (`deploy/site/README.md`, "GPU package"). The CUDA 12.6 Docker image has
+Python 3.10, which neither package fits: it stays as it is. A list of providers that names CUDA proves
+nothing; `fpo_device: "cuda:N"` in `/health` after a plate read does.
+
+Before it loads on the GPU, the plate reader asks for 200 MiB of free memory: 102 MiB measured, padded like
+every other model (`utils/gpu_admission.py`). The old entry, 50 MiB, was below what it takes.
 
 ## Historical measurements with per-model unloading only
 

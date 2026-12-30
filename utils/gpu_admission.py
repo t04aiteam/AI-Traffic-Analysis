@@ -41,8 +41,8 @@ MEASURED_OVER_CONTEXT_MIB: Mapping[str, int] = {
     "ocr_paddle": 406,
     "dual_ppocr": 406,
     "deepsort_reid": 186,
-    "ocr_fpo": 50,
-    "dual_fpo": 50,
+    "ocr_fpo": 102,
+    "dual_fpo": 102,
 }
 SAFETY_MARGIN = 1.5
 ROUND_UP_TO_MIB = 50
