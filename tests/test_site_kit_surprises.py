@@ -68,3 +68,80 @@ def test_apply_finishes_an_update_that_was_cut_off_by_a_reboot(host: Host):
     host.kill_api()
     rc, log = host.site("apply")
     assert (rc, host.code()) == (0, "new") and ">>> DONE" in log, log
+
+
+# systemd with our service: starts main.py, and again 1 s after each end. `systemctl` reads what it writes.
+SYSTEMD = """cd "$1"; trap 'kill "$pid"; exit' TERM
+while :; do
+  "$2" main.py "$3" & pid=$!; echo "$pid" > "$4/main-pid"; echo active > "$4/state"
+  wait "$pid"; echo 0 > "$4/main-pid"; echo activating > "$4/state"; sleep 1
+done
+"""
+SYSTEMCTL = """#!/bin/bash
+case "$1" in
+  is-active) cat "$SYSTEMD_STATE/state" ;;
+  show) case "$*" in *MainPID*) cat "$SYSTEMD_STATE/main-pid" ;; *Restart*) echo always ;; esac ;;
+  is-enabled) echo enabled ;;
+esac
+"""
+
+
+def _command(folder: pathlib.Path, name: str, text: str) -> None:
+    """Adds a stand-in command.
+
+    Args:
+        folder: a folder of the PATH; made when missing.
+        name: the command.
+        text: the script.
+    """
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text(text)
+    (folder / name).chmod(0o755)
+
+
+def _our_service(h: Host, tmp_path: pathlib.Path) -> pathlib.Path:
+    """Makes the kit see its own systemd service.
+
+    Args:
+        h: the host.
+        tmp_path: pytest temp dir.
+
+    Returns:
+        The folder with the service's state.
+    """
+    state = tmp_path / "systemd"
+    state.mkdir()
+    (state / "main-pid").write_text("0")
+    unit = tmp_path / "traffic-ai-api.service"
+    unit.write_text(f"# Written by the traffic-ai site kit\nWorkingDirectory={h.app}\n")
+    _command(tmp_path / "bin", "systemctl", SYSTEMCTL)
+    h.env.update(
+        SITE_UNIT_FILE=str(unit), SYSTEMD_STATE=str(state), PATH=f"{tmp_path / 'bin'}:{h.env['PATH']}"
+    )
+    return state
+
+
+def test_rollback_leaves_one_api_when_systemd_keeps_restarting_a_broken_one(host: Host, tmp_path: pathlib.Path):
+    assert host.site("apply")[0] == 0
+    host.kill_api()
+    (host.app / "utils" / "traffic_analysis.py").write_text("raise SystemExit(1)\n")
+    state = _our_service(host, tmp_path)
+    systemd = subprocess.Popen(["bash", "-c", SYSTEMD, "systemd", host.app, host.python, str(host.port), state], env=host.env)
+    try:
+        rc, log = host.site("rollback")
+        time.sleep(3)
+        assert (rc, host.code()) == (0, "old"), log
+        assert host.pids() == [int((state / "main-pid").read_text())], log
+    finally:
+        systemd.terminate()
+        systemd.wait()
+
+
+def test_rollback_starts_the_api_itself_when_our_service_was_stopped(host: Host, tmp_path: pathlib.Path):
+    assert host.site("apply")[0] == 0
+    host.kill_api()
+    (_our_service(host, tmp_path) / "state").write_text("inactive")
+    (record,) = (host.kit / "backups").glob("*/launch.unit")
+    record.write_text("traffic-ai-api.service")
+    rc, log = host.site("rollback")
+    assert (rc, host.code()) == (0, "old"), log

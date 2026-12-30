@@ -331,6 +331,11 @@ spec_ok() {
   [ "$(id -u)" = "$(cat "$d/launch.uid")" ] || { PROBLEM="that backup was made by user $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || cat "$d/launch.uid"). Re-run as that user: sudo -u $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || echo "#$(cat "$d/launch.uid")") $ME $MODE"; return 1; }
 }
 
+unit_now() {  # the record may be older than the service, or the service may be stopped or gone since
+  if [ -z "$UNIT" ] && grep -q "traffic-ai site kit" "$UNITF" 2>/dev/null && grep -qxF "WorkingDirectory=$APPDIR" "$UNITF"; then UNIT="$SVC"; fi
+  [ -n "$UNIT" ] || return 0
+  case "$(systemctl is-active "$UNIT" 2>/dev/null)" in inactive|failed|deactivating|unknown) UNIT="" ;; esac
+}
 adopt_native_backup() {
   local b="$1" o; o="$(cat "$b/container" 2>/dev/null)"
   case "$o" in native:*) ;; *) return 1 ;; esac
@@ -340,6 +345,7 @@ adopt_native_backup() {
   [ -O "${o#native:}" ] || die "the folder recorded in $b (${o#native:}) is not owned by you"
   INSTALL_KIND=native; APPDIR="${o#native:}"; INSTALL_OWNER="$o"; INSTALL_OWNER_ID="$o"; PY="$(cat "$b/launch.py")"; UNIT="$(cat "$b/launch.unit" 2>/dev/null)"; APP_PID=""; INNER_PORT="$PORT"
   APP_UID="$(id -u)"  # spec_ok: this user made the record
+  unit_now
   say "  the API is not running; using the folder recorded in $b: $APPDIR"
 }
 
@@ -1080,7 +1086,7 @@ SH
   grep -qF "$BOOT_MARK $APPDIR" <<<"$(crontab -l 2>/dev/null)" || { PROBLEM="the @reboot line did not stick in crontab"; return 1; }
 }
 
-SVC="traffic-ai-api.service"; UNITF="/etc/systemd/system/$SVC"
+SVC="traffic-ai-api.service"; UNITF="${SITE_UNIT_FILE:-/etc/systemd/system/$SVC}"
 SUDO="sudo"; [ "$(id -u)" = 0 ] && SUDO=""
 systemd_ready() {
   [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || { PROBLEM="this server does not run systemd"; return 1; }
