@@ -545,7 +545,7 @@ save_launch() {
   printf '%s' "$APP_UID" > "$1/launch.uid"
   printf '%s' "$PY" > "$1/launch.py"; printf '%s' "$UNIT" > "$1/launch.unit"
   local out; out="$(readlink "/proc/$APP_PID/fd/1" 2>/dev/null)"
-  case "$out" in /*" (deleted)"|"") out="$KIT/logs/api-native.log" ;; /dev/*) out="$KIT/logs/api-native.log" ;; /*) ;; *) out="$KIT/logs/api-native.log" ;; esac
+  case "$out" in /*" (deleted)"|"") out="$KIT/logs/api-native.log" ;; /dev/*) out="$KIT/logs/api-native.log" ;; /*) [ -w "$out" ] || out="$KIT/logs/api-native.log" ;; *) out="$KIT/logs/api-native.log" ;; esac
   printf '%s' "$out" > "$1/launch.out"
   [ -s "$1/launch.argv" ] || return 1
 }
@@ -567,6 +567,8 @@ restart_native() {
     say "  systemd started it again ($UNIT): pid ${APP_PID:-?}"
     [ -n "$APP_PID" ]; return $?
   fi
+  # Before the stop: a start record this kit will not use must not cost the running API.
+  spec_ok "$spec" || { say "  $PROBLEM"; return 1; }
   pid="$(listen_pids | head -1)"
   if [ -n "$pid" ]; then
     WROTE=1
@@ -578,7 +580,6 @@ restart_native() {
     sleep 5
     if port_busy; then say "  something restarted the API by itself (pid $(listen_pids | head -1))"; APP_PID="$(listen_pids | head -1)"; return 0; fi
   fi
-  spec_ok "$spec" || { say "  $PROBLEM"; return 1; }
   local -a argv=() envv=()
   while IFS= read -r -d '' x; do argv+=("$x"); done < "$spec/launch.argv"
   while IFS= read -r -d '' x; do envv+=("$x"); done < "$spec/launch.env"
@@ -948,6 +949,7 @@ install_systemd() {
   ( umask 077; mkdir -p "$BOOT_DIR" ) && [ -O "$BOOT_DIR" ] || { PROBLEM="could not create $BOOT_DIR"; return 1; }
   ( umask 077; save_launch "$BOOT_DIR" ) || { PROBLEM="could not record how the API is started"; return 1; }
   case "$(cat "$BOOT_DIR/launch.out")" in "$KIT"/*) printf '%s' "$BOOT_DIR/api.log" > "$BOOT_DIR/launch.out" ;; esac
+  spec_ok "$BOOT_DIR" || return 1
   printf '%s' "$APPDIR" > "$BOOT_DIR/appdir"
   cat > "$BOOT_DIR/run.sh" <<'SH'
 #!/usr/bin/env bash
@@ -991,6 +993,7 @@ UNIT
   local pid x i; pid="$(listen_pids | head -1)"
   if [ -n "$pid" ]; then
     WROTE=1
+    trap '' HUP INT PIPE  # a dropped SSH session must not end this between the stop and the start
     for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
     i=0; while [ -d "/proc/$pid" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
     [ -d "/proc/$pid" ] && kill -KILL "$pid" 2>/dev/null
@@ -1269,10 +1272,12 @@ fail() {
 }
 backup_failed() { rm -rf "$B"; die "$1"; }
 make_backup() {
-  B="$KIT/backups/$TS"; mkdir -p "$B/code"
+  # c09 has umask 002, and spec_ok refuses a start record that the group can write.
+  B="$KIT/backups/$TS"; ( umask 022; mkdir -p "$B/code" ) || die "could not create $B"
   printf '%s' "$INSTALL_OWNER" > "$B/container"
   printf '%s' "$INSTALL_OWNER_ID" > "$B/container_id"
-  save_launch "$B" || backup_failed "could not record how the API was started"
+  ( umask 077; save_launch "$B" ) || backup_failed "could not record how the API was started"
+  [ "$INSTALL_KIND" != native ] || spec_ok "$B" || backup_failed "$PROBLEM"
   get_file "$APPDIR/main.py" "$B/code/main.py" && get_file "$APPDIR/utils" "$B/code/utils" \
     && { inapp test ! -d tracking || get_file "$APPDIR/tracking" "$B/code/tracking"; } \
     || backup_failed "could not back up the running code (disk full?)"
