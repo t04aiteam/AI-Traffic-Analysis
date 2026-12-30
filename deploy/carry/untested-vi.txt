@@ -1,9 +1,8 @@
-c09 chạy 6ec8b18: suy ra từ ngày commit; lệnh check xác nhận
-VRAM đỉnh của từng model trên L40 (box 222 chạy API bằng CPU)
-image c09 có Python 3.10 và CUDA 12: suy ra; lệnh check in ra cả hai
-image c09 có fast-plate-ocr: requirements không ghi; lệnh check cho biết
-fast-plate-ocr trên GPU với gói này: apply in ra fpo_device
-khóa GPU dùng chung với audio-api và chi-ban (cần mount -v)
-CUDA của image so với driver c09 (image trên box 222 chỉ có CPU)
-model rời GPU về 0 MiB trên L40: bash kit/run.sh probe
-gói python trên c09: box 222 có gói của f534a0d; apply thử import trước
+Vòng GPU cu12 (gói CUDA 12 trên card thật): apply in ra fpo_device
+Vòng GPU cu13 (gói CUDA 13 trên card thật): apply in ra fpo_device
+gói Python của AI-03 dùng CUDA nào: chưa log nào ghi; check in ra
+tốc độ và bộ nhớ đỉnh của từng model trên L40
+model rời L40 sau 60 giây rảnh: bash kit/run.sh probe
+sudo hỏi mật khẩu: lúc chạy thử sudo không hỏi
+tình huống lạ, rehearse.sh --full: API đã ngừng, khởi động chậm, đầy ổ
+kit chạy từ USB; mất điện vài giây sau khi sao lưu

@@ -1,0 +1,103 @@
+KIT_ID 58ed5e093c75c140b39f159a3020abab32eb979c92be354b5480148f295cc164
+BOX Darwin-arm64
+DATE 2026-12-31
+setup: Ubuntu 24.04.5 LTS, Python 3.12.3, user administrator (1000), umask 0002, round cpu, server systemd
+setup: 4b27a9a runs, pid 198, output in /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log (57 s)
+  check| == traffic-ai site kit: check  (2026-12-30 19:54:22)
+  check|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  check| 
+  check| == What I found
+  check|   [ OK ] the API runs as a plain program on this host: pid 198, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  check|     command: .venv/bin/python3 main.py
+  check|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  check|   [ OK ] kit files intact (checksums match, checked on host)
+  check|   running version: not installed by this kit before
+  check|   [ OK ] running code: 4b27a9a, which this update starts from
+  check|   [ OK ] API answers /health
+  check|   GPUs:
+  check|         nvidia-smi not available
+  check|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  check|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  check|   [ OK ] fast-plate-ocr imports
+  check|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  check|   Disk free for backups: overlay          39G   21G   18G  55% /
+  check|   [ OK ] disk space for the backup: 18015 MB free, needs about 20 MB
+  check|   Started at boot by crontab (@reboot):
+  check|     none for this user
+  check|   systemd services that look related:
+  check|     none
+  check|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  check|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  check| 
+  check| == Options
+  check|   1) Update to 2b6be63: back up the running code, install, test with an image, undo by itself on failure, and run it as a systemd service: starts after a reboot and restarts after a crash (asks for your sudo password)   <- recommended
+  check|   2) Update to 2b6be63: back up the running code, install, test with an image, undo by itself on failure, and start it after a reboot with a crontab @reboot line (no sudo; does not restart it after a crash)
+  check|   3) Update to 2b6be63: back up the running code, install, test with an image, undo by itself on failure only (after a reboot it stays down until someone starts it)
+  check|   4) Do nothing now
+  check| 
+  check| >>> RECOMMENDED: 1, because the update is safe, and today nothing starts the API after a reboot.
+  check| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh   (then pick 1)
+  check| 
+  check| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-195422.tar.gz
+GATE same as AI-03: ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+PASS check
+  (69 s since the start)
+  install| == traffic-ai site kit: apply  (2026-12-30 19:54:34)
+  install|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  install|   [ OK ] API: pid 198 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  install|   [ OK ] kit files intact (checksums match, checked on host)
+  install|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  install|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  install|   [ OK ] fast-plate-ocr imports
+  install|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  install|   [ OK ] running code: 4b27a9a, which this update starts from
+  install|   [ OK ] API healthy before update
+  install|   [ OK ] disk space for the backup: 18012 MB free, needs about 20 MB
+  install|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-195434
+  install|   [ OK ] new code imports cleanly with the API's python
+  install|   [ OK ] every file the update writes is writable
+  install|   installing and restarting the API ...
+  install|   /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-195434 can be changed by other users
+  install|   [FAIL] restarting the API failed
+  install|   >>> putting the old code back automatically
+  install|   /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-195434 can be changed by other users
+  install| >>> ROLLBACK DID NOT COME BACK HEALTHY. Run: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback ; then bring back this log and ask Claude
+  install| 
+  install| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-195433.tar.gz
+--- /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs/apply-20261230-195434.log
+  kit| == traffic-ai site kit: apply  (2026-12-30 19:54:34)
+  kit|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  kit|   [ OK ] API: pid 198 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  kit|   [ OK ] kit files intact (checksums match, checked on host)
+  kit|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  kit|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  kit|   [ OK ] fast-plate-ocr imports
+  kit|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  kit|   [ OK ] running code: 4b27a9a, which this update starts from
+  kit|   [ OK ] API healthy before update
+  kit|   [ OK ] disk space for the backup: 18012 MB free, needs about 20 MB
+  kit|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-195434
+  kit|   [ OK ] new code imports cleanly with the API's python
+  kit|   [ OK ] every file the update writes is writable
+  kit|   installing and restarting the API ...
+  kit|   /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-195434 can be changed by other users
+  kit|   [FAIL] restarting the API failed
+  kit|   >>> putting the old code back automatically
+  kit|   /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-195434 can be changed by other users
+  kit| >>> ROLLBACK DID NOT COME BACK HEALTHY. Run: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback ; then bring back this log and ask Claude
+--- the API's own output, last lines
+  api| INFO:     127.0.0.1:50278 - "GET /health HTTP/1.1" 200 OK
+  api| INFO:     Shutting down
+  api| INFO:     Waiting for application shutdown.
+  api| INFO:     Application shutdown complete.
+  api| INFO:     Finished server process [198]
+FAIL install: apply ended with an error; the API is down at the end (the kit said: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-195434 can be changed by other users [FAIL] restarting the API failed)
+UNTESTED gpu-trial-fails: not reached, because install failed
+UNTESTED health: not reached, because install failed
+UNTESTED probe-leaves-the-api-up: not reached, because install failed
+UNTESTED rollback: not reached, because install failed
+UNTESTED dropped-session: not reached, because install failed
+UNTESTED rerun: not reached, because install failed
+UNTESTED systemd-option: not reached, because install failed
+UNTESTED reboot: not reached, because install failed
+UNTESTED rollback-under-systemd: not reached, because install failed

@@ -1,132 +1,145 @@
 CẬP NHẬT TRAFFIC-AI @BASE@ -> @HEAD@ (đóng gói @DATE@)
 ==========================================================
+Dành cho một máy chủ: C09-SVR-AI-03. API ở đó là một chương trình thường
+do người dùng tự khởi động (không dùng Docker), cổng 7862, user
+administrator.
 
-DỪNG (STOP) nếu check báo code đang chạy không thuộc repo này (bị sửa
-trên máy chủ). Phiên bản khác của repo này vẫn được, xem bên dưới.
-Chạy "bash kit/run.sh check" và mang về kết quả cùng kit/logs/.
-Lệnh check cho biết code đang chạy. "running code: a29522e" là đúng:
-@BASE@ chỉ sửa tài liệu, code của nó là code của a29522e.
+DỪNG: không xóa, di chuyển hay đổi tên thư mục traffic-ai-update-... cũ
+nào trong thư mục home. API đang ghi log vào một thư mục đó, và một thư
+mục giữ bản sao lưu duy nhất của code đang chạy. Không chạy lại bản cũ.
 
 CẦN MANG THEO
-  @NAME@.zip        cập nhật (@SIZE@)
-  @NAME@.zip.sha256 mã kiểm tra
-  Gồm code, và một gói Python để fast-plate-ocr chạy được trên GPU.
+  @NAME@.zip        (@SIZE@)
+  @NAME@.zip.sha256
+  Giải nén trên Mac hoặc máy Windows, không giải nén trên máy chủ.
 
-TRƯỚC KHI ĐI
-  - Dự kiến máy chủ chạy traffic-ai @BASE@ (suy ra; hồ sơ site
-    2026-12-16). Lệnh check xác nhận.
-  - Đã chạy thử trên box @BOX@ ngày @REHEARSED@: cài, kiểm tra,
-    hoàn tác, chạy lại.
-  - Kiểm tra tại site (máy chạy thử không kiểm tra được):
-@PROBE_ITEMS@
-
-TẠI SITE (khoảng 15 phút, không cần internet)
-  1. Giải nén trên Mac hoặc máy Windows, không giải nén trên máy chủ.
-     Chép nguyên thư mục lên máy chủ (2 phút):
-       scp -r @NAME@ <user>@<server>:~/
-  2. Đăng nhập trực tiếp bằng user quản trị (không dùng su hay
-     sudo -u). API chạy trong Docker: nếu script báo Docker cần root,
-     chạy lệnh sudo mà nó in ra. Ngoài ra không dùng sudo.
-  3. Chạy lệnh. Script cho biết nó thấy gì và đề xuất một lựa chọn.
-     Chưa có gì thay đổi cho tới khi bạn chọn (5 phút):
+TẠI SITE (khoảng 20 phút, không cần internet)
+  1. Chép nguyên thư mục lên máy chủ:
+       scp -r @NAME@ administrator@<server>:~/
+  2. Đăng nhập bằng user administrator. Không bao giờ dùng su hay sudo cho
+     kit: khi cần, kit tự hỏi mật khẩu sudo.
+       ssh administrator@<server>
+  3. Chạy:
        cd ~/@NAME@
        bash kit/run.sh
-  4. Thành công khi gần cuối có dòng:
+  4. Script cho biết nó thấy gì và hỏi một con số. Nhấn Enter để chọn
+     phương án được đề xuất. (Nếu nó không đề xuất gì, Enter không thay
+     đổi gì.) Nhập mật khẩu khi sudo hỏi.
+  5. Chờ dòng này:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
-     Ngay phía trên có dòng cho biết fast-plate-ocr chạy ở đâu:
-       fpo_device=cuda:0 fpo_cpu_fallback=false   trên GPU
-       fpo_device=cpu fpo_cpu_fallback=true       trên CPU, chậm hơn
-  5. Nếu mất kết nối SSH, đăng nhập lại và chạy:
-       bash kit/run.sh status
-  6. Sau đó đo bộ nhớ GPU, khi không có request nào khác (3 phút):
+  6. Đo bộ nhớ GPU, khi không ai dùng API (4 phút):
+       cd ~/@NAME@
        bash kit/run.sh probe
+  7. Mang về file kết quả được in ở cuối:
+       kit/results-<host>-<time>.tar.gz
 
-GÓI GPU (kit/wheels/, ONNX Runtime có hỗ trợ CUDA)
-  fast-plate-ocr cần gói này để chạy trên GPU. Máy chủ không cần pip.
-  Lệnh check cho biết thuộc trường hợp nào; apply tự làm phần còn lại
-  sau khi cập nhật code xong:
-  - "already has CUDA support": không cài gì.
-  - "apply installs onnxruntime_gpu...": máy chủ chưa có. Gói cũ được
-    sao lưu, gói mới được đưa vào, API khởi động lại và đọc thử một ảnh.
-    Nếu có bước nào lỗi, gói cũ được trả lại và code mới vẫn giữ.
-  - "GPU package: not installed, because ...": gói không hợp với máy chủ
-    này. Code được cập nhật, fast-plate-ocr vẫn chạy trên CPU.
+BA LỆNH CẦN NHỚ (đều chạy được ngay sau khi đăng nhập lại)
+  START, khi API ngừng chạy, ví dụ sau khi máy khởi động lại:
+       cd ~/@NAME@
+       bash kit/run.sh start
+     Sau đó làm lại bước 3.
+  STATUS, để xem phiên bản và tình trạng:
+       cd ~/@NAME@
+       bash kit/run.sh status
+  UNDO, khi có lỗi sau bản cập nhật:
+       cd ~/@NAME@
+       bash kit/run.sh rollback
+     Lệnh này trả lại code cũ, gói cũ và khởi động API.
+
+NẾU MẤT KẾT NỐI SSH
+  Bản cập nhật vẫn tự chạy tiếp. Đăng nhập lại, chờ 5 phút, rồi làm
+  STATUS. Khi thấy phiên bản và "health", làm lại bước 3. Script làm
+  tiếp phần còn lại và kết thúc bằng dòng DONE hoặc ALREADY INSTALLED.
+
+GÓI GPU
+  fast-plate-ocr cần ONNX Runtime có hỗ trợ CUDA để chạy trên GPU.
+  Không phải gõ gì thêm. Kit có hai gói, cho CUDA 12 và CUDA 13, và tự
+  lấy gói hợp với torch của API. Kit đọc thử một biển số trên GPU trước,
+  trong lúc API vẫn chạy. Các dòng cuối cho biết:
+    >>> GPU PACKAGE INSTALLED: ...
+         tốt: fpo_device=cuda:0 fpo_cpu_fallback=false
+    >>> GPU PACKAGE NOT INSTALLED: <lý do>
+         không phải cập nhật lỗi. Code mới đang chạy, biển số được đọc
+         trên CPU như trước. Không cần hoàn tác. Nếu lý do là "the GPU
+         is busy now", lúc khác làm lại bước 3. Trường hợp
+         khác: mang file kết quả về.
+    >>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU: ...
+         API vẫn đọc biển số. Không cần hoàn tác; mang file kết quả về.
+  Sau này, "uv sync" hoặc "pip install" trong thư mục của API có thể làm
+  mất gói này. Khi đó làm lại bước 3.
+
+THƯ MỤC PHẢI GIỮ (không xóa, di chuyển hay đổi tên)
+  - thư mục này: nó giữ bản sao lưu mà rollback cần
+  - mọi thư mục traffic-ai-update-... cũ trong thư mục home
+  - .traffic-ai-onnx-<time> trong .venv của API, khi gói GPU đã được
+    cài: đó là gói cũ, rollback cần nó
 
 NẾU THẤY
+  Trước khi chạy lệnh mà kit in ra, luôn gõ:
+       cd ~/@NAME@
   "kit files are damaged"     chép lại thư mục (bước 1)
   ">>> STOPPED ... Nothing was changed"
-                              đọc lý do, làm theo lệnh được in ra, rồi
-                              chạy lại bước 3
+                              đọc lý do và chạy lệnh được in ra, rồi
+                              làm lại bước 3
+  "the API is not running"    làm START
+  "NO SAFE OPTION" kèm "the API was not found"
+                              nếu biết thư mục của API:
+                                cd ~/@NAME@
+                                APPDIR=<folder> bash kit/run.sh start
+                              rồi làm lại bước 3. Nếu không biết: không
+                              thay đổi gì, mang file kết quả về
+  "NO SAFE OPTION" vì lý do khác, "NO OPTION I CAN RECOMMEND"
+                              không thay đổi gì; mang file kết quả về
+  "Run it without sudo"       chạy lại đúng lệnh đó, bỏ sudo
+  "keeps no file permissions" kit đang chạy từ USB hoặc ổ dùng chung:
+                              chép thư mục vào thư mục home (bước 1) và
+                              làm bước 3 ở đó
+  ">>> NOT TESTED WITH AN IMAGE"
+                              GPU đang bận. Bản cập nhật vẫn giữ. Lúc
+                              khác chạy:
+                                cd ~/@NAME@
+                                bash kit/run.sh apply
+                              Lệnh này chỉ làm lại phần kiểm tra
+  ">>> START AT BOOT IS NOT SET UP YET"
+                              cập nhật đã xong. Chạy lệnh được in ra, nếu
+                              không API sẽ không tự chạy sau lần khởi
+                              động lại tới
   "ROLLED BACK"               bản cũ đã được khôi phục và đang chạy;
                               mang file kết quả về
   "ROLLBACK DID NOT COME BACK HEALTHY"
-                              API đang ngừng: chạy
-                              bash kit/run.sh rollback
-                              rồi mang kit/logs/ về
   "This step HAD changed the API"
-                              chạy bash kit/run.sh rollback, rồi mang
-                              kit/logs/ về
+                              làm UNDO
   "[WARN] running code: <commit>, not @BASE@"
-                              máy chủ chạy một phiên bản khác của repo;
-                              vẫn cập nhật được và DONE ghi commit đó.
-                              Ghi commit đó vào kit/notes.txt
-  ">>> GPU PACKAGE NOT INSTALLED"
-                              code đã cập nhật xong và gói cũ đã được
-                              trả lại; fast-plate-ocr chạy trên CPU.
-                              Mang file kết quả về
-  "fast-plate-ocr is not installed" hoặc "does not import"
-                              chưa thay đổi gì: thiếu nó thì không bản
-                              nào đọc được biển số. Mang file kết quả
-                              về và hỏi Claude
-  "not enough disk space"     giải phóng chỗ trong thư mục nó nêu, hoặc
-                              chép thư mục sang ổ lớn hơn. Nếu dòng đó
-                              nói về gói GPU thì chỉ bỏ qua gói này
-  "NO OPTION I CAN RECOMMEND" chọn "Do nothing"; mang file kết quả về
-  ">>> WAIT"                  apply hoặc rollback vẫn đang chạy (sau khi
-                              mất SSH): vài phút sau chạy lại
-                              bash kit/run.sh status
-  "NO SAFE OPTION"            không thay đổi gì; mang kit/logs/ về
-  "ALREADY INSTALLED"         không cần làm gì; nó cũng in >>> DONE
-  "NOTE GPU lock: not shared" bình thường, xem GIỚI HẠN bên dưới
-  Trường hợp khác: không tự xử lý. Mang kit/logs/ về.
+                              bình thường, vẫn cập nhật được
+  ">>> WAIT"                  bản cập nhật còn đang chạy, hoặc API đang
+                              khởi động: chờ 5 phút, rồi làm STATUS
+  "ALREADY INSTALLED"         không cần làm gì
+  Trường hợp khác: không tự xử lý. Mang file kết quả về.
+  Ghi điều gì bất thường vào kit/notes.txt; lệnh chạy sau đó sẽ đưa nó
+  vào file kết quả.
 
-HOÀN TÁC SAU NÀY (nếu có lỗi sau khi bạn đã về)
-  bash kit/run.sh rollback
-  Lệnh này trả lại code cũ và gói cũ (nếu apply đã thay gói đó).
-
-MANG VỀ
-  File kết quả được in ở cuối:
-    kit/results-<host>-<time>.tar.gz
-  Ghi điều gì bất thường vào kit/notes.txt; chạy "bash kit/run.sh
-  status" sau đó để đưa nó vào file kết quả.
+TRƯỚC KHI ĐI
+  - Đã chạy thử trên box @BOX@ ngày @REHEARSED@ với một bản mô phỏng
+    AI-03 (Ubuntu 24.04, Python 3.12, chương trình thường): cập nhật,
+    hoàn tác, mất SSH, bị ngắt giữa chừng, dịch vụ systemd, khởi động lại.
+  - Kiểm tra tại site (lúc chạy thử không kiểm tra được):
+@PROBE_ITEMS@
 
 THAY ĐỔI GÌ
-  Thay:  main.py, utils/, các file .py của tracking/ và
-         scripts/gpu_residency_probe.py trong /app của container;
-         thêm runtime.env và DEPLOYED_VERSION
-  Sao lưu: main.py, utils/, tracking/ (gồm weights, khoảng 60 MB) vào
-         kit/backups/ trước; dừng nếu ổ đĩa không đủ chỗ
-         (trừ script probe: nó ở lại sau rollback, không được dùng)
-  Có thể thay: gói onnxruntime trong Python của container, chỉ trong
-         trường hợp nêu trên. Gói cũ được chép vào kit/backups/ trước
-         (50 đến 500 MB). Cần 600 MB đến 1,1 GB trống ở nơi Docker
-         lưu container. Không gói nào khác bị thay đổi
-  Giữ:   image, weights, volume, tham số chạy, cấu hình container
-         (lựa chọn có ghi "docker update --restart" còn đặt restart
-         policy thành unless-stopped; rollback giữ nguyên thiết lập đó)
-  Sau đó: model rời GPU sau 60 giây rảnh, nên request đầu tiên sau
-         khi nghỉ phải chờ nạp model (37 giây trên box 222)
+  Thay:    main.py, utils/, các file .py của tracking/ và
+           scripts/gpu_residency_probe.py trong thư mục của API;
+           thêm runtime.env và DEPLOYED_VERSION
+  Thêm:    dịch vụ systemd traffic-ai-api (phương án được đề xuất): tự
+           chạy lại API sau khi máy khởi động lại hoặc API bị lỗi.
+           rollback giữ dịch vụ này, trả lại code và gói cũ
+  Đổi:     ONNX Runtime trong .venv của API, khi gói GPU phù hợp
+  Sao lưu: code cũ (khoảng 60 MB) vào kit/backups/ của thư mục này
+  Giữ:     model, weights, cấu hình, thư mục của các bản cập nhật cũ
+  Sau đó:  model rời GPU sau 60 giây rảnh, nên request đầu tiên sau
+           khi nghỉ phải chờ nạp model (37 giây trên box 222)
 
-GIỚI HẠN
-  - Tạo lại container (docker rm + docker run, hoặc compose up có thay
-    đổi) sẽ đưa code cũ trở lại và mất gói GPU: chạy lại
-    "bash kit/run.sh". Vì vậy hãy giữ thư mục này trên máy chủ.
-  - Khóa GPU chưa dùng chung với audio-api và chi-ban cho tới khi
-    container được tạo lại với
+NẾU SAU NÀY API CHUYỂN VÀO DOCKER (hiện AI-03 không dùng)
+  - Tạo lại container sẽ đưa code cũ trở lại và mất gói GPU: làm
+    lại bước 3.
+  - Container chỉ dùng chung khóa GPU với các dịch vụ khác khi có
       -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock
-    (card 1: -v /tmp/tts-gpu1.lock:<đường dẫn lệnh check in ra>).
-    Bản cập nhật này không bao giờ tạo lại container. Trong lúc đó mỗi
-    lần nạp model vẫn kiểm tra bộ nhớ GPU trống trước, nhưng có thể
-    tranh với một lần nạp khác.
-  - c09 có hai card L40. Lệnh check liệt kê cả hai và in tham số khóa
-    cho card mà container dùng.

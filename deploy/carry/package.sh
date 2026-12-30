@@ -17,7 +17,11 @@ rl="$logs/$name.rehearsal.log"
 [ -f "$rl" ] || die "no rehearsal log $rl: rehearse this kit first"
 kit_id="$(shasum -a 256 "$out/kit/SHA256SUMS" | cut -d' ' -f1)"
 [ "$(sed -n 's/^KIT_ID //p' "$rl" | head -1)" = "$kit_id" ] || die "$rl is for another kit; rehearse this one ($kit_id)"
-for s in install health rollback rerun; do grep -qx "PASS $s" "$rl" || die "$rl lacks PASS $s"; done
+! grep -m1 '^FAIL' "$rl" >&2 || die "$rl has a FAIL (above): this kit must not go to the site"
+grep -q '^GATE same as AI-03' "$rl" || die "$rl does not say that the rehearsal was true to the site"
+steps="$(sed -n 's/^steps="\(.*\)"$/\1/p' deploy/carry/rehearse_native.sh)"
+[ -n "$steps" ] || die "deploy/carry/rehearse_native.sh names no steps"
+for s in $steps; do grep -qx "PASS $s" "$rl" || die "$rl lacks PASS $s"; done
 
 base="${name#traffic-ai-update-}"; base="${base%%-to-*}"
 head="${name##*-to-}"
