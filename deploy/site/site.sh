@@ -339,6 +339,7 @@ adopt_native_backup() {
   case "${o#native:}" in *[!A-Za-z0-9._/-]*) die "the folder recorded in $b has unusual characters" ;; esac
   [ -O "${o#native:}" ] || die "the folder recorded in $b (${o#native:}) is not owned by you"
   INSTALL_KIND=native; APPDIR="${o#native:}"; INSTALL_OWNER="$o"; INSTALL_OWNER_ID="$o"; PY="$(cat "$b/launch.py")"; UNIT="$(cat "$b/launch.unit" 2>/dev/null)"; APP_PID=""; INNER_PORT="$PORT"
+  APP_UID="$(id -u)"  # spec_ok: this user made the record
   say "  the API is not running; using the folder recorded in $b: $APPDIR"
 }
 
