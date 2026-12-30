@@ -86,7 +86,10 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 | `its folder ... belongs to someone else` | API chạy bằng một user nhưng thư mục thuộc user khác. Chưa có gì thay đổi; hỏi Claude |
 | `links or not writable by you` | Có file cập nhật cần ghi nhưng không ghi được. Chưa có gì thay đổi; hỏi Claude |
 | `new code fails to import` | Máy chủ thiếu thư viện bản này cần. Chưa có gì thay đổi; mang `logs/` về |
-| `>>> GPU PACKAGE NOT INSTALLED` | Code đã cập nhật xong và ONNX Runtime cũ đã được trả lại; fast-plate-ocr chạy trên CPU. Mang `logs/` về |
+| `>>> GPU PACKAGE NOT INSTALLED` | API đang chạy và code đã cập nhật; ONNX Runtime giữ nguyên như trước, biển số đọc trên CPU. Lý do ở cùng dòng đó. Nếu là `the GPU is busy now` thì chạy lại `bash site.sh` sau. Nếu không, mang `logs/` về |
+| `>>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU` | Gói đã cài nhưng lần đọc thử không chạy trên GPU. API vẫn đọc được biển số. Mang `logs/` về |
+| `>>> STOPPED: the API is not running` | API đang tắt. Chạy đúng lệnh `rollback` nó in ra: trả lại code và gói cũ rồi khởi động API. Sau đó có thể cập nhật lại |
+| `its files are not the same as before the update` | API đã chạy lại, nhưng gói cũ bị ai đó sửa trong lúc chờ. Mang `logs/` về và hỏi Claude |
 | `fast-plate-ocr is not installed` / `does not import` | Thiếu nó thì không bản nào đọc được biển số. Chưa thay đổi gì; hỏi Claude |
 | `started with --rm` | Docker xóa container đó khi nó dừng, nên cập nhật sẽ không giữ được. Hỏi Claude |
 | `$'\r': command not found` | File bị đổi sang xuống dòng kiểu Windows: `sed -i 's/\r$//' site.sh` |
@@ -119,14 +122,18 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 - Cấu hình nằm trong `runtime.env` cạnh `main.py` (cần HTTPX). Sau 60 giây nghỉ, tiến trình con
   thoát, giải phóng CUDA và xóa trạng thái theo dõi xe. Yêu cầu tiếp theo sẽ tải lại mô hình. Biến môi trường đặt trực tiếp trên container hay chương trình luôn được ưu tiên hơn
   file này.
-- Gói GPU (chỉ khi kit có thư mục `wheels/`, và chỉ với Docker): fast-plate-ocr chỉ chạy trên GPU khi
-  ONNX Runtime là bản có CUDA. `check` in ra API đang có gì và `apply` sẽ làm gì. `apply` cài gói sau
-  khi cập nhật code, chỉ khi chưa có hỗ trợ CUDA và gói phù hợp; nếu gói không chạy được, gói cũ được
-  trả lại và code mới vẫn giữ.
-  Không cần pip: root giải nén vào một thư mục mà user của API chỉ đọc được (`/.traffic-ai-onnx`), thử
-  import tại đó bằng user của API, rồi root chuyển file vào.
-  `rollback` trả lại cả hai. Tạo lại container sẽ mất cả code lẫn gói,
-  nên hãy chạy lại `bash site.sh`.
+- Gói GPU (chỉ khi kit có thư mục `wheels/`): fast-plate-ocr chỉ chạy trên GPU khi ONNX Runtime là bản có
+  CUDA. `check` in ra API đang có gì và `apply` sẽ làm gì. `apply` cập nhật code trước, rồi cài gói hợp với
+  Python và bản CUDA của torch; không hỏi gì thêm. Gói không chạy được thì gói cũ được trả lại, code mới vẫn
+  giữ, và API vẫn chạy. Dòng `>>> GPU PACKAGE ...` ở cuối cho biết kết quả. Không cần pip.
+  - Chương trình chạy trực tiếp: gói mới được giải nén vào thư mục `.traffic-ai-onnx-...` trong
+    site-packages của API và đọc thử một biển số trên GPU, trong khi API vẫn chạy với gói cũ. Đọc được thì kit mới đổi
+    tên thư mục để thay gói và khởi động lại API. Gói cũ nằm lại trong thư mục đó; `rollback` trả lại đúng các file ấy.
+  - Docker: root giải nén vào `/.traffic-ai-onnx`, thử import bằng user của API, rồi chuyển vào.
+    Tạo lại container sẽ mất cả code lẫn gói, nên hãy chạy lại `bash site.sh`.
+  - `uv sync` hay `pip install` chạy sau đó trong môi trường của API có thể gỡ gói này. Chạy lại `bash site.sh`.
+- Đừng xóa, di chuyển hay đổi tên các thư mục mà kit liệt kê ở cuối (`Do not delete, move or rename`): thư
+  mục kit này, gói cũ, và thư mục kit trước nếu API còn ghi log vào đó (nó giữ bản sao lưu của mã cũ hơn).
 - GPU dùng chung với audio-api và chi-ban. Trước khi nạp mô hình lên GPU, API lấy file khóa
   `/tmp/tts-gpu0.lock` mà hai dịch vụ kia cũng dùng, rồi kiểm tra GPU còn đủ bộ nhớ trống. Nếu
   không đủ, yêu cầu đó nhận `503` kèm `Retry-After: 30` và không nạp gì. `bash site.sh check` cho

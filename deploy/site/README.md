@@ -88,7 +88,10 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 | `its folder ... belongs to someone else` | The API runs as one user from a folder another user owns. Nothing changed; ask Claude |
 | `links or not writable by you` | Some files the update would write can't be written. Nothing changed; ask Claude |
 | `new code fails to import` | The server lacks a package this version needs. Nothing changed; bring back `logs/` |
-| `>>> GPU PACKAGE NOT INSTALLED` | The code update is fine and the old ONNX Runtime is back; fast-plate-ocr runs on the CPU. Bring back `logs/` |
+| `>>> GPU PACKAGE NOT INSTALLED` | The API is running with the updated code; ONNX Runtime is as before and plates are read on the CPU. The reason is on the same line. For `the GPU is busy now`, run `bash site.sh` again later. Otherwise bring back `logs/` |
+| `>>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU` | The package is in, but the test read did not run on the GPU. The API still reads plates. Bring back `logs/` |
+| `>>> STOPPED: the API is not running` | The API is down. Run the `rollback` command it prints: it puts back the old code and package and starts the API. Then the update can be installed again |
+| `its files are not the same as before the update` | The API runs again, but someone changed the old package in the meantime. Bring back `logs/` and ask Claude |
 | `fast-plate-ocr is not installed` / `does not import` | No version can read plates without it. Nothing changed; ask Claude |
 | `started with --rm` | Docker deletes that container when it stops, so an update would not last. Ask Claude |
 | `$'\r': command not found` | The file got Windows line endings: `sed -i 's/\r$//' site.sh` |
@@ -136,14 +139,20 @@ Passwords and keys in command lines are masked (`***`) before they are written.
   it cannot, the memory check still works but a load can race the other services. A model
   call stuck for 10 minutes (`GPU_WORKER_TIMEOUT_SECONDS=600`) kills the inference process,
   which frees its GPU memory; that request gets `503` and the next one starts a new process.
-- GPU package (only when the kit has a `wheels/` folder, and only for Docker): fast-plate-ocr runs on
-  the GPU only with a CUDA build of ONNX Runtime. `check` prints what the API has and what `apply`
-  would do. `apply` installs the package after the code update, and only when CUDA support is missing
-  and the package fits; if it does not work, the old package comes back and the code update stays.
-  No pip is needed: root unpacks the files into a folder the API's user can only read
-  (`/.traffic-ai-onnx`), the import is tried there as that user, and root moves them in.
-  `rollback` puts back both. Re-creating the container loses both the code and the package, so run
-  `bash site.sh` again.
+- GPU package (only when the kit has a `wheels/` folder): fast-plate-ocr runs on the GPU only with a CUDA
+  build of ONNX Runtime. `check` prints what the API has and what `apply` would do. `apply` updates the code
+  first, then installs the package that fits the API's Python and torch's CUDA version; it asks nothing extra.
+  If the package does not work, the old one comes back, the code update stays and the API keeps running. The
+  `>>> GPU PACKAGE ...` line at the end says which. No pip is needed.
+  - Plain program: the new package is unpacked into a `.traffic-ai-onnx-...` folder in the API's
+    site-packages and reads a test plate on the GPU while the API still runs with the old one. Only then does the kit swap
+    the folders by renaming them and restart the API. The old package stays in that folder; `rollback` puts back
+    those same files.
+  - Docker: root unpacks into `/.traffic-ai-onnx`, the import is tried there as the API's user, and root
+    moves the files in. Re-creating the container loses both the code and the package, so run `bash site.sh` again.
+  - A later `uv sync` or `pip install` in the API's environment can remove the package. Run `bash site.sh` again.
+- Do not delete, move or rename the folders the kit lists at the end: this kit's folder, the old package, and
+  an earlier kit's folder when the API still writes its log there (it holds the backup of older code).
 - Backups of the replaced code (main.py, utils/, tracking/ with its weights, about 60 MB) are in
   `backups/`, one folder per update; `COMPLETE` marks a finished one. A container that is stopped
   can still be rolled back: the kit copies the backup in and starts it.

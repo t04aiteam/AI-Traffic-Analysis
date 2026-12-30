@@ -223,7 +223,7 @@ class Server:
             new_init: onnxruntime/__init__.py inside the package.
         """
         (self.kit / "wheels").mkdir(parents=True)
-        for f in ("site.sh", "identify_commit.py", "gpu_package.py"):
+        for f in ("site.sh", "identify_commit.py", "gpu_package.py", "gpu_trial.py", "gpu_swap.py"):
             shutil.copy(REPO / "deploy" / "site" / f, self.kit / f)
         with tarfile.open(self.kit / "wheels" / PACKAGE, "w:gz") as t:
             for name, text in {
@@ -234,7 +234,7 @@ class Server:
                 info = tarfile.TarInfo(name)
                 info.size, info.mode = len(text), 0o644
                 t.addfile(info, io.BytesIO(text.encode()))
-        (self.kit / "wheels" / "wheel.conf").write_text(
+        (self.kit / "wheels" / "cp310-cu12.conf").write_text(
             f"WHEEL={WHEEL}\nPACKAGE={PACKAGE}\nUNPACKED_KB=1\n"
             "NEEDS_PYTHON=3.10\nNEEDS_MACHINE=x86_64\nNEEDS_GLIBC=2.28\nNEEDS_CUDA=12\n"
         )
@@ -351,7 +351,7 @@ def test_a_missing_gpu_package_is_installed_after_the_code(tmp_path: pathlib.Pat
     assert s.rc == 0 and ">>> DONE: traffic-ai 6ec8b18 -> 18a96b6" in out, out
     assert s.code() == "new code" and s.packages() == NEW, (s.packages(), out)
     assert not (s.site / "onnxruntime" / "old_only.py").exists()
-    assert "fpo_device=cuda:0 fpo_cpu_fallback=false" in out, out
+    assert ">>> GPU PACKAGE INSTALLED: the plate reader runs on the GPU (fpo_device=cuda:0 fpo_cpu_fallback=false)" in out, out
     assert out.index("test image read OK") < out.index("installing the GPU package"), out
 
 
@@ -374,11 +374,11 @@ def test_existing_cuda_support_is_left_alone(tmp_path: pathlib.Path):
 @pytest.mark.parametrize(
     ("stub", "reason"),
     [
-        ({"STUB_PYTHON": "3.13.1"}, "the wheel is for Python 3.10, the API runs on Python 3.13.1"),
-        ({"STUB_MACHINE": "aarch64"}, "the wheel is for x86_64"),
-        ({"STUB_GLIBC": "2.27"}, "the wheel needs glibc 2.28 or newer, the API has 2.27"),
+        ({"STUB_PYTHON": "3.13.1"}, "needs Python 3.10, and the API runs on Python 3.13.1"),
+        ({"STUB_MACHINE": "aarch64"}, "needs processor x86_64, and this server is aarch64"),
+        ({"STUB_GLIBC": "2.27"}, "needs glibc 2.28, and the API has 2.27"),
         ({"CUDA_VERSION": ""}, "this image names no CUDA version"),
-        ({"CUDA_VERSION": "11.8.0"}, "this one has CUDA 11.8.0"),
+        ({"CUDA_VERSION": "11.8.0"}, "this image has CUDA 11.8.0"),
     ],
 )
 def test_a_wheel_that_does_not_fit_is_skipped_with_its_reason(tmp_path: pathlib.Path, stub: dict, reason: str):
@@ -394,6 +394,7 @@ def test_a_wheel_that_does_not_fit_is_skipped_with_its_reason(tmp_path: pathlib.
     out = s.run("apply", **stub)
     assert s.rc == 0 and ">>> DONE" in out and s.code() == "new code", out
     assert reason in out, out
+    assert ">>> GPU PACKAGE NOT INSTALLED: " in out and "GPU PACKAGE INSTALLED" not in out, out
     assert s.snapshot() == before
     assert "fpo_device=cpu fpo_cpu_fallback=true" in out, out
 
@@ -640,24 +641,107 @@ def test_too_little_disk_for_the_package_backup_skips_only_the_package(tmp_path:
     assert "not enough disk space for the GPU package" in out, out
 
 
-def test_a_plain_program_install_is_only_reported(tmp_path: pathlib.Path):
-    """The API is not in Docker: the kit says what it found and never plans a package change.
+KIT_PACKAGES = ["cu12=3.12,x86_64,2.28,12", "cu13=3.12,x86_64,2.28,13"]
+
+
+def _look(s: Server, *packages: str, python: str = "3.12.3") -> dict:
+    """Run gpu_package.py in the stand-in environment.
+
+    Args:
+        s: the server; its site-packages is what is looked at.
+        *packages: the kit's packages, both by default.
+        python: version the environment claims.
+
+    Returns:
+        The facts it printed.
+    """
+    r = subprocess.run(
+        [str(s.ctr / "bin" / "python"), "-c", (REPO / "deploy/site/gpu_package.py").read_text(), *(packages or KIT_PACKAGES)],
+        env={**os.environ, "CTR": str(s.ctr), "REAL_PYTHON": sys.executable, "STUB_PYTHON": python, "CUDA_VERSION": ""},
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    return dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+
+
+def _torch(s: Server, cuda: str | None) -> None:
+    """Add a stand-in torch that ONNX Runtime needs to be imported first.
+
+    Args:
+        s: the server.
+        cuda: the CUDA version torch is built for.
+    """
+    (s.site / "torch.py").write_text(
+        f"__version__ = '2.12.0'\nclass version:\n    cuda = {cuda!r}\nimport builtins\nbuiltins.TORCH_IS_IN = True\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("cuda", "wheel", "conf", "why"),
+    [
+        ("13.0", "install", "cu13", "no CUDA support, and the package fits"),
+        ("12.8", "install", "cu12", "no CUDA support, and the package fits"),
+        ("11.8", "skip", "", "needs CUDA 12 or 13, and torch here is built for CUDA 11.8"),
+        (None, "skip", "", "needs CUDA 12 or 13, and torch here is built without CUDA"),
+    ],
+)
+def test_the_package_is_the_one_for_torchs_cuda(tmp_path: pathlib.Path, cuda: str | None, wheel: str, conf: str, why: str):
+    """The kit carries one package per CUDA major version and never guesses.
+
+    Args:
+        tmp_path: pytest temp dir.
+        cuda: the CUDA torch is built for.
+        wheel: expected verdict.
+        conf: expected package.
+        why: words of the reason.
+    """
+    s = Server(tmp_path)
+    _torch(s, cuda)
+    facts = _look(s)
+    assert (facts["wheel"], facts["conf"]) == (wheel, conf) and why in facts["why"], facts
+
+
+def test_torch_that_does_not_import_is_the_reason(tmp_path: pathlib.Path):
+    """A broken torch means nothing here can be tried.
 
     Args:
         tmp_path: pytest temp dir.
     """
     s = Server(tmp_path)
-    src = SITE_SH.read_text()
-    start = src.index("GPU_PKG=none")
-    functions = src[start : src.index("# end of gpu_package_report")]
-    script = (
-        f"KIT={s.kit}; APPDIR={s.app}; PY={s.ctr}/bin/python; INSTALL_KIND=native\n"
-        "say() { echo \"$*\"; }; ok() { say \"$@\"; }; bad() { say \"$@\"; }\n"
-        "inapp() { (cd \"$APPDIR\" && \"$@\"); }\n" + functions + "\ngpu_package_report; echo \"plan=$GPU_PKG\"\n"
+    (s.site / "torch.py").write_text("raise OSError('libcublas.so.13 not found')\n")
+    facts = _look(s)
+    assert facts["wheel"] == "skip" and "libcublas.so.13 not found" in facts["why"], facts
+
+
+def test_a_package_that_needs_torch_loaded_first_counts_as_working(tmp_path: pathlib.Path):
+    """ONNX Runtime 1.27 finds the CUDA libraries only after torch: it must not be offered again once installed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    s = Server(tmp_path)
+    _torch(s, "13.0")
+    (s.site / "onnxruntime" / "__init__.py").write_text(
+        "import builtins\nif not hasattr(builtins, 'TORCH_IS_IN'): raise ImportError('libcudart.so.13')\n"
+        + _package("CUDAExecutionProvider,CPUExecutionProvider")
     )
-    env = {**os.environ, "CTR": str(s.ctr), "REAL_PYTHON": sys.executable, "CUDA_VERSION": "12.6.0"}
-    out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True).stdout
-    assert "onnxruntime 1.20.1" in out and "plan=skip" in out and "never changes the Python packages" in out, out
+    assert _look(s)["wheel"] == "present"
+
+
+def test_two_packages_in_one_folder_are_named_and_replaced_together(tmp_path: pathlib.Path):
+    """c09's state: the CPU package installed over the GPU one.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    s = Server(tmp_path)
+    _torch(s, "13.0")
+    _write_dist(s.site, "onnxruntime-gpu", "1.26.0", "onnxruntime/__init__.py,,\n")
+    facts = _look(s)
+    assert facts["conflict"] == "yes" and facts["wheel"] == "install", facts
+    assert facts["onnxruntime"] == "onnxruntime 1.20.1, onnxruntime-gpu 1.26.0"
+    assert facts["entries"].split() == ["onnxruntime", "onnxruntime-1.20.1.dist-info", "onnxruntime_gpu-1.26.0.dist-info"]
+    assert "two ONNX Runtime packages share one folder" in facts["why"], facts
 
 
 @pytest.mark.parametrize("owner", ["0:0", "1000:1000"], ids=["cannot write its venv", "owns its venv"])

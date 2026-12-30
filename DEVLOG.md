@@ -20,6 +20,18 @@
 
 ## Log
 
+### 2026-12-30..2026-12-31 · Plate reader on the GPU when the API is a plain program (c09) [in progress]
+- **Goal:** the next offline kit makes fast-plate-ocr run on the GPU of C09-SVR-AI-03 (Python 3.12, no Docker), and never leaves that API stopped
+- **Packages:** the kit brings onnxruntime-gpu 1.27.0 (CUDA 13) and 1.26.0 (CUDA 12) for Python 3.12 and takes the one for torch's CUDA version. The Python 3.10 package is gone
+- **Order on site:** code update, unpack next to the installed package, test read on the GPU while the API runs, swap by renaming, restart, `/health` must say `fpo_device=cuda*`. Any failure puts the old files back; the last line says installed, or not and why
+- **Undo:** the old files are only renamed, never copied or written to, and are compared (mode, size, sha256) with a record written before the first rename. A kill after any rename is repaired by `rollback`; a downed API makes `check` name that command
+- **c09's state:** two ONNX Runtime packages share one folder there (CPU 1.27.0 over GPU 1.26.0). Both are replaced together and come back together
+- **Slow start:** `restart_native` gave up after 120 s and left the program running. The undo started the old code, the first program took the port with the new code, and the kit printed ROLLED BACK. It now waits `HEALTH_WAIT`, ends what it started, and accepts only a listener it started
+- **Memory:** ocr_fpo and dual_fpo are entered with the measured 102 MiB instead of 50, so a load asks for 200 MiB free
+- **Tests:** `tests/test_site_kit_native_gpu.py`, `tests/test_site_kit_native.py` (real processes, Linux only), `tests/test_gpu_package.py`, `tests/test_carry_kit.py`
+- **Not proven:** a real CUDA session with either package. The packages in the tests are stand-ins
+- **Next:** try both packages on a GPU (CUDA 13 needs driver 580 or later), then build the kit
+
 ### 2026-12-30 · Site kit left the c09 API stopped with no way to start it [in progress]
 - **Goal:** the kit never stops an API it cannot start again
 - **Cause:** c09 has umask 002, so `make_backup` made a group-writable backup folder. `restart_native` stopped the API, then `spec_ok` refused the start record in that folder ("can be changed by other users"). The automatic undo and `rollback` use the same record, so they were refused too.

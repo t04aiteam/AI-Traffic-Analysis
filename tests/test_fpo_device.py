@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import re
+import subprocess
 import sys
 import tomllib
 import types
@@ -208,3 +209,12 @@ def test_lock_gives_each_platform_one_onnxruntime() -> None:
         env = {"sys_platform": system, "platform_machine": machine, "python_full_version": "3.12.3"}
         got = [d for d in deps if Requirement(f"x; {d['marker']}").marker.evaluate(env)]
         assert [(d["name"], d["version"]) for d in got] == [(build, "1.27.0")]
+
+
+def test_torch_is_loaded_before_onnx_runtime() -> None:
+    """ONNX Runtime 1.27 for CUDA 13 finds the CUDA libraries only in a process that torch loaded them into."""
+    order = subprocess.run(
+        [sys.executable, "-c", "import sys, utils.traffic_analysis; m = list(sys.modules); print(m.index('torch') < m.index('onnxruntime'))"],
+        cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, check=True,
+    )
+    assert order.stdout.split()[-1] == "True"

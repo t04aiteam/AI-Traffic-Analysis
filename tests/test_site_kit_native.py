@@ -36,7 +36,8 @@ if __name__ == "__main__":
 STUBS = {
     "fastapi.py": "",
     "numpy.py": "uint8 = 0\ndef full(*a): return None\n",
-    "cv2.py": "FONT_HERSHEY_SIMPLEX = 0\n"
+    "cv2.py": "FONT_HERSHEY_SIMPLEX = COLOR_BGR2RGB = 0\n"
+    "def cvtColor(image, code): return image\n"
     "def rectangle(*a): pass\n"
     "def putText(*a): pass\n"
     "class _Jpg:\n    def tobytes(self): return b'jpg'\n"
@@ -64,10 +65,15 @@ def _write_code(folder: pathlib.Path, code: str, plate: str, starts_in: int = 0)
 class Host:
     """An API started by hand, and a site kit next to it, under c09's umask 002."""
 
+    kit_name = "kit"
+    api_output: pathlib.Path | None = None
+    """Where the API's output goes; nowhere when None."""
+
     def __init__(self, tmp_path: pathlib.Path, new_plate: str, old_starts_in: int = 0, new_starts_in: int = 0):
-        self.app, self.kit = tmp_path / "app", tmp_path / "kit"
-        _write_code(self.app, "old", "30A12345", old_starts_in)
-        _write_code(tmp_path / "new", "new", new_plate, new_starts_in)
+        self.app, self.kit = tmp_path / "app", tmp_path / self.kit_name
+        self.python = sys.executable
+        self._write_code(self.app, "old", "30A12345", old_starts_in)
+        self._write_code(tmp_path / "new", "new", new_plate, new_starts_in)
         self.kit.mkdir()
         (self.kit / "backups").mkdir()
         (self.kit / "backups").chmod(0o775)
@@ -75,6 +81,7 @@ class Host:
         (self.kit / "VERSION").write_text("abc 2026-12-30 test\n")
         with tarfile.open(self.kit / "code.tar", "w") as tar:
             tar.add(tmp_path / "new", arcname=".")
+        self._more(tmp_path)
         self.seal()
         stubs = tmp_path / "stubs"
         stubs.mkdir()
@@ -92,9 +99,10 @@ class Host:
             "SITE_DETACHED": "1",
             "SITE_HEALTH_WAIT": "20",
         }
+        output = open(self.api_output, "ab") if self.api_output else subprocess.DEVNULL
         self.api = subprocess.Popen(
-            [sys.executable, "main.py", str(self.port)], cwd=self.app, env=self.env,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [self.python, "main.py", str(self.port)], cwd=self.app, env=self.env,
+            stdout=output, stderr=output,
         )
         self.reaper = threading.Thread(target=self.api.wait)
         self.reaper.start()
@@ -102,6 +110,24 @@ class Host:
         while not self.pids():
             assert time.time() < deadline, "the test API did not start"
             time.sleep(0.1)
+
+    def _write_code(self, folder: pathlib.Path, code: str, plate: str, starts_in: int = 0) -> None:
+        """Writes one version of the API; a subclass has its own.
+
+        Args:
+            folder: where main.py and utils/ go.
+            code: name of the version.
+            plate: the plate it reads.
+            starts_in: seconds before it opens its port.
+        """
+        _write_code(folder, code, plate, starts_in)
+
+    def _more(self, tmp_path: pathlib.Path) -> None:
+        """What a subclass adds before the kit is sealed and the API starts.
+
+        Args:
+            tmp_path: pytest temp dir.
+        """
 
     def seal(self) -> None:
         """Writes the kit's checksums for the files it holds now."""
@@ -152,6 +178,7 @@ class Host:
         Returns:
             (exit code, log text).
         """
+        time.sleep(1)  # logs are named by the second
         before = set((self.kit / "logs").glob(f"{mode}-*.log"))
         r = subprocess.run(
             ["bash", "-c", f'umask 002; exec bash "{self.kit}/site.sh" {mode}'],

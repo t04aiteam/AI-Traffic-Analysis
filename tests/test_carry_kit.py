@@ -33,26 +33,45 @@ HEAD = _git("rev-parse", "--short=7", "HEAD")
 NAME = f"traffic-ai-update-{BASE}-to-{HEAD}"
 
 
-WHEEL = "onnxruntime_gpu-1.23.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
-PACKAGE = "onnxruntime_gpu-1.23.2-cp310-linux_x86_64.tar.gz"
-DIST_INFO = "onnxruntime_gpu-1.23.2.dist-info"
+WHEELS = {  # as in carry.conf: name to version, CUDA major and the pinned sha256
+    "cp312-cu13": ("1.27.0", "13", "b2b8d6afabf3c23c2c698639a16388816dc7298f388a9ddddf504b283990ea01"),
+    "cp312-cu12": ("1.26.0", "12", "3c01119ed4d9449d60367fa8ccffcd02bd3fe736754284e4b198d131f54edad6"),
+}
+
+
+def _wheel_name(version: str) -> str:
+    """The file name PyPI uses.
+
+    Args:
+        version: package version.
+
+    Returns:
+        The wheel's name.
+    """
+    return f"onnxruntime_gpu-{version}-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+
+
+WHEEL = _wheel_name("1.27.0")
+PACKAGE = "onnxruntime_gpu-1.27.0-cp312-linux_x86_64.tar.gz"
+DIST_INFO = "onnxruntime_gpu-1.27.0.dist-info"
 
 
 def _write_wheel(path: pathlib.Path, extra: dict | None = None, record: str = "", link: str = "") -> None:
     """Write a tiny wheel laid out like the real one, with a correct RECORD unless told otherwise.
 
     Args:
-        path: the file to write.
+        path: the file to write; its version names the .dist-info folder.
         extra: more files, name to content; they are in RECORD too.
         record: lines added to RECORD.
         link: name of an entry that is a symbolic link.
     """
+    dist_info = "-".join(path.name.split("-")[:2]) + ".dist-info"
     files = {
         "onnxruntime/__init__.py": "import os\n",
         "onnxruntime/capi/lib.so": "code",
         "onnxruntime/datasets/__init__.py": "",
         "onnxruntime/datasets/sigmoid.onnx": "a sample",
-        f"{DIST_INFO}/METADATA": "Name: onnxruntime-gpu\n",
+        f"{dist_info}/METADATA": "Name: onnxruntime-gpu\n",
         **(extra or {}),
     }
     lines = []
@@ -65,11 +84,11 @@ def _write_wheel(path: pathlib.Path, extra: dict | None = None, record: str = ""
             info = zipfile.ZipInfo(name)
             info.external_attr = (0o120777 if name == link else 0o100775 if name.endswith(".so") else 0o100664) << 16
             z.writestr(info, text)
-        z.writestr(f"{DIST_INFO}/RECORD", "".join(lines) + f"{DIST_INFO}/RECORD,,\n" + record)
+        z.writestr(f"{dist_info}/RECORD", "".join(lines) + f"{dist_info}/RECORD,,\n" + record)
 
 
 def _wheel_env(tmp_path: pathlib.Path) -> dict:
-    """Build settings with a tiny wheel in place of the 286 MB one, "downloaded" from a file.
+    """Build settings with tiny wheels in place of the real ones, "downloaded" from files.
 
     Args:
         tmp_path: pytest temp dir.
@@ -77,20 +96,21 @@ def _wheel_env(tmp_path: pathlib.Path) -> dict:
     Returns:
         Environment for build.sh.
     """
-    source = tmp_path / "pypi" / WHEEL
-    if not source.exists():
-        _write_wheel(source)
-    conf = (REPO / "deploy/carry/wheel.conf").read_text()
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    conf = re.sub(r"(?m)^WHEEL_URL=.*", f"WHEEL_URL={source.as_uri()}", conf)
-    conf = re.sub(r"(?m)^WHEEL_SHA256=.*", f"WHEEL_SHA256={digest}", conf)
-    (tmp_path / "wheel.conf").write_text(conf)
+    for name, (version, *_) in WHEELS.items():
+        source = tmp_path / "pypi" / _wheel_name(version)
+        if not source.exists():
+            _write_wheel(source)
+        conf = (REPO / f"deploy/carry/wheel-{name}.conf").read_text()
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        conf = re.sub(r"(?m)^WHEEL_URL=.*", f"WHEEL_URL={source.as_uri()}", conf)
+        conf = re.sub(r"(?m)^WHEEL_SHA256=.*", f"WHEEL_SHA256={digest}", conf)
+        (tmp_path / f"wheel-{name}.conf").write_text(conf)
     return {
         **os.environ,
         "CARRY_DIST": str(tmp_path / "dist"),
         "CARRY_LOGS": str(tmp_path / "logs"),
         "CARRY_ALLOW_DIRTY": "1",
-        "CARRY_WHEEL_CONF": str(tmp_path / "wheel.conf"),
+        "CARRY_WHEEL_CONFS": str(tmp_path),
         "CARRY_WHEELS": str(tmp_path / "wheels"),
     }
 
@@ -154,8 +174,10 @@ def test_kit_holds_exactly_the_contract_files(built: pathlib.Path):
             "known_code.txt",
             "identify_commit.py",
             "gpu_package.py",
-            f"wheels/{PACKAGE}",
-            "wheels/wheel.conf",
+            "gpu_trial.py",
+            "gpu_swap.py",
+            *(f"wheels/onnxruntime_gpu-{version}-cp312-linux_x86_64.tar.gz" for version, *_ in WHEELS.values()),
+            *(f"wheels/{name}.conf" for name in WHEELS),
             "SHA256SUMS",
         ]
     ), files
@@ -241,7 +263,7 @@ def test_build_lets_the_cuda_onnxruntime_be_missing_on_site(built: pathlib.Path)
     log = (built / "logs" / f"{NAME}.build.log").read_text()
     lines = [line for line in log.splitlines() if line.startswith("OPTIONAL")]
     assert lines and all("onnxruntime-gpu" in line for line in lines), log
-    assert f"kit/wheels/ carries the files of {WHEEL}" in log and "installs them only when" in log, log
+    assert all(_wheel_name(version) in lines[0] for version, *_ in WHEELS.values()) and "installs one only when" in log, log
     assert "MISSING" not in log
 
 
@@ -462,18 +484,32 @@ def test_build_takes_the_code_from_an_explicit_head(tmp_path: pathlib.Path):
     assert "utils/idle_worker.py" in names and "utils/gpu_admission.py" not in names
 
 
-def test_wheel_conf_pins_the_approved_wheel():
-    """The exact PyPI file: name, sha256 and size; and the needs its own tags state."""
-    conf = dict(
-        line.split("=", 1)
-        for line in (REPO / "deploy/carry/wheel.conf").read_text().splitlines()
-        if line and not line.startswith("#")
-    )
-    assert conf["WHEEL"] == WHEEL and conf["WHEEL_URL"].endswith("/" + WHEEL)
-    assert conf["WHEEL_SHA256"] == "18de50c6c8eea50acc405ea13d299aec593e46478d7a22cd32cdbbdf7c42899d"
-    assert conf["PACKAGE"] == PACKAGE
-    assert conf["NEEDS_PYTHON"] == "3.10" and "-cp310-" in WHEEL
-    assert conf["NEEDS_GLIBC"] == "2.28" and conf["NEEDS_CUDA"] == "12"
+def _conf(path: pathlib.Path) -> dict:
+    """Read a KEY=value file the way the scripts do.
+
+    Args:
+        path: the file.
+
+    Returns:
+        Its values.
+    """
+    lines = path.read_text().splitlines()
+    return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+
+
+def test_wheel_confs_pin_the_approved_wheels():
+    """The exact PyPI files, the needs their tags and builds state, and the CUDA 13 one as in uv.lock."""
+    assert _conf(REPO / "deploy/carry/carry.conf")["WHEELS"].strip('"').split() == list(WHEELS)
+    assert {p.name for p in (REPO / "deploy/carry").glob("wheel*.conf")} == {f"wheel-{name}.conf" for name in WHEELS}
+    for name, (version, cuda, sha256) in WHEELS.items():
+        conf = _conf(REPO / f"deploy/carry/wheel-{name}.conf")
+        assert conf["WHEEL"] == _wheel_name(version) and conf["WHEEL_URL"].endswith("/" + conf["WHEEL"])
+        assert conf["WHEEL_SHA256"] == sha256
+        assert conf["PACKAGE"] == f"onnxruntime_gpu-{version}-cp312-linux_x86_64.tar.gz"
+        assert (conf["NEEDS_PYTHON"], conf["NEEDS_MACHINE"]) == ("3.12", "x86_64")
+        assert (conf["NEEDS_GLIBC"], conf["NEEDS_CUDA"]) == ("2.28", cuda)
+    lock = (REPO / "uv.lock").read_text()
+    assert f'{WHEEL}", hash = "sha256:{WHEELS["cp312-cu13"][2]}"' in lock
 
 
 def test_build_fetches_the_wheel_once_and_checks_it_every_time(tmp_path: pathlib.Path):
@@ -571,7 +607,7 @@ def _pack(wheel: pathlib.Path, out: pathlib.Path) -> subprocess.CompletedProcess
     ("wheel", "words"),
     [
         ({"extra": {"setup.py": ""}}, "setup.py"),
-        ({"extra": {"onnxruntime_gpu-1.23.2.data/scripts/tool": ""}}, "onnxruntime_gpu-1.23.2.data"),
+        ({"extra": {"onnxruntime_gpu-1.27.0.data/scripts/tool": ""}}, "onnxruntime_gpu-1.27.0.data"),
         ({"extra": {"../planted": ""}}, "../planted"),
         ({"extra": {"onnxruntime/../../planted": ""}}, "onnxruntime/../../planted"),
         ({"extra": {"/tmp/planted": ""}}, "/tmp/planted"),
