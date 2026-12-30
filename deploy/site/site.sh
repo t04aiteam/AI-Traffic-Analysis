@@ -238,6 +238,10 @@ unit_prop() {  # $1 unit, $2 Restart|enabled; works without a D-Bus session (rea
   fi
   printf '%s' "$v"
 }
+service_of() {  # $1 a cgroup file: the service that runs the program. What cron, at or a login starts also sits in their service
+  local u; u="$(sed -n 's#.*/system\.slice/\(.*\.service\)$#\1#p' "$1" 2>/dev/null | head -1)"
+  case "$u" in cron.service|crond.service|cronie.service|anacron.service|atd.service|ssh.service|sshd.service) ;; *) printf '%s' "$u" ;; esac
+}
 find_native() {
   [ -r /proc/net/tcp ] || return 1
   local pids p top="" pp hex
@@ -260,7 +264,7 @@ find_native() {
   [ -f "$APPDIR/main.py" ] && [ -d "$APPDIR/utils" ] && grep -q 'predict/plates' "$APPDIR/main.py" \
     || { PROBLEM="the program on port $PORT (pid $APP_PID, folder $APPDIR) is not the traffic-ai API, or runs from a folder this kit does not understand: $(printf '%s' "$cmd" | redact)"; return 1; }
   APP_UID="$(awk '/^Uid:/ {print $2}' "/proc/$APP_PID/status" 2>/dev/null || sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$APP_PID/status")"
-  UNIT="$(sed -n 's#.*/system\.slice/\(.*\.service\)$#\1#p' "/proc/$APP_PID/cgroup" 2>/dev/null | head -1)"
+  UNIT="$(service_of "/proc/$APP_PID/cgroup")"
   local me uname; me="$(id -u)"; uname="$(id -nu "$APP_UID" 2>/dev/null || echo "#$APP_UID")"
   case "$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the API folder name has unusual characters ($APPDIR)"; return 1 ;; esac
   if [ -n "$UNIT" ] && [ "$APP_UID" = 0 ] && [ "$me" != 0 ]; then PROBLEM="the API is the systemd service $UNIT running as root; restarting it needs root. Re-run with sudo: sudo $ME $MODE"; return 1; fi

@@ -145,3 +145,22 @@ def test_rollback_starts_the_api_itself_when_our_service_was_stopped(host: Host,
     record.write_text("traffic-ai-api.service")
     rc, log = host.site("rollback")
     assert (rc, host.code()) == (0, "old"), log
+
+
+@pytest.mark.parametrize(
+    ("cgroup", "unit"),
+    [
+        ("0::/system.slice/cron.service", ""),
+        ("0::/system.slice/crond.service", ""),
+        ("0::/system.slice/atd.service", ""),
+        ("0::/system.slice/ssh.service", ""),
+        ("0::/user.slice/user-1000.slice/session-4.scope", ""),
+        ("0::/system.slice/traffic-ai-api.service", "traffic-ai-api.service"),
+        ("12:pids:/system.slice/alpr.service\n0::/system.slice/alpr.service", "alpr.service"),
+    ],
+)
+def test_an_api_started_by_cron_or_from_a_login_is_not_a_service(tmp_path: pathlib.Path, cgroup: str, unit: str):
+    (tmp_path / "cgroup").write_text(cgroup + "\n")
+    script = _function("service_of") + 'service_of "$1"'
+    r = subprocess.run(["bash", "-c", script, "x", tmp_path / "cgroup"], capture_output=True, text=True)
+    assert r.stdout.strip() == unit, r
