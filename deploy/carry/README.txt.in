@@ -28,6 +28,7 @@ ON SITE (about 20 minutes, no internet needed)
      changes nothing.) Give your password when sudo asks for it.
   5. Wait for this line:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
+     If it ends with ">>> STARTED" instead, do step 3 again.
   6. Measure the GPU memory, while nobody uses the API (4 min):
        cd ~/@NAME@
        bash kit/run.sh probe

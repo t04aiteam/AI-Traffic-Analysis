@@ -1,5 +1,6 @@
 """What c09 can throw at site.sh around the update itself: reboots, dropped sessions, sudo, odd disks, a busy GPU."""
 
+import hashlib
 import json
 import os
 import pathlib
@@ -980,3 +981,141 @@ def test_old_code_under_the_kits_version_file_is_installed_again(host: Host, tmp
     assert rc == 0 and "ALREADY INSTALLED" in log, log
     rc, log = host.site("rollback")
     assert (rc, host.code()) == (0, "old") and "old code is back" in log, log
+
+
+@pytest.fixture
+def carried(host: Host) -> Host:
+    """The host with a carry kit, which knows the versions of this repo as build.sh lists them.
+
+    Args:
+        host: the host.
+
+    Returns:
+        The host.
+    """
+    _carry_kit(host)
+    return host
+
+
+def _carry_kit(h: Host) -> None:
+    """Adds what build.sh adds to a kit.
+
+    Args:
+        h: the host.
+    """
+    lines = [
+        f"{name} {f} {hashlib.sha256((folder / f).read_bytes()).hexdigest()}"
+        for name, folder in (("abc", h.app.parent / "new"), ("4b27a9a", h.app))
+        for f in ("main.py", "utils/__init__.py", "utils/traffic_analysis.py")
+    ]
+    (h.kit / "known_code.txt").write_text("\n".join(lines) + "\n")
+    (h.kit / "BASE").write_text("4b27a9a 4b27a9a\n")
+    shutil.copy(SITE.parent / "identify_commit.py", h.kit)
+    h.seal()
+
+
+def test_an_api_that_hangs_on_arrival_is_restarted_by_the_recommended_option_and_then_updated(carried: Host):
+    carried.env["SITE_HEALTH_WAIT"] = "5"
+    hung = carried.pids()
+    [os.kill(p, signal.SIGSTOP) for p in hung]
+    try:
+        rc, out = _run(carried, "check")
+        assert rc == 1 and re.search(r"1\) Restart the API as it runs now.*<- recommended", out), out
+        carried.env["SITE_HEALTH_WAIT"] = "20"
+        rc, out = _run(carried, "plan", CHOICE="1")
+    finally:
+        for p in hung:
+            if pathlib.Path(f"/proc/{p}").exists():
+                os.kill(p, signal.SIGKILL)
+    assert (rc, carried.code()) == (0, "old") and carried.pids() != hung, out
+    assert ">>> STARTED" in out and re.search(r"Go on with: bash \S*site\.sh$", out.strip()), out
+    rc, out = _run(carried, "check")
+    assert rc == 0 and re.search(r"1\) Update to.*<- recommended", out), out
+
+
+def test_an_update_that_was_never_tested_is_named_until_a_read_works(busy_host: BusyHost):
+    _carry_kit(busy_host)
+    named = r">>> NOT TESTED WITH AN IMAGE: .* run bash \S*site\.sh apply again"
+    busy_host.busy(-1)
+    assert re.search(named, busy_host.site("apply")[1])
+    for mode in ("status", "check"):
+        rc, out = _run(busy_host, mode)
+        assert rc == 0 and re.search(named, out), out
+    assert busy_host.site("rollback")[0] == 0
+    assert "NOT TESTED" not in _run(busy_host, "status")[1] + _run(busy_host, "check")[1]  # that is the old code
+    assert re.search(named, busy_host.site("apply")[1])
+    busy_host.busy(0)
+    assert "test image read OK" in busy_host.site("apply")[1]
+    assert "NOT TESTED" not in _run(busy_host, "status")[1] + _run(busy_host, "check")[1]
+
+
+def test_undo_from_a_second_copy_of_the_kit_names_the_copy_with_the_backup(host: Host, tmp_path: pathlib.Path):
+    first, second, older = (tmp_path / name / "kit" for name in ("carry", "carry-2", "older-carry"))
+    shutil.copytree(host.kit, first)
+    host.kit = first
+    assert host.site("apply")[0] == 0
+    shutil.copytree(first, second, ignore=shutil.ignore_patterns("logs", "backups", ".lock"))
+    shutil.copytree(first, older)
+    with (older / "SHA256SUMS").open("a") as f:
+        f.write("another kit\n")
+    host.kit = second
+    pids = host.pids()
+    rc, out = _run(host, "rollback")
+    assert rc == 1 and host.pids() == pids and str(older) not in out, out
+    (command,) = re.findall(r"bash '\S+' rollback", out)
+    r = subprocess.run(["bash", "-c", command], env={k: v for k, v in host.env.items() if k != "SITE_DETACHED"}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=100)
+    assert (r.returncode, host.code()) == (0, "old"), r.stdout
+
+
+def test_the_start_at_boot_waits_until_a_cut_off_update_is_finished(host: Host, cron: pathlib.Path):
+    assert host.site("apply")[0] == 0
+    (host.kit / "boot-wanted").write_text("cron\n")
+    _cut_off(host)
+    finish = r"To finish it: bash \S*site\.sh apply"
+    rc, out = _run(host, "status")
+    assert rc == 1 and re.search(finish, out) and "START AT BOOT" not in out, out
+    pids = host.pids()
+    rc, out = _run(host, "boot", BOOT_HOW="cron")
+    assert rc == 1 and re.search(finish, out) and host.pids() == pids and not cron.exists(), out
+    (host.kit / "backups").glob("*/IN_PROGRESS").__next__().unlink()
+    with subprocess.Popen(["flock", host.kit / ".lock", "sleep", "600"], start_new_session=True) as update:
+        time.sleep(1)
+        rc, out = _run(host, "boot", BOOT_HOW="cron")
+        os.killpg(update.pid, signal.SIGKILL)
+    assert rc == 1 and ">>> WAIT" in out and not cron.exists(), out
+    assert "START AT BOOT IS NOT SET UP YET" in _run(host, "status")[1]
+    rc, out = _run(host, "boot", BOOT_HOW="cron")
+    assert rc == 0 and cron.exists() and not (host.kit / "boot-wanted").exists(), out
+
+
+def test_start_names_the_update_that_was_cut_off_while_the_api_runs(host: Host):
+    assert host.site("apply")[0] == 0
+    _cut_off(host)
+    pids = host.pids()
+    rc, out = _run(host, "start")
+    assert rc == 1 and "already running" in out and re.search(r"To finish it: bash \S*site\.sh apply", out), out
+    assert host.pids() == pids
+
+
+def test_rollback_gives_the_old_code_after_the_version_file_was_lost(carried: Host):
+    assert carried.site("apply")[0] == 0
+    (carried.app / "DEPLOYED_VERSION").unlink()
+    rc, log = carried.site("apply")
+    assert (rc, carried.code()) == (0, "new") and ">>> DONE" in log, log
+    rc, log = carried.site("rollback")
+    assert (rc, carried.code()) == (0, "old") and "old code is back and healthy: 4b27a9a" in log, log
+
+
+@pytest.mark.parametrize("lost", ["the version file is another version's", "the backup is of another API"])
+def test_an_older_backup_is_kept_only_when_it_is_the_code_before_this_one(carried: Host, lost: str):
+    assert carried.site("apply")[0] == 0
+    (older,) = (carried.kit / "backups").iterdir()
+    if "another version" in lost:
+        (carried.app / "DEPLOYED_VERSION").write_text("def 2026-12-31 another kit with the same code\n")
+    else:
+        (carried.app / "DEPLOYED_VERSION").unlink()
+        (older / "container_id").write_text("native:/elsewhere")
+    rc, log = carried.site("apply")
+    assert rc == 0 and "backup of running code" in log, log
+    (newer,) = set((carried.kit / "backups").iterdir()) - {older}
+    assert "'new'" in (newer / "code" / "utils" / "traffic_analysis.py").read_text()

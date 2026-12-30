@@ -452,6 +452,15 @@ adopt_docker_backup() {
 latest_backup() {  # newest backup that finished (COMPLETE); a backup cut off by a full disk is skipped
   local d last=""; for d in "$KIT"/backups/*/; do [ -f "${d}COMPLETE" ] && last="${d%/}"; done; printf '%s' "$last"
 }
+other_copies() {  # after "no backup found": the copies of this same kit next to it that hold one of this API. Never another kit
+  local c k last="$KIT"
+  for c in "$KIT"/../*/backups/*/COMPLETE "$KIT"/../../*/kit/backups/*/COMPLETE; do
+    [ -f "$c" ] && [ "$(cat "${c%/*}/container_id" 2>/dev/null)" = "$INSTALL_OWNER_ID" ] || continue
+    k="$(cd "${c%/*}/../.." && pwd)"
+    [ "$k" != "$last" ] && [ "$(cat "$k/SHA256SUMS" 2>/dev/null)" = "$(cat "$KIT/SHA256SUMS")" ] || continue
+    last="$k"; printf "\n    This copy of the kit has one: bash '%s' rollback" "$k/$([ -f "$k/run.sh" ] && echo run.sh || echo site.sh)"
+  done
+}
 wait_if_running() {  # what an update that is not finished shows is not final, so nothing is said about it
   lock_held || return 0
   # shellcheck disable=SC2012  # our own log names
@@ -463,6 +472,10 @@ cut_off_in_rollback() { [ "$(cat "$1/IN_PROGRESS" 2>/dev/null)" = rollback ]; } 
 cut_off() {  # $1 backup with IN_PROGRESS: what was cut off, and the command that finishes it
   if cut_off_in_rollback "$1"; then say "    A rollback from this kit was cut off. To finish it: $ME rollback"
   else say "    An update from this kit was cut off. To finish it: $ME apply"; fi
+}
+stop_if_cut_off() {
+  local p; p="$(pending_backup)"; [ -n "$p" ] || return 0
+  say ""; say ">>> STOPPED: the installed code may be half of an update. Nothing was changed."; cut_off "$p"; exit 1
 }
 way_out() {  # API not found: say what this kit can still do instead of a dead end
   local p b; p="$(pending_backup)"; b="${p:-$(latest_backup)}"
@@ -561,10 +574,10 @@ start_api() {
   if port_busy; then
     detect_install_kind || die "$PROBLEM"
     if [ -z "${RESTART:-}" ]; then
-      answers_health >/dev/null && { ok "the API is already running: ${CONTAINER_NAME:-pid $APP_PID}, folder $APPDIR"; return 0; }
+      answers_health >/dev/null && { ok "the API is already running: ${CONTAINER_NAME:-pid $APP_PID}, folder $APPDIR"; stop_if_cut_off; return 0; }
       die "the API runs (${CONTAINER_NAME:-pid $APP_PID}), but /health does not answer. Restart it as it runs now: RESTART=1 $ME start"
     fi
-    p="$(pending_backup)"; [ -z "$p" ] || { say ""; say ">>> STOPPED: the installed code may be half of an update. Nothing was changed."; cut_off "$p"; exit 1; }
+    stop_if_cut_off
     START_FROM="$KIT/start"
     ( umask 077; rm -rf "$START_FROM" && mkdir "$START_FROM" && save_launch "$START_FROM" && printf '%s' "$APPDIR" > "$START_FROM/appdir" ) || die "could not write to $START_FROM"
     [ "$INSTALL_KIND" = docker ] || spec_ok "$START_FROM" || die "$PROBLEM"
@@ -746,6 +759,7 @@ verify_kit() {
 }
 
 NOT_TESTED=""  # set when the card stayed busy, so that no test image was read
+UNTESTED="$KIT/not-tested"  # there from then on, until a read works
 plate_read() {  # $1 seconds to wait for a busy GPU. Returns 0 the plate was read, 3 the GPU stayed busy, 4 the API answered with an error item, 5 it cannot open its GPU lock file, 1 anything else
   inapp_in "$PY" - "$INNER_PORT" "${1:-$SMOKE_WAIT}" <<'PYEOF'
 import json, sys, time, urllib.error, urllib.request, uuid
@@ -815,6 +829,7 @@ smoke() {  # like plate_read, without 4 and 5: an error item gets two more tries
     mark="$(api_output_mark)"
     plate_read "$@"; rc=$?
     [ "$rc" != 5 ] || { gpu_lock_file; [ -z "$LOCK_PROBLEM" ] || say "  smoke problem: $LOCK_PROBLEM"; return 1; }
+    [ "$rc" != 0 ] || rm -f "$UNTESTED"
     [ "$rc" = 4 ] || return "$rc"
   done
   ran_out_of_memory "$mark" || return 1
@@ -825,7 +840,7 @@ smoke() {  # like plate_read, without 4 and 5: an error item gets two more tries
 read_test_image() {  # a busy card says nothing about the code, so it is no failure
   smoke; case $? in
     0) ok "test image read OK" ;;
-    3) NOT_TESTED=1; say "  [WARN] the GPU stayed busy, so the test image was not read" ;;
+    3) NOT_TESTED=1; { : > "$UNTESTED"; } 2>/dev/null; say "  [WARN] the GPU stayed busy, so the test image was not read" ;;
     *) return 1 ;;
   esac
 }
@@ -1185,6 +1200,10 @@ fpo_report() {  # call it right after a plate read
 test_result() {
   [ -z "$NOT_TESTED" ] || say ">>> NOT TESTED WITH AN IMAGE: the GPU stayed busy. $VERSION is installed and answers /health. When the GPU has room, run $ME apply again: it only repeats the test."
 }
+still_untested() {  # for a healthy API: names an update whose test never ran. After a rollback the version is another one
+  [ -f "$UNTESTED" ] && [ -z "$(pending_backup)" ] && [ "$(inapp head -1 DEPLOYED_VERSION 2>/dev/null)" = "$VERSION" ] || return 0
+  NOT_TESTED=1; test_result
+}
 gpu_result() {  # the one line for the operator: the plate reader got the GPU, or not and why
   local api="The API is running"; [ "$GPU_PKG" = none ] || health >/dev/null || api="But /health does not answer now"
   case "$GPU_PKG" in
@@ -1307,18 +1326,22 @@ code_report() {
   fi
 }
 
-installed_version() {  # sets running: what DEPLOYED_VERSION says, or nothing when the files are not the ones of this kit
-  running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
-  [ "$running" = "$VERSION" ] || return 0
-  local other
-  other="$(inapp_in "$PY" -c "
+kit_files() {  # "same" when the API's folder holds this kit's files, "differs: <file>" when not, nothing when that cannot be told
+  inapp_in "$PY" -c "
 import sys, tarfile
 for m in (t := tarfile.open(fileobj=sys.stdin.buffer, mode='r|*')):
     if not m.isfile() or m.name.removeprefix('./') == 'runtime.env': continue
     try:
         with open(m.name, 'rb') as f: same = f.read() == t.extractfile(m).read()
     except OSError: same = False
-    if not same: print('differs:', m.name.removeprefix('./')); break" < "$KIT/code.tar" 2>/dev/null | sed -n 's/^differs: //p')"
+    if not same: print('differs:', m.name.removeprefix('./')); break
+else: print('same')" < "$KIT/code.tar" 2>/dev/null
+}
+installed_version() {  # sets running: what DEPLOYED_VERSION says, or nothing when the files are not the ones of this kit
+  running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
+  [ "$running" = "$VERSION" ] || return 0
+  local other
+  other="$(kit_files | sed -n 's/^differs: //p')"
   [ -n "$other" ] || return 0
   running=""
   say "  [WARN] DEPLOYED_VERSION names this kit's version, but $other is not this kit's file. That version file is ignored"
@@ -1452,6 +1475,7 @@ boot_step() {  # in the background part, after a good update
 }
 boot_cron_done() { ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"; }
 boot_missing() {  # says what is left to do. Never a reason to stop
+  [ -z "$(pending_backup)" ] || return 0  # the update comes first
   local how; how="$(head -1 "$BOOT_WANTED" 2>/dev/null)"
   case "$how" in systemd|cron|enable) ;; *) return 0 ;; esac
   say ">>> START AT BOOT IS NOT SET UP YET: after a reboot the API stays down. ${1:-Set it up with}: BOOT_HOW=$how $ME boot"
@@ -1540,7 +1564,7 @@ UNIT
   PROBLEM="the systemd service did not come up healthy (see: journalctl -u $SVC); the API runs as before"; return 1
 }
 
-case "$MODE" in plan|check|status|probe) [ -n "${SITE_DETACHED:-}" ] || wait_if_running ;; esac  # detached, this run holds the lock itself
+case "$MODE" in plan|check|status|probe|boot) [ -n "${SITE_DETACHED:-}" ] || wait_if_running ;; esac  # detached, this run holds the lock itself
 
 if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   say ""; say "== What I found"
@@ -1582,6 +1606,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   cuda_report
   last_backup="$(latest_backup)"
   pending="$(pending_backup)"
+  [ "$healthy" = 0 ] || [ "$running" != "$VERSION" ] || still_untested
 
   option_texts=(); option_actions=(); REC=0; WHY=""
   add_option() { option_texts+=("$1"); option_actions+=("$2"); }
@@ -1633,9 +1658,10 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   elif [ -n "$CUDA_PROBLEM" ]; then
     WHY="$CUDA_PROBLEM"
   elif [ "$healthy" = 0 ]; then
+    add_option "Restart the API as it runs now, without the update" "start RESTART=1"; REC=1
     [ -n "$last_backup" ] && add_option "Roll back to the code from before the last update ($last_backup)" "rollback"
     add_option "$upd (not recommended: the API is already unhealthy, so a failed test can't tell why)" "apply FORCE_UNHEALTHY=1"
-    WHY="the API does not answer /health right now; the cause should be understood first"
+    WHY="the API does not answer /health right now. Once it does, run $ME again for the update"
   elif [ "$INSTALL_KIND" = docker ] && [ "$AUTOREMOVE" = true ]; then
     add_option "$upd (lasts only until the container stops: it was started with --rm)" "apply ALLOW_RM=1"
     WHY="the container is deleted when it stops, so any update is temporary; it needs re-creating without --rm"
@@ -1710,7 +1736,7 @@ if [ "$MODE" = status ]; then
   inapp sh -c "cat DEPLOYED_VERSION 2>/dev/null || echo 'deployed version: unknown (not installed by this kit)'"
   boot_missing
   result=0; p="$(pending_backup)"
-  if body="$(answers_health)"; then ok "health: $body"; else bad "health: $body"; [ -n "$p" ] || no_answer_help; result=1; fi
+  if body="$(answers_health)"; then ok "health: $body"; still_untested; else bad "health: $body"; [ -n "$p" ] || no_answer_help; result=1; fi
   [ -z "$p" ] || { say ">>> NOT FINISHED, whatever /health says:"; cut_off "$p"; result=1; }
   exit "$result"
 fi
@@ -1766,6 +1792,7 @@ boot_failed() {  # the update, if there was one, is finished and good: this must
 if [ "$MODE" = boot ]; then
   need_api
   [ "$INSTALL_KIND" = native ] || die "start-at-boot is for an API that runs as a plain program; for Docker, the update option sets the restart policy"
+  stop_if_cut_off
   case "${BOOT_HOW:-cron}" in
     cron)
       install_boot || boot_failed "$PROBLEM" "Try again"
@@ -1788,7 +1815,7 @@ if [ "$MODE" = rollback ]; then
   need_api
   B="$(latest_backup)"
   for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && B="${M%/IN_PROGRESS}"; done
-  [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups"
+  [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups$(other_copies)"
   [ "$(cat "$B/container")" = "$INSTALL_OWNER" ] || die "backup $B is for $(cat "$B/container"), not $INSTALL_OWNER"
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B: $(code_in "$B")"
@@ -1866,6 +1893,13 @@ copy_running_code() {
   if [ -n "$running" ]; then get_file "$APPDIR/DEPLOYED_VERSION" "$B/code/DEPLOYED_VERSION" || backup_failed "could not back up DEPLOYED_VERSION"; fi
   printf '%s\n' "$CODE" > "$B/from"
 }
+keep_backup() {  # sets B when this kit's code is in place already: the code to go back to is in the last backup. Fails without one for this API
+  B="$(latest_backup)"
+  [ -n "$B" ] && [ "$(cat "$B/container_id" 2>/dev/null)" = "$INSTALL_OWNER_ID" ] || return 1
+  if [ "$GPU_PKG" = install ] && [ -f "$B/onnx/native.json" ]; then
+    make_backup "$B"  # its record belongs to a package that something else has replaced since: it stays as it is
+  elif [ "$INSTALL_KIND" = native ]; then refresh_launch "$B" || die "could not record how the API runs now"; fi
+}
 need_health() {  # nothing is DONE while the API does not answer
   local body; body="$(answers_health)" && return 0
   say ""; say ">>> NOT DONE: $VERSION is installed, but the API does not answer /health now: $body"
@@ -1876,13 +1910,7 @@ if [ "$running" = "$VERSION" ]; then
   say ""
   if [ "$GPU_PKG" = install ] && answers_health >/dev/null; then
     say "  this version is already running; only the GPU package is missing"
-    B="$(latest_backup)"
-    if [ -n "$B" ] && [ "$(cat "$B/container_id" 2>/dev/null)" = "$INSTALL_OWNER_ID" ] && [ -f "$B/onnx/native.json" ]; then
-      make_backup "$B"  # its record belongs to a package that something else has replaced since: it stays as it is
-    elif [ -z "$B" ] || [ "$(cat "$B/container_id" 2>/dev/null)" != "$INSTALL_OWNER_ID" ]; then
-      make_backup; say "  (this kit folder holds no older code, so a rollback from it undoes only the GPU package)"
-    elif [ "$INSTALL_KIND" = native ]; then refresh_launch "$B" || die "could not record how the API runs now"
-    fi
+    keep_backup || { make_backup; say "  (this kit folder holds no older code, so a rollback from it undoes only the GPU package)"; }
     gpu_package_step "$B" || fail "the API did not come back in order after the GPU package was undone"
     settle; fpo_report
   else
@@ -1910,7 +1938,10 @@ if ! body="$(answers_health)"; then
 else ok "API healthy before update"; fi
 
 backup_space; [ -z "$DISK_PROBLEM" ] || die "$DISK_PROBLEM"
-make_backup
+if [ -z "$running" ] && [ "$(kit_files)" = same ] && keep_backup; then  # only DEPLOYED_VERSION is gone: a backup of this code would hide the old one
+  : > "$B/IN_PROGRESS"; to_disk "$B"
+  ok "this version's files are here already, only DEPLOYED_VERSION is not. The backup stays $B ($(code_in "$B"))"
+else make_backup; fi
 
 untouched() { asowner "rm -rf .site_new"; rm -f "$B/IN_PROGRESS"; die "$1"; }
 unpack_new || untouched "could not unpack the new code next to the API"
