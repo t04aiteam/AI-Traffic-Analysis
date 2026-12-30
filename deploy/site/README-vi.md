@@ -65,7 +65,12 @@ rồi cài lại từ đầu.
 Muốn quay lại bản cũ sau khi đã cập nhật thành công: chạy `bash site.sh` và chọn "Roll back",
 hoặc `bash site.sh rollback`.
 
-Lệnh khác: `bash site.sh check` (cùng phần tìm thấy và lựa chọn, không hỏi), `status`, `apply`,
+Nếu API đang tắt (ví dụ sau khi khởi động lại máy), chạy `bash site.sh start`, rồi chạy lại `bash site.sh`.
+`start` dùng bản ghi lệnh chạy mới nhất: của kit này, của kit trước trong thư mục home, hoặc của phần tự khởi
+động. Không có bản ghi thì nó tìm thư mục API và chạy `.venv/bin/python3 main.py` ở đó. Nếu thấy nhiều thư mục,
+nó in ra một lệnh cho mỗi thư mục.
+
+Lệnh khác: `bash site.sh check` (cùng phần tìm thấy và lựa chọn, không hỏi), `status`, `start`, `apply`,
 `rollback`, `probe`, và `boot` (chỉ bước tự khởi động, không cập nhật:
 `BOOT_HOW=systemd bash site.sh boot`, hoặc `BOOT_HOW=cron`).
 
@@ -88,7 +93,14 @@ trong dòng lệnh được che (`***`) trước khi ghi.
 | `new code fails to import` | Máy chủ thiếu thư viện bản này cần. Chưa có gì thay đổi; mang `logs/` về |
 | `>>> GPU PACKAGE NOT INSTALLED` | API đang chạy và code đã cập nhật; ONNX Runtime giữ nguyên như trước, biển số đọc trên CPU. Lý do ở cùng dòng đó. Nếu là `the GPU is busy now` thì chạy lại `bash site.sh` sau. Nếu không, mang `logs/` về |
 | `>>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU` | Gói đã cài nhưng lần đọc thử không chạy trên GPU. API vẫn đọc được biển số. Mang `logs/` về |
-| `>>> STOPPED: the API is not running` | API đang tắt. Chạy đúng lệnh `rollback` nó in ra: trả lại code và gói cũ rồi khởi động API. Sau đó có thể cập nhật lại |
+| `>>> STOPPED: the API is not running` | API đang tắt. Chạy lệnh đầu tiên nó in ra: `start` khởi động lại code đang cài, `apply` làm nốt lần cập nhật bị ngắt. `rollback` trả lại code và gói cũ rồi khởi động |
+| `>>> WAIT: the API is starting` | Chương trình đang chạy nhưng chưa mở cổng. Một phút sau chạy lại đúng lệnh đó |
+| `>>> NOT TESTED WITH AN IMAGE` | GPU bận suốt 5 phút nên chưa đọc thử được biển số. Bản cập nhật vẫn giữ và API trả lời `/health`. Sau đó chạy `bash site.sh apply`: nó chỉ đọc thử lại |
+| `>>> START AT BOOT IS NOT SET UP YET` | Đã cập nhật xong, nhưng SSH bị ngắt trước bước cuối. Chạy đúng lệnh nó in ra |
+| `keeps no file permissions` | Kit đang chạy từ USB hoặc ổ chia sẻ. Chạy lệnh `cp` nó in ra rồi chạy kit từ thư mục mới. Chưa có gì thay đổi |
+| `Run it without sudo` | Chương trình chạy trực tiếp được cập nhật bằng chính user của nó. Chạy đúng lệnh nó in ra. Chưa có gì thay đổi |
+| `runs as user ..., and this kit belongs to ...` | Chép kit vào thư mục home của user chạy API rồi chạy bằng user đó. Chưa có gì thay đổi |
+| `... is a link, and root must not write through it` | Xóa link đó trong thư mục kit rồi chạy lại. Chưa có gì thay đổi |
 | `its files are not the same as before the update` | API đã chạy lại, nhưng gói cũ bị ai đó sửa trong lúc chờ. Mang `logs/` về và hỏi Claude |
 | `fast-plate-ocr is not installed` / `does not import` | Thiếu nó thì không bản nào đọc được biển số. Chưa thay đổi gì; hỏi Claude |
 | `started with --rm` | Docker xóa container đó khi nó dừng, nên cập nhật sẽ không giữ được. Hỏi Claude |
@@ -113,6 +125,9 @@ trong dòng lệnh được che (`***`) trước khi ghi.
     không chạy ổn, kit gỡ service và chạy lại API như trước.
   - **dòng crontab `@reboot`** (không cần sudo; chỉ khi máy chạy cron): khởi động sau khi khởi động
     lại máy, nhưng không tự chạy lại khi bị sập. Các dòng crontab khác được giữ nguyên.
+
+  Nếu SSH bị ngắt khi đang cập nhật, dòng crontab vẫn được thêm. Service cần mật khẩu sudo nên chưa được cài;
+  khi đó `status` và `check` in ra lệnh cần chạy.
 
   Cả hai lưu lệnh chạy trong `~/.traffic-ai-boot/`, chỉ user đó đọc được. Service đã có nhưng chưa
   enable thì kit đề xuất `sudo systemctl enable`.

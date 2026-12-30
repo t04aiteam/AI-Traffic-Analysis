@@ -9,6 +9,7 @@
 #                           and puts the old code back by itself if anything fails
 #   bash site.sh rollback   puts back the code from the last apply's backup
 #   bash site.sh status     version and health of the running API
+#   bash site.sh start      starts a plain program again that is down, as it last ran (after a reboot, say)
 #   bash site.sh probe      GPU memory check (~2 min, synthetic images) -> reports/*.json
 #
 # The API can run in a Docker container (found by its published port, 7862 by default;
@@ -24,9 +25,63 @@ missing=""
 for t in grep sed tee head tail cat date mkdir rm mv cp sleep nohup kill; do command -v "$t" >/dev/null || missing="$missing $t"; done
 [ -z "$missing" ] || { echo ">>> STOPPED: this server lacks basic commands:$missing. Nothing was changed."; exit 1; }
 MODE="${1:-plan}"
+ASKED_DIR="${APPDIR:-}"; ASKED_DIR="${ASKED_DIR%/}"  # `start` only: the API's folder, when the kit cannot tell
 PORT="${PORT:-7862}"
 HEALTH_WAIT="${SITE_HEALTH_WAIT:-300}"  # seconds to wait for /health after a restart
+SMOKE_WAIT="${SITE_SMOKE_WAIT:-300}"    # seconds the test read waits for a busy GPU
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
+port_owners() {  # names of containers whose HOST side binds $PORT (`docker ps --filter publish=` matches the container side); $1=-a adds stopped ones
+  local id name
+  docker ps ${1:-} --format '{{.ID}} {{.Names}}' 2>/dev/null | while read -r id name; do
+    grep -qx "$PORT" <<<"$(docker inspect --type container -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$id" 2>/dev/null | tr ' ' '\n')" && printf '%s\n' "$name"
+  done
+  return 0
+}
+
+listen_inodes() {
+  local f hex loc st inode
+  hex="$(printf '%04X' "$PORT")"
+  for f in /proc/net/tcp /proc/net/tcp6; do
+    [ -r "$f" ] || continue
+    while read -r _ loc _ st _ _ _ _ _ inode _; do
+      if [ "$st" = 0A ] && [ "${loc##*:}" = "$hex" ]; then printf '%s\n' "$inode"; fi
+    done < "$f"
+  done
+}
+port_busy() { [ -n "$(listen_inodes)" ]; }
+
+listen_pids() {
+  local inodes p fd l i
+  inodes="$(listen_inodes)"
+  [ -n "$inodes" ] || return 0
+  for p in /proc/[0-9]*; do
+    for fd in "$p"/fd/*; do
+      l="$(readlink "$fd" 2>/dev/null)" || continue
+      case "$l" in socket:\[*\]) for i in $inodes; do [ "$l" = "socket:[$i]" ] && { printf '%s\n' "${p#/proc/}"; break 2; }; done ;; esac
+    done
+  done
+}
+# As root in a kit of another user, every file made here would lock that user out, who is the one that can update a
+# plain program. So this comes before the first write; kit/run.sh asks for it alone (`sudo-check`) for the same reason.
+sudo_is_wrong() {  # sets PROBLEM
+  [ "$(id -u)" = 0 ] && [ ! -O "$KIT/site.sh" ] || return 1
+  local pid p
+  for p in logs backups reports .lock .lockdir; do
+    [ ! -L "$KIT/$p" ] || { PROBLEM="$KIT/$p is a link, and root must not write through it. Delete the link and run this again"; return 0; }
+  done
+  [ -z "${CONTAINER:-}" ] || return 1
+  [ ! -e "$KIT/logs" ] || [ ! -O "$KIT/logs" ] || return 1  # sudo was right before
+  if command -v docker >/dev/null && [ -n "$(port_owners -a)" ]; then return 1; fi
+  pid="$(listen_pids | head -1)"
+  PROBLEM="the API is not in Docker, so this kit must not run as root. Run it without sudo: $ME $MODE"
+  [ -n "$pid" ] || { PROBLEM="no program and no container serves port $PORT, so the API is down, and root must not start it. Run this without sudo: $ME start"; return 0; }
+  [ ! -O "/proc/$pid" ] || return 1  # root runs the API
+  [ "$(ls -nd "/proc/$pid" | awk '{ print $3 }')" = "$(ls -n "$KIT/site.sh" | awk '{ print $3 }')" ] \
+    || PROBLEM="the program on port $PORT runs as user $(ls -ld "/proc/$pid" | awk '{ print $3 }'), and this kit belongs to $(ls -l "$KIT/site.sh" | awk '{ print $3 }'). Copy the kit's folder to the home of the API's user, log in as that user and run it there without sudo"
+}
+[ "$MODE" != sudo-check ] || { MODE="${2:-plan}"; ONLY_CHECK=1; }
+if sudo_is_wrong; then echo ">>> STOPPED: $PROBLEM"; echo ">>> Nothing was changed."; exit 1; fi
+[ -z "${ONLY_CHECK:-}" ] || exit 0
 mkdir -p "$KIT/logs" "$KIT/backups" 2>/dev/null
 [ ! -O "$KIT/backups" ] || chmod go-w "$KIT/backups" 2>/dev/null  # start records live here, and c09 has umask 002
 for p in "$KIT/logs" "$KIT/backups" "$KIT/.lock"; do  # an earlier `sudo` run leaves these owned by root
@@ -46,9 +101,7 @@ if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-
   sleep 1; kill "$tailpid" 2>/dev/null
   exit "$(cat "$RC")"
 fi
-if [ -n "${SITE_DETACHED:-}" ]; then
-  trap 'echo $? > "$RC"' EXIT
-  exec >>"$LOG" 2>&1
+take_lock() {  # one apply, rollback or start at a time
   exec 9>"$KIT/.lock"
   busy() { printf '\n>>> STOPPED: another apply/rollback from this kit is still running%s\n>>> Nothing was changed by this step. Log: %s\n' "${1:-}" "$LOG"; exit 1; }
   if command -v flock >/dev/null; then flock -n 9 || busy
@@ -61,8 +114,14 @@ if [ -n "${SITE_DETACHED:-}" ]; then
     echo $$ > "$KIT/.lockdir/pid"
     trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"' EXIT
   fi
+}
+if [ -n "${SITE_DETACHED:-}" ]; then
+  trap 'echo $? > "$RC"' EXIT
+  exec >>"$LOG" 2>&1
+  take_lock
 else
   exec > >(tee -a "$LOG") 2>&1
+  [ "$MODE" != start ] || take_lock
 fi
 
 say()  { printf '%s\n' "$*"; }
@@ -82,8 +141,8 @@ carry_done() {
 }
 CODE=""; CODE_KIND=""; BASE_NAME=""; CUDA_PROBLEM=""
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-case "$MODE" in plan|check|apply|rollback|status|probe|boot) ;; *) usage ;; esac
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+case "$MODE" in plan|check|apply|rollback|status|start|probe|boot) ;; *) usage ;; esac
 
 VERSION="$(cat "$KIT/VERSION" 2>/dev/null || echo unknown)"
 say "== traffic-ai site kit: $MODE  ($(date '+%F %T'))"
@@ -174,13 +233,6 @@ find_docker_python() {
   PROBLEM="cannot find the python that runs the API inside container $CONTAINER_NAME (tried: $argv0, .venv, python3, python)"; return 1
 }
 
-port_owners() {  # names of containers whose HOST side binds $PORT (`docker ps --filter publish=` matches the container side); $1=-a adds stopped ones
-  local id name
-  docker ps ${1:-} --format '{{.ID}} {{.Names}}' 2>/dev/null | while read -r id name; do
-    grep -qx "$PORT" <<<"$(docker inspect --type container -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$id" 2>/dev/null | tr ' ' '\n')" && printf '%s\n' "$name"
-  done
-  return 0
-}
 find_docker() {
   if [ -n "${CONTAINER:-}" ]; then CONTAINER_NAME="$CONTAINER"; else
     local names n; names="$(port_owners)"
@@ -205,30 +257,6 @@ find_docker() {
   return 0
 }
 
-listen_inodes() {
-  local f hex loc st inode
-  hex="$(printf '%04X' "$PORT")"
-  for f in /proc/net/tcp /proc/net/tcp6; do
-    [ -r "$f" ] || continue
-    while read -r _ loc _ st _ _ _ _ _ inode _; do
-      if [ "$st" = 0A ] && [ "${loc##*:}" = "$hex" ]; then printf '%s\n' "$inode"; fi
-    done < "$f"
-  done
-}
-port_busy() { [ -n "$(listen_inodes)" ]; }
-
-listen_pids() {
-  local inodes p fd l i
-  inodes="$(listen_inodes)"
-  [ -n "$inodes" ] || return 0
-  for p in /proc/[0-9]*; do
-    for fd in "$p"/fd/*; do
-      l="$(readlink "$fd" 2>/dev/null)" || continue
-      case "$l" in socket:\[*\]) for i in $inodes; do [ "$l" = "socket:[$i]" ] && { printf '%s\n' "${p#/proc/}"; break 2; }; done ;; esac
-    done
-  done
-}
-
 unit_prop() {  # $1 unit, $2 Restart|enabled; works without a D-Bus session (reads the unit files)
   local v=""
   if [ "$2" = enabled ]; then v="$(systemctl is-enabled "$1" 2>/dev/null)"
@@ -237,6 +265,10 @@ unit_prop() {  # $1 unit, $2 Restart|enabled; works without a D-Bus session (rea
     [ -n "$v" ] || v="$(sed -n "s/^$2=//p" /etc/systemd/system/"$1" /usr/lib/systemd/system/"$1" /lib/systemd/system/"$1" 2>/dev/null | tail -1)"
   fi
   printf '%s' "$v"
+}
+service_of() {  # $1 a cgroup file: the service that runs the program. What cron, at or a login starts also sits in their service
+  local u; u="$(sed -n 's#.*/system\.slice/\(.*\.service\)$#\1#p' "$1" 2>/dev/null | head -1)"
+  case "$u" in cron.service|crond.service|cronie.service|anacron.service|atd.service|ssh.service|sshd.service) ;; *) printf '%s' "$u" ;; esac
 }
 find_native() {
   [ -r /proc/net/tcp ] || return 1
@@ -260,7 +292,7 @@ find_native() {
   [ -f "$APPDIR/main.py" ] && [ -d "$APPDIR/utils" ] && grep -q 'predict/plates' "$APPDIR/main.py" \
     || { PROBLEM="the program on port $PORT (pid $APP_PID, folder $APPDIR) is not the traffic-ai API, or runs from a folder this kit does not understand: $(printf '%s' "$cmd" | redact)"; return 1; }
   APP_UID="$(awk '/^Uid:/ {print $2}' "/proc/$APP_PID/status" 2>/dev/null || sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$APP_PID/status")"
-  UNIT="$(sed -n 's#.*/system\.slice/\(.*\.service\)$#\1#p' "/proc/$APP_PID/cgroup" 2>/dev/null | head -1)"
+  UNIT="$(service_of "/proc/$APP_PID/cgroup")"
   local me uname; me="$(id -u)"; uname="$(id -nu "$APP_UID" 2>/dev/null || echo "#$APP_UID")"
   case "$APPDIR" in *[!A-Za-z0-9._/-]*) PROBLEM="the API folder name has unusual characters ($APPDIR)"; return 1 ;; esac
   if [ -n "$UNIT" ] && [ "$APP_UID" = 0 ] && [ "$me" != 0 ]; then PROBLEM="the API is the systemd service $UNIT running as root; restarting it needs root. Re-run with sudo: sudo $ME $MODE"; return 1; fi
@@ -331,6 +363,11 @@ spec_ok() {
   [ "$(id -u)" = "$(cat "$d/launch.uid")" ] || { PROBLEM="that backup was made by user $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || cat "$d/launch.uid"). Re-run as that user: sudo -u $(id -nu "$(cat "$d/launch.uid")" 2>/dev/null || echo "#$(cat "$d/launch.uid")") $ME $MODE"; return 1; }
 }
 
+unit_now() {  # the record may be older than the service, or the service may be stopped or gone since
+  if [ -z "$UNIT" ] && grep -q "traffic-ai site kit" "$UNITF" 2>/dev/null && grep -qxF "WorkingDirectory=$APPDIR" "$UNITF"; then UNIT="$SVC"; fi
+  [ -n "$UNIT" ] || return 0
+  case "$(systemctl is-active "$UNIT" 2>/dev/null)" in inactive|failed|deactivating|unknown) UNIT="" ;; esac
+}
 adopt_native_backup() {
   local b="$1" o; o="$(cat "$b/container" 2>/dev/null)"
   case "$o" in native:*) ;; *) return 1 ;; esac
@@ -339,6 +376,8 @@ adopt_native_backup() {
   case "${o#native:}" in *[!A-Za-z0-9._/-]*) die "the folder recorded in $b has unusual characters" ;; esac
   [ -O "${o#native:}" ] || die "the folder recorded in $b (${o#native:}) is not owned by you"
   INSTALL_KIND=native; APPDIR="${o#native:}"; INSTALL_OWNER="$o"; INSTALL_OWNER_ID="$o"; PY="$(cat "$b/launch.py")"; UNIT="$(cat "$b/launch.unit" 2>/dev/null)"; APP_PID=""; INNER_PORT="$PORT"
+  APP_UID="$(id -u)"  # spec_ok: this user made the record
+  unit_now
   say "  the API is not running; using the folder recorded in $b: $APPDIR"
 }
 
@@ -380,27 +419,124 @@ way_out() {  # API not found: say what this kit can still do instead of a dead e
     say ""; say ">>> WAIT: an apply or rollback from this kit is still running${l:+ (log: $l)}. Nothing was changed."
     say "    Run $ME status again in a few minutes."; exit 1
   fi
-  local p="" m b; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && p="${m%/IN_PROGRESS}"; done
-  b="${p:-$(latest_backup)}"; [ -n "$b" ] || return 0
+  local p b; p="$(pending_backup)"; b="${p:-$(latest_backup)}"
   case "$PROBLEM" in
-    *" is not running ("*) ;;
-    ""|*"was not found on port"*)  # a plain program that is down looks the same as no API at all
-      case "$(cat "$b/container" 2>/dev/null)" in native:*) ;; *) return 0 ;; esac
-      say ""; say ">>> STOPPED: the API is not running (nothing listens on port $PORT). Nothing was changed."
-      say "    To put back the code and packages from before the last update and start the API: $ME rollback"
-      say "    After that the update can be installed again."
+    *" is not running ("*)
+      [ -n "$b" ] || return 0
+      say ""; say ">>> STOPPED: $PROBLEM. Nothing was changed."
+      [ -z "$p" ] || say "    An update from this kit was cut off. To finish it: $ME apply"
+      say "    To put back the code from the last backup and start the container: $ME rollback"
       exit 1 ;;
+    ""|*"was not found on port"*) ;;  # a plain program that is down looks the same as no API at all
     *) return 0 ;;
   esac
-  say ""; say ">>> STOPPED: $PROBLEM. Nothing was changed."
-  [ -z "$p" ] || say "    An update from this kit was cut off. To finish it: $ME apply"
-  say "    To put back the code from the last backup and start the container: $ME rollback"
+  case "$(cat "$b/container" 2>/dev/null)" in native:*) ;; *) p=""; b="" ;; esac
+  if [ -z "$p" ] && ! find_start; then
+    [ -n "$START_WHY" ] || return 0
+    say ""; say ">>> STOPPED: nothing listens on port $PORT. Nothing was changed. $START_WHY"; exit 1
+  fi
+  if [ -z "$p" ] && [ -n "$(api_processes "$START_DIR")" ]; then
+    say ""; say ">>> WAIT: the API is starting (pid $(api_processes "$START_DIR" | head -1)), port $PORT is not open yet. Nothing was changed."
+    say "    Run $ME $MODE again in a minute. If it still says this: $ME start"; exit 1
+  fi
+  say ""; say ">>> STOPPED: the API is not running (nothing listens on port $PORT). Nothing was changed."
+  if [ -n "$p" ]; then say "    An update from this kit was cut off. To finish it: $ME apply"
+  else say "    To start it again as it last ran, from $START_DIR: $ME start"
+       say "    Then run $ME again to go on."; fi
+  [ -z "$b" ] || say "    To put back the code and packages from before the last update and start the API: $ME rollback"
   exit 1
+}
+
+# ---- `start`: a plain program that is down. Nothing starts c09's API at boot. ----
+pending_backup() { local m p=""; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && p="${m%/IN_PROGRESS}"; done; printf '%s' "$p"; }
+START_DIR=""   # the API's folder
+START_FROM=""  # the start record to use; empty when there is none and the folder has to do
+START_WHY=""   # what the operator has to do before `start` can work
+is_api_folder() {
+  case "$1" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  [ -d "$1/utils" ] && [ -O "$1" ] && grep -q 'predict/plates' "$1/main.py" 2>/dev/null
+}
+record_folder() {  # $1 a start record: a backup of this kit or an earlier one, or what starts the API at boot
+  local o; o="$(cat "$1/appdir" 2>/dev/null)"; [ -n "$o" ] || o="$(cat "$1/container" 2>/dev/null)"
+  printf '%s' "${o#native:}"
+}
+find_start() {  # sets START_DIR, and START_FROM to the newest usable record. Fails when nothing can be started
+  START_DIR=""; START_FROM=""; START_WHY=""
+  [ -r /proc/net/tcp ] || return 1
+  local r d p PROBLEM="" h="${HOME:-/nonexistent}"; local -a found=()
+  for r in "$KIT"/backups/*/ "$KIT"/start/ "$BOOT_DIR"/ "$KIT"/../*/backups/*/ "$KIT"/../../*/kit/backups/*/ "$h"/*/backups/*/ "$h"/*/kit/backups/*/; do
+    r="${r%/}"; [ -s "$r/launch.argv" ] && [ -s "$r/launch.env" ] || continue
+    d="$(record_folder "$r")"
+    [ -n "$d" ] && { [ -z "$ASKED_DIR" ] || [ "$d" = "$ASKED_DIR" ]; } && is_api_folder "$d" && spec_ok "$r" || continue
+    p="$(tr '\0' '\n' < "$r/launch.env" | sed -n 's/^PORT=//p' | tail -1)"; [ "${p:-$PORT}" = "$PORT" ] || continue
+    if [ -z "$START_FROM" ] || [ "$r/launch.argv" -nt "$START_FROM/launch.argv" ]; then START_FROM="$r"; START_DIR="$d"; fi
+  done
+  [ -z "$START_FROM" ] || return 0
+  if [ -n "$ASKED_DIR" ]; then
+    is_api_folder "$ASKED_DIR" && [ -x "$ASKED_DIR/.venv/bin/python3" ] && { START_DIR="$ASKED_DIR"; return 0; }
+    START_WHY="$ASKED_DIR is not a folder of the traffic-ai API that is yours and has .venv/bin/python3 in it"; return 1
+  fi
+  for d in "$h"/*/ "$h"/*/*/ {/mnt,/data,/opt,/srv}/*/ {/mnt,/data,/opt,/srv}/*/*/ {/mnt,/data,/opt,/srv}/*/*/*/; do
+    d="${d%/}"; [ -x "$d/.venv/bin/python3" ] && is_api_folder "$d" && found+=("$d")
+  done
+  case "${#found[@]}" in
+    0) return 1 ;;
+    1) START_DIR="${found[0]}" ;;
+    *) START_WHY="Several folders hold the API. Start the one that ran, with one of:$(printf "\n      APPDIR=%s $ME start" "${found[@]}")"; return 1 ;;
+  esac
+}
+api_processes() {  # $1 the API's folder: programs that run it, also before they open the port
+  local p
+  for p in /proc/[0-9]*; do
+    [ "$(readlink "$p/cwd" 2>/dev/null)" = "$1" ] || continue
+    case "$( { tr '\0' ' ' < "$p/cmdline"; } 2>/dev/null)" in *python*main.py*|*uvicorn*main:app*) printf '%s\n' "${p#/proc/}" ;; esac
+  done
+}
+folder_record() {  # makes a start record from nothing but START_DIR: the usual command, in this login's environment
+  local x; START_FROM="$KIT/start"
+  ( umask 077; mkdir -p "$START_FROM" ) || return 1
+  printf '%s\0' .venv/bin/python3 main.py > "$START_FROM/launch.argv"
+  ( umask 077
+    while IFS= read -r -d '' x; do
+      case "$x" in SITE_*|SUDO_*|APPDIR=*|BOOT_HOW=*|CHOICE=*|CONTAINER=*|FORCE_UNHEALTHY=*|ALLOW_RM=*|SET_RESTART=*) ;; *) printf '%s\0' "$x" ;; esac
+    done < "/proc/$$/environ" > "$START_FROM/launch.env" )
+  id -u > "$START_FROM/launch.uid"; : > "$START_FROM/launch.unit"
+  printf '%s' "$START_DIR/.venv/bin/python3" > "$START_FROM/launch.py"
+  printf '%s' "$KIT/logs/api-native.log" > "$START_FROM/launch.out"
+  printf '%s' "$START_DIR" > "$START_FROM/appdir"
+  chmod go-w "$START_FROM" "$START_FROM"/*
+}
+start_api() {
+  local p i=0
+  if port_busy; then
+    detect_install_kind || die "$PROBLEM"
+    ok "the API is already running: ${CONTAINER_NAME:-pid $APP_PID}, folder $APPDIR"; return 0
+  fi
+  p="$(pending_backup)"
+  case "$(cat "$p/container" 2>/dev/null)" in native:*) SITE_DETACHED=1 way_out ;; esac  # this run holds the lock itself
+  find_start || { [ -n "$START_WHY" ] || START_WHY="found neither a start record nor the API's folder. Name the folder: APPDIR=<folder> $ME start"; die "$START_WHY"; }
+  while [ -n "$(api_processes "$START_DIR")" ] && ! port_busy && [ $i -lt "$HEALTH_WAIT" ]; do
+    [ $i -gt 0 ] || say "  the API is starting already (pid $(api_processes "$START_DIR" | head -1)); waiting for port $PORT ..."
+    sleep 1; i=$((i+1))
+  done
+  if ! port_busy; then
+    p="$(api_processes "$START_DIR" | tr '\n' ' ')"
+    [ -z "$p" ] || die "the API's program runs but has not opened port $PORT after $i s. End it with: kill $p; then run $ME start again"
+    if [ -n "$START_FROM" ]; then say "  starting the API as recorded in $START_FROM"
+    else say "  no start record found; starting .venv/bin/python3 main.py in $START_DIR"; folder_record || die "could not write to $KIT/start"; fi
+    INSTALL_KIND=native; APPDIR="$START_DIR"; INNER_PORT="$PORT"; APP_UID="$(id -u)"; APP_PID=""
+    PY="$(cat "$START_FROM/launch.py")"; UNIT="$(cat "$START_FROM/launch.unit" 2>/dev/null)"; unit_now
+    trap '' HUP PIPE  # the start goes on when the SSH session drops
+    restart_native "$START_FROM" || changed "the API did not start. Its output is in $(cat "$START_FROM/launch.out")"
+  fi
+  detect_install_kind || changed "$PROBLEM"
+  wait_healthy "$HEALTH_WAIT" || changed "the API runs (pid $APP_PID), but /health does not answer"
+  say ""; say ">>> STARTED: the API runs again (pid $APP_PID, folder $APPDIR, version: $(inapp head -1 DEPLOYED_VERSION 2>/dev/null || echo "not installed by this kit"))."
 }
 need_api() { detect_install_kind && return 0
   local saved="$PROBLEM"
   if { [ -z "$PROBLEM" ] || case "$PROBLEM" in *" is not running ("*) true ;; *) false ;; esac; } && { [ "$MODE" = rollback ] || [ "$MODE" = apply ]; }; then
-    local b="" m; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && b="${m%/IN_PROGRESS}"; done
+    local b; b="$(pending_backup)"
     [ -z "$b" ] && [ "$MODE" = rollback ] && b="$(latest_backup)"
     [ -n "$b" ] && adopt_docker_backup "$b" && return 0
     [ -n "$b" ] && adopt_native_backup "$b" && return 0
@@ -501,8 +637,23 @@ wait_healthy() {
   return 1
 }
 
+keeps_modes() {  # a USB stick or a shared drive can show every file as writable by all, and spec_ok refuses such a start record
+  local f="$KIT/backups/.mode-test.$$" m folder="$KIT"
+  { : > "$f"; } 2>/dev/null || return 0
+  chmod 600 "$f" 2>/dev/null; m="$(ls -ld "$f" | cut -c1-10)"; rm -f "$f"
+  case "$m" in ?????w????|????????w?) ;; *) return 0 ;; esac
+  [ "${KIT##*/}" != kit ] || folder="${KIT%/kit}"
+  PROBLEM="this folder is on a disk that keeps no file permissions (a USB stick or a shared drive). Copy it to your home folder and run it there: cp -r '$folder' ~/ && cd ~/'${folder##*/}'"; return 1
+}
+to_disk() {  # a power cut must not leave a marker on the disk without the files it stands for. Best effort: it never stops anything
+  local p limit=""; command -v sync >/dev/null || return 0
+  ! command -v timeout >/dev/null || limit="timeout 120"
+  for p in "$@"; do $limit sync -f "$p" 2>/dev/null || $limit sync 2>/dev/null; done
+  return 0
+}
 verify_kit() {
   [ -f "$KIT/code.tar" ] && [ -f "$KIT/SHA256SUMS" ] || { PROBLEM="kit is incomplete (code.tar or SHA256SUMS missing). Copy the whole folder again."; return 1; }
+  [ "$INSTALL_KIND" != native ] || keeps_modes || return 1
   if command -v sha256sum >/dev/null; then KIT_OK_HOW=host; (cd "$KIT" && sha256sum -c --quiet SHA256SUMS)
   elif command -v shasum >/dev/null; then KIT_OK_HOW=host; (cd "$KIT" && shasum -a 256 -c --quiet SHA256SUMS)
   else
@@ -517,9 +668,10 @@ verify_kit() {
   fi || { PROBLEM="kit files are damaged (checksum mismatch). Copy the folder again from the USB stick."; return 1; }
 }
 
-smoke() {
-  inapp_in "$PY" - "$INNER_PORT" <<'PYEOF'
-import json, sys, urllib.request, uuid
+NOT_TESTED=""  # set when the card stayed busy, so that no test image was read
+smoke() {  # $1 seconds to wait for a busy GPU. Returns 0 the plate was read, 3 the GPU stayed busy, 1 anything else
+  inapp_in "$PY" - "$INNER_PORT" "${1:-$SMOKE_WAIT}" <<'PYEOF'
+import json, sys, time, urllib.error, urllib.request, uuid
 urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
 import cv2, numpy as np
 img = np.full((480, 640, 3), 128, np.uint8)
@@ -531,7 +683,25 @@ body = (f"--{b}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"si
         f"Content-Type: image/jpeg\r\n\r\n").encode() + jpg + f"\r\n--{b}--\r\n".encode()
 req = urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/predict/plates/auto", data=body,
                              headers={"Content-Type": f"multipart/form-data; boundary={b}"})
-r = urllib.request.urlopen(req, timeout=300)
+started = time.monotonic()
+while True:
+    try:
+        r = urllib.request.urlopen(req, timeout=300)
+        break
+    except urllib.error.HTTPError as e:
+        text, after = e.read(500).decode(errors="replace"), e.headers.get("Retry-After") or ""
+        if e.code != 503 or not after.isdigit():
+            print(f"  smoke problem: HTTP {e.code} {text[:200]}")
+            sys.exit(1)
+        try: reason = str(json.loads(text)["detail"])[:200]
+        except (ValueError, KeyError, TypeError): reason = text[:200]
+        waited, pause = time.monotonic() - started, min(max(int(after), 1), 60)
+        if waited + pause > float(sys.argv[2]):
+            print(f"  smoke problem: still HTTP 503 after {waited:.0f} s: {reason}")
+            # Every GpuBusy of utils/gpu_admission.py names the GPU. A worker that dies on every read answers 503 too, and that is no busy card.
+            sys.exit(3 if "GPU" in reason else 1)
+        print(f"  smoke: HTTP 503 ({reason}); trying again in {pause} s", flush=True)
+        time.sleep(pause)
 out = json.loads(r.read())
 print("  smoke: HTTP", r.status, json.dumps(out)[:200])
 items = out.get("results") or []
@@ -545,6 +715,14 @@ if plate != "30A12345": problems.append(f"read {plate!r}, expected '30A12345'")
 for p in problems: print("  smoke problem:", p)
 sys.exit(1 if problems else 0)
 PYEOF
+}
+
+read_test_image() {  # a busy card says nothing about the code, so it is no failure
+  smoke; case $? in
+    0) ok "test image read OK" ;;
+    3) NOT_TESTED=1; say "  [WARN] the GPU stayed busy, so the test image was not read" ;;
+    *) return 1 ;;
+  esac
 }
 
 save_launch() {
@@ -668,7 +846,8 @@ GPU_FAILED="$KIT/gpu-package.failed"  # why the last try was undone
 SIDE=/.traffic-ai-onnx
 gpu_fact() { sed -n "s/^$1=//p" <<<"$GPU_FACTS" | head -1; }
 wheel_conf() { sed -n "s/^$1=//p" "$KIT/wheels/$(gpu_fact conf).conf" | head -1; }
-code_kb() { inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }'; }
+code_kb() { inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | sum_kb; }
+sum_kb() { awk '$1 ~ /^[0-9]+$/ { s += $1 } END { printf "%d\n", s }'; }
 df_free() { awk 'NR == 2 { print $4 }'; }  # from `df -Pk`
 number() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
 gpu_skip() { GPU_PKG=skip; GPU_PKG_WHY="$1"; }
@@ -687,11 +866,12 @@ gpu_package_report() {
   local f k word; local -a packages=()
   for f in "$KIT"/wheels/*.conf; do
     [ -f "$f" ] || continue
+    case "${f##*/}" in *[!A-Za-z0-9._-]*) continue ;; esac
     word=""; for k in PYTHON MACHINE GLIBC CUDA; do word="$word,$(sed -n "s/^NEEDS_$k=//p" "$f" | head -1)"; done
     f="${f##*/}"; packages+=("${f%.conf}=${word#,}")
   done
   [ "${#packages[@]}" -gt 0 ] || return 0
-  GPU_FACTS="$(as_the_api "$PY" -c "$(cat "$KIT/gpu_package.py")" "${packages[@]}" 2>/dev/null)"
+  GPU_FACTS="$(as_the_api "$PY" -c "$(cat "$KIT/gpu_package.py")" "${packages[@]}" 2>/dev/null | LC_ALL=C tr -cd '\11\12\40-\176')"
   GPU_PKG="$(gpu_fact wheel)"; GPU_PKG_WHY="$(gpu_fact why)"
   case "$GPU_PKG" in present|install|skip) ;; *)
     gpu_skip "the API's python did not answer when asked for its packages"
@@ -707,9 +887,10 @@ gpu_package_report() {
   esac
   [ -z "$FPO_PROBLEM" ] || { FPO_PROBLEM="$FPO_PROBLEM, so no version of the API can read plates and the update's own test would fail"; bad "$FPO_PROBLEM"; }
   if [ "$GPU_PKG" = install ] && [ "$INSTALL_KIND" = native ]; then
-    if [ "$(gpu_fact linked)" = yes ]; then gpu_skip "the API's Python packages are reached through a link, so another program may use them too"
+    if [ "$(gpu_fact linked)" != no ]; then gpu_skip "the API's Python packages are reached through a link, so another program may use them too"
     elif [ "$(gpu_fact writable)" != yes ]; then gpu_skip "the API's user cannot write to the API's Python packages ($(gpu_fact site))"; fi
   fi
+  [ "$GPU_PKG" != install ] || gpu_package_named "${packages[@]}"
   [ "$GPU_PKG" != install ] || gpu_package_room
   case "$GPU_PKG" in
     present) ok "GPU package: $GPU_PKG_WHY; the kit's package is not used" ;;
@@ -717,20 +898,34 @@ gpu_package_report() {
     skip) say "  [NOTE] GPU package: not installed, because $GPU_PKG_WHY. The code update does not need it" ;;
   esac
 }
+# The answer comes from the API's python, in Docker from inside the container. What reaches a path, arithmetic or an
+# unquoted word on this host is compared with the kit's own names or held to plain characters first.
+gpu_package_named() {  # $@ the kit's packages as gpu_package_report lists them
+  local conf key value known=0; conf="$(gpu_fact conf)"
+  for value in "$@"; do [ "${value%%=*}" != "$conf" ] || known=1; done
+  [ "$known" = 1 ] || { gpu_skip "the API's python named a package that this kit does not have"; return 0; }
+  for key in PACKAGE WHEEL; do
+    value="$(wheel_conf "$key")"
+    case "$value" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._+-]*) gpu_skip "the kit's $conf.conf has an unusual $key"; return 0 ;; esac
+  done
+  number "$(wheel_conf UNPACKED_KB)" || gpu_skip "the kit's $conf.conf has no plain number for UNPACKED_KB"
+}
 gpu_package_room() {  # turns install into skip when a path is unusual or a disk is too full
   local site entries name code old=0 free need
   site="$(gpu_fact site)"; entries="$(gpu_fact entries)"
   case "$site" in /*[!A-Za-z0-9._/-]*|[!/]*|/|'') gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; esac
   # The API's own python named them, and root may be going to replace them: only what a package leaves in site-packages.
-  case "$site" in */site-packages|*/dist-packages) ;; *) gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; esac
+  case "$site" in */../*|*/./*) gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; */site-packages|*/dist-packages) ;; *) gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; esac
+  # First as one text: unquoted, a * would become the names of files that happen to be here.
+  case "$entries" in *[!A-Za-z0-9._+\ -]*) gpu_skip "the installed ONNX Runtime has unusual file names"; return 0 ;; esac
   for name in $entries; do
-    case "$name" in *[!A-Za-z0-9._+-]*) ;; onnxruntime|?*.dist-info|?*.egg-info) continue ;; esac
+    case "$name" in [!A-Za-z0-9_]*) ;; onnxruntime|?*.dist-info|?*.egg-info) continue ;; esac
     gpu_skip "the installed ONNX Runtime has unusual file names ($entries)"; return 0
   done
   code="$(code_kb)"
   if [ "$INSTALL_KIND" = docker ]; then  # there the old package is copied out; a plain program's is only renamed
     # shellcheck disable=SC2016,SC2086  # $1 belongs to the inner shell; entries are plain names, one word each
-    old="$(inapp sh -c 'cd "$1" && shift && [ $# -gt 0 ] && du -sk "$@"' sh "$site" $entries | awk '{ s += $1 } END { print s + 0 }')"
+    old="$(inapp sh -c 'cd "$1" && shift && [ $# -gt 0 ] && du -sk "$@"' sh "$site" $entries | sum_kb)"
   fi
   free="$(df -Pk "$KIT" 2>/dev/null | df_free)"
   need=$(( code + old + 20480 ))
@@ -873,7 +1068,7 @@ fpo_state() {  # where fast-plate-ocr ran in the last read: "fpo_device=... fpo_
   printf 'fpo_device=%s fpo_cpu_fallback=%s' "${dev:-unknown}" "${back:-unknown}"
 }
 fpo_report() {  # call it right after a plate read
-  [ "$GPU_PKG" != none ] || return 0
+  [ "$GPU_PKG" != none ] && [ -z "$NOT_TESTED" ] || return 0
   FPO_STATE="$(fpo_state)" || { FPO_STATE=""; say "  [WARN] /health did not say where fast-plate-ocr runs"; return 0; }
   case "$FPO_STATE" in
     fpo_device=cuda*) ok "fast-plate-ocr runs on the GPU: $FPO_STATE" ;;
@@ -881,6 +1076,9 @@ fpo_report() {  # call it right after a plate read
     fpo_device=cpu*) say "  [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: $FPO_STATE" ;;
     *) say "  [WARN] /health does not say where fast-plate-ocr runs: $FPO_STATE" ;;
   esac
+}
+test_result() {
+  [ -z "$NOT_TESTED" ] || say ">>> NOT TESTED WITH AN IMAGE: the GPU stayed busy. $VERSION is installed and answers /health. When the GPU has room, run $ME apply again: it only repeats the test."
 }
 gpu_result() {  # the one line for the operator: the plate reader got the GPU, or not and why
   local api="The API is running"; [ "$GPU_PKG" = none ] || health >/dev/null || api="But /health does not answer now"
@@ -910,7 +1108,11 @@ try_package() {  # $1 backup; sets GPU_PKG_FAIL
   if [ "$INSTALL_KIND" = native ]; then swap_native_package "$1" || return 1
   else swap_package "$1" || return 1; fi
   { restart_api "$1" && wait_healthy "$HEALTH_WAIT" new; } || { GPU_PKG_FAIL="the API did not become healthy with it"; return 1; }
-  smoke || { GPU_PKG_FAIL="the test image was not read with it"; return 1; }
+  smoke; case $? in
+    0) ;;
+    3) GPU_BUSY=1; GPU_PKG_FAIL="the GPU is busy now, so the package could not be tested. Run $ME apply again later to try it again"; return 1 ;;
+    *) GPU_PKG_FAIL="the test image was not read with it"; return 1 ;;
+  esac
   local state; state="$(fpo_state)"
   case "$INSTALL_KIND $state" in
     docker*fpo_cpu_fallback=true)
@@ -924,6 +1126,7 @@ try_package() {  # $1 backup; sets GPU_PKG_FAIL
 package_replaced() { [ -f "$1/onnx/COMPLETE" ] || [ -f "$1/onnx/native.json" ]; }
 gpu_package_step() {  # $1 backup of the code before the update. Fails only when the API could not be put back in order
   [ "$GPU_PKG" = install ] || return 0
+  if [ -n "$NOT_TESTED" ]; then gpu_skip "the GPU is busy now. Run $ME apply again later to install it"; return 0; fi
   local b="$1" version; version="$(gpu_fact onnxruntime)"
   say "  installing the GPU package for fast-plate-ocr ($(wheel_conf WHEEL)) ..."
   if try_package "$b"; then
@@ -936,11 +1139,16 @@ gpu_package_step() {  # $1 backup of the code before the update. Fails only when
     until_running && restore_package "$b" && restart_api "$b" && wait_healthy "$HEALTH_WAIT" new || return 1
     ok "the old ONNX Runtime (${version:-none}) is back and the API is healthy"
     # This code already read the image with this package. A read that fails now (a full card answers 503) must not undo it.
-    smoke || say "  [WARN] the test image was not read this time; run $ME apply again later to test it"
+    smoke 0 || say "  [WARN] the test image was not read this time; run $ME apply again later to test it"
   else restore_package "$b" || return 1; fi
   [ -n "$PKG_NOT_EXACT" ] || rm -rf "$b/onnx"
   [ -n "$GPU_BUSY" ] || printf '%s\n' "$GPU_PKG_FAIL" > "$GPU_FAILED"
   gpu_skip "$GPU_PKG_FAIL${PKG_NOT_EXACT:+; $PKG_NOT_EXACT}"
+}
+
+settle() {  # what is in the API's folder now is final: the backup in $B is no longer half of an update
+  if [ "$INSTALL_KIND" = native ]; then to_disk "$APPDIR"; fi
+  rm -f "$B/IN_PROGRESS"
 }
 
 DISK_PROBLEM=""
@@ -1079,7 +1287,23 @@ SH
   grep -qF "$BOOT_MARK $APPDIR" <<<"$(crontab -l 2>/dev/null)" || { PROBLEM="the @reboot line did not stick in crontab"; return 1; }
 }
 
-SVC="traffic-ai-api.service"; UNITF="/etc/systemd/system/$SVC"
+# The start at boot that the operator picked, until it is set up. The update runs on when the SSH session drops, but
+# a service needs sudo and so a terminal: without this file nobody would know that the step is missing.
+BOOT_WANTED="$KIT/boot-wanted"
+boot_step() {  # in the background part, after a good update
+  [ "$INSTALL_KIND" = native ] && [ -n "${BOOT_HOW:-}" ] || return 0
+  printf '%s\n' "$BOOT_HOW" > "$BOOT_WANTED"
+  [ "$BOOT_HOW" = cron ] || return 0
+  if install_boot; then rm -f "$BOOT_WANTED"; boot_cron_done; else say "  [WARN] the start at boot could not be set up: $PROBLEM"; fi
+}
+boot_cron_done() { ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"; }
+boot_missing() {  # says what is left to do. Never a reason to stop
+  local how; how="$(head -1 "$BOOT_WANTED" 2>/dev/null)"
+  case "$how" in systemd|cron|enable) ;; *) return 0 ;; esac
+  say ">>> START AT BOOT IS NOT SET UP YET: after a reboot the API stays down. ${1:-Set it up with}: BOOT_HOW=$how $ME boot"
+}
+
+SVC="traffic-ai-api.service"; UNITF="${SITE_UNIT_FILE:-/etc/systemd/system/$SVC}"
 SUDO="sudo"; [ "$(id -u)" = 0 ] && SUDO=""
 systemd_ready() {
   [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || { PROBLEM="this server does not run systemd"; return 1; }
@@ -1171,7 +1395,8 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     way_out
     say ""; say ">>> NO SAFE OPTION. Nothing was changed."
     say "    Why: $PROBLEM"
-    case "$PROBLEM" in *"Re-run"*) ;; *) say "    Bring back this log ($LOG) and ask Claude what to do." ;; esac
+    case "$PROBLEM" in *"Re-run"*) ;; *"was not found on port"*) say "    If you know the API's folder: APPDIR=<folder> $ME start"
+       say "    Otherwise bring back this log ($LOG) and ask Claude what to do." ;; *) say "    Bring back this log ($LOG) and ask Claude what to do." ;; esac
     exit 1
   fi
   if [ "$INSTALL_KIND" = docker ]; then ok "the API runs in Docker container $CONTAINER_NAME (image $(docker inspect --type container -f '{{.Config.Image}}' "$CONTAINER_ID"), code in $APPDIR)"
@@ -1197,6 +1422,7 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   earlier="$(earlier_kit)"
   [ -z "$earlier" ] || say "  [NOTE] Do not delete, move or rename $earlier: the API writes its log there, and it holds the backup of older code"
   reboot_report
+  [ "$REBOOT_OK" = 1 ] || boot_missing
   gpu_lock_report
   cuda_report
   last_backup="$(latest_backup)"
@@ -1270,7 +1496,8 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   say ""
   if [ "$REC" = 0 ]; then
     say ">>> NO OPTION I CAN RECOMMEND. Why: $WHY"
-    say "    Best: pick the last option (do nothing), bring back this log ($LOG) and ask Claude."
+    case "$WHY" in *" Copy "*) say "    Nothing was changed. Do that, then run it again." ;;
+      *) say "    Best: pick the last option (do nothing), bring back this log ($LOG) and ask Claude." ;; esac
   else
     say ">>> RECOMMENDED: $REC, because $WHY."
   fi
@@ -1300,15 +1527,23 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   tgt=(); [ "$INSTALL_KIND" = docker ] && tgt=(CONTAINER="$CONTAINER_NAME")
   bh=""; for a in "$@"; do case "$a" in BOOT_HOW=*) bh="${a#BOOT_HOW=}" ;; esac; done
   if [ "$sub" = apply ] && [ -n "$bh" ]; then
-    env ${tgt[@]+"${tgt[@]}"} PORT="$PORT" bash "$0" apply || exit $?
+    env ${tgt[@]+"${tgt[@]}"} PORT="$PORT" BOOT_HOW="$bh" bash "$0" apply || exit $?
+    [ -f "$BOOT_WANTED" ] || exit 0
     exec env BOOT_HOW="$bh" PORT="$PORT" bash "$0" boot
   fi
   exec env ${tgt[@]+"${tgt[@]}"} "$@" PORT="$PORT" bash "$0" "$sub"
 fi
 
+if [ "$MODE" = start ]; then
+  start_api
+  say "    Go on with: $ME"
+  exit 0
+fi
+
 if [ "$MODE" = status ]; then
   need_api
   inapp sh -c "cat DEPLOYED_VERSION 2>/dev/null || echo 'deployed version: unknown (not installed by this kit)'"
+  boot_missing
   if body="$(health)"; then ok "health: $body"; else bad "health: $body"; exit 1; fi
   exit 0
 fi
@@ -1358,7 +1593,7 @@ if [ "$MODE" = boot ]; then
   case "${BOOT_HOW:-cron}" in
     cron)
       install_boot || die "$PROBLEM"
-      ok "the API will start again after a reboot (@reboot line in this user's crontab, launcher in $BOOT_DIR)"
+      boot_cron_done
       crontab -l | grep -F "$BOOT_MARK" | redact | sed 's/^/    /' ;;
     systemd)
       install_systemd || die "$PROBLEM"
@@ -1369,6 +1604,7 @@ if [ "$MODE" = boot ]; then
       ok "systemd will start $UNIT after a reboot" ;;
     *) die "BOOT_HOW must be systemd, cron or enable" ;;
   esac
+  rm -f "$BOOT_WANTED"
   exit 0
 fi
 
@@ -1381,7 +1617,7 @@ if [ "$MODE" = rollback ]; then
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B"
   restore_backup "$B" || changed "could not copy the whole backup back; run: $ME rollback again"
-  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS";
+  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; settle
     [ -z "$PKG_NOT_EXACT" ] || changed "the old code is back and the API is running, but $PKG_NOT_EXACT"
     keep_note; exit 0
   fi
@@ -1410,13 +1646,13 @@ for M in "$KIT"/backups/*/IN_PROGRESS; do
   fi
   say "  a previous apply was interrupted ($P); restoring the code it backed up first"
   restore_backup "$P" && wait_healthy "$HEALTH_WAIT" || changed "could not restore the interrupted update's backup; run: $ME rollback"
-  rm -f "$M"; ok "old code restored and healthy"
+  B="$P"; settle; ok "old code restored and healthy"
 done
 running="$(inapp head -1 DEPLOYED_VERSION 2>/dev/null || true)"
 fail() {
   bad "$1"
   say "  >>> putting the old code back automatically"
-  restore_backup "$B" && wait_healthy "$HEALTH_WAIT" && { rm -f "$B/IN_PROGRESS"; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
+  restore_backup "$B" && wait_healthy "$HEALTH_WAIT" && { settle; say ">>> ROLLED BACK: the old version is running again. Bring back $LOG"; exit 1; }
   say ">>> ROLLBACK DID NOT COME BACK HEALTHY. Run: $ME rollback ; then bring back this log and ask Claude"; exit 1
 }
 backup_failed() { rm -rf "$B"; die "$1"; }
@@ -1436,8 +1672,10 @@ make_backup() {
   [ -s "$B/code/main.py" ] || backup_failed "backup is empty"
   asowner 'stat -c "%u:%g %a" .' > "$B/app_mode" 2>/dev/null || true
   printf '%s\n' "$CODE" > "$B/from"
+  to_disk "$B"
   : > "$B/COMPLETE"
   : > "$B/IN_PROGRESS"
+  to_disk "$B"
   ok "backup of running code: $B"
 }
 gpu_package_report
@@ -1452,12 +1690,14 @@ if [ "$running" = "$VERSION" ]; then
     elif [ "$INSTALL_KIND" = native ]; then refresh_launch "$B" || die "could not record how the API runs now"
     fi
     gpu_package_step "$B" || fail "the API did not come back in order after the GPU package was undone"
-    rm -f "$B/IN_PROGRESS"; fpo_report
+    settle; fpo_report
   else
     say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."
-    if [ "$GPU_PKG" != none ] && health >/dev/null; then smoke && fpo_report; fi
+    if health >/dev/null; then
+      if read_test_image; then fpo_report; else say "  [WARN] the test image was not read; bring back this log"; fi
+    else say "  [WARN] but /health does not answer now"; fi
   fi
-  carry_done; gpu_result; keep_note; exit 0
+  carry_done; test_result; gpu_result; keep_note; exit 0
 fi
 code_report
 [ "$CODE_KIND" = unknown ] && die "the running code is not $BASE_NAME or any version in this repo's history; this update was not made for it. Bring back this log and ask Claude"
@@ -1504,21 +1744,23 @@ fix_owner
 restart_api "$B" || fail "restarting the API failed"
 wait_healthy "$HEALTH_WAIT" new || fail "new version did not become healthy within 5 minutes"
 ok "new version answers /health"
-smoke || fail "test image through /predict/plates/auto failed"
-ok "test image read OK"
+read_test_image || fail "test image through /predict/plates/auto failed"
 printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_version"
 if [ "$INSTALL_KIND" = docker ]; then docker cp "$B/new_version" "$CONTAINER_ID:$APPDIR/DEPLOYED_VERSION"; else cp "$B/new_version" "$APPDIR/DEPLOYED_VERSION"; fi \
   && fix_owner || fail "could not record the installed version"
 gpu_package_step "$B" || fail "the API did not come back in order after the GPU package was undone"
-rm -f "$B/IN_PROGRESS"
+settle
 fpo_report
 if [ -n "${SET_RESTART:-}" ] && [ "$INSTALL_KIND" = docker ]; then
   if docker update --restart unless-stopped "$CONTAINER_ID" >/dev/null; then ok "Docker will now start it again after a reboot (restart policy unless-stopped)"
   else bad "could not set the restart policy (the update itself is fine)"; fi
 fi
+boot_step
 say ""
 say ">>> DONE. Running: $VERSION"
 carry_done
+test_result
 gpu_result
+boot_missing "The window you started this from does it next. If that window is gone, run"
 say "    Undo any time with: $ME rollback"
 keep_note

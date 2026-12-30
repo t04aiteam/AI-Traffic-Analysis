@@ -467,6 +467,8 @@ def test_saved_launch_is_never_started_from_files_others_can_change(
     for name in ("launch.argv", "launch.env", "launch.out", "launch.py"):
         (d / name).write_text("x")
     (d / "launch.uid").write_text(str(os.getuid()))
+    for p in (d, *d.iterdir()):  # the test may run under umask 002, as on c09
+        p.chmod(p.stat().st_mode & ~0o022)
 
     def check() -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -1188,6 +1190,29 @@ def test_check_does_not_recommend_the_update_when_the_backup_will_not_fit(tmp_pa
     assert ">>> READY" not in out and "NO OPTION I CAN RECOMMEND" in out, out
 
 
+def _without_flock(tmp_path: pathlib.Path, path: str) -> str:
+    """The same commands but no flock, also where flock shares a folder with bash (Debian, Ubuntu).
+
+    Args:
+        tmp_path: pytest temp dir.
+        path: the PATH to copy.
+
+    Returns:
+        A PATH without flock.
+    """
+    kept = []
+    for i, folder in enumerate(path.split(":")):
+        if (pathlib.Path(folder) / "flock").exists():
+            links = tmp_path / f"noflock{i}"
+            links.mkdir()
+            for command in pathlib.Path(folder).iterdir():
+                if command.name != "flock":
+                    (links / command.name).symlink_to(command)
+            folder = str(links)
+        kept.append(folder)
+    return ":".join(kept)
+
+
 def test_without_flock_a_second_apply_waits_for_the_first(tmp_path: pathlib.Path):
     """No flock on the server: a lock folder with a live owner pid stops the second apply.
 
@@ -1195,12 +1220,9 @@ def test_without_flock_a_second_apply_waits_for_the_first(tmp_path: pathlib.Path
         tmp_path: pytest temp dir.
     """
     kit, env, log = _kit(tmp_path, owner="target", owner_id="id-new")
-    nobin = tmp_path / "noflock"
-    nobin.mkdir()
-    path = [p for p in env["PATH"].split(":") if not (pathlib.Path(p) / "flock").exists()]
-    env["PATH"] = ":".join([str(nobin), *path])
+    env["PATH"] = _without_flock(tmp_path, env["PATH"])
     (kit / ".lockdir").mkdir()
-    holder = subprocess.Popen(["sleep", "30"])
+    holder = subprocess.Popen(["bash", "-c", "sleep 30; :", "site.sh"])
     try:
         (kit / ".lockdir" / "pid").write_text(str(holder.pid))
         subprocess.run(["bash", str(kit / "site.sh"), "apply"], env=env, capture_output=True, text=True, timeout=60)
@@ -1218,7 +1240,7 @@ def test_without_flock_a_dead_owners_lock_is_taken_over(tmp_path: pathlib.Path):
         tmp_path: pytest temp dir.
     """
     kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
-    env["PATH"] = ":".join(p for p in env["PATH"].split(":") if not (pathlib.Path(p) / "flock").exists())
+    env["PATH"] = _without_flock(tmp_path, env["PATH"])
     (kit / ".lockdir").mkdir()
     dead = subprocess.Popen(["true"])
     dead.wait()
@@ -1248,7 +1270,7 @@ def test_live_unrelated_pid_in_a_stale_lock_does_not_block(tmp_path: pathlib.Pat
         tmp_path: pytest temp dir.
     """
     kit, env, _ = _kit(tmp_path, owner="target", owner_id="id-new")
-    env["PATH"] = ":".join(p for p in env["PATH"].split(":") if not (pathlib.Path(p) / "flock").exists())
+    env["PATH"] = _without_flock(tmp_path, env["PATH"])
     holder = subprocess.Popen(["sleep", "30"])
     proc = tmp_path / "proc" / str(holder.pid)
     proc.mkdir(parents=True)

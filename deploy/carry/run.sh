@@ -6,16 +6,20 @@
 #   bash kit/run.sh apply      back up, install, test with an image, roll back by itself
 #   bash kit/run.sh rollback   put back the code from the last backup
 #   bash kit/run.sh status     running version and health
+#   bash kit/run.sh start      start the API again when it is down, for example after a reboot
+#   bash kit/run.sh boot       only the start at boot; run the command that apply or status prints
 #   bash kit/run.sh probe      GPU memory while busy and after idle (about 2 min)
 set -uo pipefail
 
 KITDIR="$(cd "$(dirname "$0")" && pwd)"
 CMD="${1:-plan}"
 case "$CMD" in
-  plan|check|apply|rollback|status|probe) ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  plan|check|apply|rollback|status|start|boot|probe) ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 export SITE_ME="bash $0"
+
+if [ "$(id -u)" = 0 ]; then bash "$KITDIR/site.sh" sudo-check "$CMD" || exit 1; fi
 
 TS="$(date +%Y%m%d-%H%M%S)"
 HOST="$(hostname 2>/dev/null || uname -n)"
