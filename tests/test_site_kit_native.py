@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 # Serves what site.sh asks for: /health, and one plate read from the test image.
-MAIN = """import http.server, json, os, sys
+MAIN = """import http.server, json, os, sys, time
 import utils.traffic_analysis as t
 class H(http.server.BaseHTTPRequestHandler):
     def reply(self, body):
@@ -30,6 +30,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers["Content-Length"]))
         self.reply({"results": [{"plate": t.PLATE}]})
 if __name__ == "__main__":
+    time.sleep(t.STARTS_IN)
     http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 """
 STUBS = {
@@ -43,29 +44,30 @@ STUBS = {
 }
 
 
-def _write_code(folder: pathlib.Path, code: str, plate: str) -> None:
+def _write_code(folder: pathlib.Path, code: str, plate: str, starts_in: int = 0) -> None:
     """One version of the API's code.
 
     Args:
         folder: where main.py and utils/ go.
         code: name of the version, shown by /health.
         plate: the plate this version reads from any image.
+        starts_in: seconds before it opens its port.
     """
     (folder / "utils").mkdir(parents=True)
     (folder / "main.py").write_text(MAIN)
     (folder / "utils" / "__init__.py").write_text("")
     (folder / "utils" / "traffic_analysis.py").write_text(
-        f"CODE = {code!r}\nPLATE = {plate!r}\n"
+        f"CODE = {code!r}\nPLATE = {plate!r}\nSTARTS_IN = {starts_in}\n"
     )
 
 
 class Host:
     """An API started by hand, and a site kit next to it, under c09's umask 002."""
 
-    def __init__(self, tmp_path: pathlib.Path, new_plate: str):
+    def __init__(self, tmp_path: pathlib.Path, new_plate: str, old_starts_in: int = 0, new_starts_in: int = 0):
         self.app, self.kit = tmp_path / "app", tmp_path / "kit"
-        _write_code(self.app, "old", "30A12345")
-        _write_code(tmp_path / "new", "new", new_plate)
+        _write_code(self.app, "old", "30A12345", old_starts_in)
+        _write_code(tmp_path / "new", "new", new_plate, new_starts_in)
         self.kit.mkdir()
         (self.kit / "backups").mkdir()
         (self.kit / "backups").chmod(0o775)
@@ -73,11 +75,7 @@ class Host:
         (self.kit / "VERSION").write_text("abc 2026-12-30 test\n")
         with tarfile.open(self.kit / "code.tar", "w") as tar:
             tar.add(tmp_path / "new", arcname=".")
-        sums = subprocess.run(
-            ["sha256sum", "code.tar", "site.sh", "VERSION"],
-            cwd=self.kit, capture_output=True, text=True, check=True,
-        )
-        (self.kit / "SHA256SUMS").write_text(sums.stdout)
+        self.seal()
         stubs = tmp_path / "stubs"
         stubs.mkdir()
         for name, body in STUBS.items():
@@ -104,6 +102,12 @@ class Host:
         while not self.pids():
             assert time.time() < deadline, "the test API did not start"
             time.sleep(0.1)
+
+    def seal(self) -> None:
+        """Writes the kit's checksums for the files it holds now."""
+        files = sorted(str(p.relative_to(self.kit)) for p in self.kit.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
+        sums = subprocess.run(["sha256sum", *files], cwd=self.kit, capture_output=True, text=True, check=True)
+        (self.kit / "SHA256SUMS").write_text(sums.stdout)
 
     def pids(self) -> list:
         """Processes that run the API now.
@@ -164,6 +168,13 @@ class Host:
         while self.pids() and time.time() < deadline:
             time.sleep(0.1)
 
+    def close(self) -> None:
+        """Ends the test API, whatever state the test left it in."""
+        self.kill_api()
+        if self.api.poll() is None:
+            self.api.kill()
+        self.reaper.join()
+
     def block_restore(self) -> None:
         """Makes one file of the backup impossible to copy back: a folder has its name."""
         target = self.app / "utils" / "__init__.py"
@@ -184,10 +195,7 @@ def host(tmp_path: pathlib.Path, request: pytest.FixtureRequest):
     """
     h = Host(tmp_path, getattr(request, "param", "30A12345"))
     yield h
-    h.kill_api()
-    if h.api.poll() is None:
-        h.api.kill()
-    h.reaper.join()
+    h.close()
 
 
 def test_apply_under_umask_002_ends_with_the_new_code_running(host: Host):
@@ -258,3 +266,33 @@ def test_a_start_works_when_the_recorded_output_file_is_gone(host: Host):
     record.write_text(str(host.app / "no-such-folder" / "api.log"))
     rc, log = host.site("rollback")
     assert (rc, host.code()) == (0, "old"), log
+
+
+def test_a_new_version_that_starts_too_slowly_never_answers_after_the_rollback(tmp_path: pathlib.Path):
+    h = Host(tmp_path, "30A12345", old_starts_in=4, new_starts_in=9)
+    h.env["SITE_HEALTH_WAIT"] = "6"
+    try:
+        rc, log = h.site("apply")
+        assert rc == 1 and ">>> ROLLED BACK" in log, log
+        time.sleep(5)  # past the moment the new version would have opened the port
+        assert h.code() == "old", log
+        assert len(h.pids()) == 1, log
+    finally:
+        h.close()
+
+
+def test_a_new_version_that_dies_at_its_start_is_rolled_back_at_once(tmp_path: pathlib.Path):
+    h = Host(tmp_path, "30A12345")
+    h.env["SITE_HEALTH_WAIT"] = "100"
+    with tarfile.open(h.kit / "code.tar", "a") as tar:
+        broken = tmp_path / "broken.py"
+        broken.write_text(MAIN.replace("time.sleep(t.STARTS_IN)", "sys.exit(1)"))
+        tar.add(broken, arcname="./main.py")
+    h.seal()
+    try:
+        started = time.time()
+        rc, log = h.site("apply")
+        assert rc == 1 and ">>> ROLLED BACK" in log and h.code() == "old", log
+        assert time.time() - started < 60, log
+    finally:
+        h.close()

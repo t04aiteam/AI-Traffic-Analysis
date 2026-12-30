@@ -551,20 +551,37 @@ save_launch() {
   [ -s "$1/launch.argv" ] || return 1
 }
 
-
+session_pids() {  # $1 pid of a program restart_native started (setsid makes it lead a session): it, its children and its session, without the dead
+  local p s; local -a f
+  for p in /proc/[0-9]*; do
+    { read -r s < "$p/stat"; } 2>/dev/null || continue
+    read -r -a f <<<"${s##*) }"  # state, parent, process group, session
+    [ "${f[0]}" != Z ] || continue
+    if [ "${p##*/}" = "$1" ] || [ "${f[1]}" = "$1" ] || [ "${f[3]}" = "$1" ]; then printf '%s\n' "${p##*/}"; fi
+  done
+}
+end_session() {  # $1 the same pid. Left alone, a slow start would take the port later, with code or packages that were undone since
+  local x i=0
+  for x in $(session_pids "$1"); do kill -TERM "$x" 2>/dev/null; done
+  while [ -n "$(session_pids "$1")" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
+  for x in $(session_pids "$1"); do kill -KILL "$x" 2>/dev/null; done
+  i=0; while [ -n "$(session_pids "$1")" ] && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done
+}
 restart_native() {
   WROTE=1
-  local spec="$1" pid i x out
+  local spec="$1" pid pids i x out started
   local -a argv=() envv=()
   if [ -n "$UNIT" ] && [ "$(id -u)" = 0 ]; then systemctl restart "$UNIT"; return $?; fi
   if [ -n "$UNIT" ]; then
-    pid="$(listen_pids | head -1)"
+    pids="$(listen_pids)"  # one that has not opened its port yet is known to systemd only
+    [ -n "$pids" ] || pids="$(systemctl show -p MainPID --value "$UNIT" 2>/dev/null | grep -vx 0)"
+    pid="$(head -1 <<<"$pids")"
     if [ -n "$pid" ]; then
-      for x in $(listen_pids); do kill -TERM "$x" 2>/dev/null; done
+      for x in $pids; do kill -TERM "$x" 2>/dev/null; done
       i=0; while [ -d "/proc/$pid" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
       [ -d "/proc/$pid" ] && kill -KILL "$pid" 2>/dev/null
     fi
-    i=0; while ! port_busy && [ $i -lt 180 ]; do sleep 1; i=$((i+1)); done
+    i=0; while ! port_busy && [ $i -lt "$HEALTH_WAIT" ]; do sleep 1; i=$((i+1)); done
     APP_PID="$(listen_pids | head -1)"
     say "  systemd started it again ($UNIT): pid ${APP_PID:-?}"
     [ -n "$APP_PID" ]; return $?
@@ -590,10 +607,17 @@ restart_native() {
   fi
   local ss=""; command -v setsid >/dev/null && ss=setsid
   ( exec 9>&-; cd "$APPDIR" && exec env -i ${envv[@]+"${envv[@]}"} $ss nohup "${argv[@]}" </dev/null >>"$out" 2>&1 ) &
-  i=0; while ! port_busy && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
+  started=$!
+  i=0; while ! port_busy && [ $i -lt "$HEALTH_WAIT" ] && [ -n "$(session_pids "$started")" ]; do sleep 1; i=$((i+1)); done
   APP_PID="$(listen_pids | head -1)"
-  say "  started again: pid ${APP_PID:-?} (output goes to $out)"
-  [ -n "$APP_PID" ]
+  if [ -n "$APP_PID" ] && grep -qx "$APP_PID" <<<"$(session_pids "$started")"; then
+    say "  started again: pid $APP_PID (output goes to $out)"; return 0
+  fi
+  if [ -n "$APP_PID" ]; then say "  port $PORT was taken by another program (pid $APP_PID), not by the API just started (pid $started)"
+  elif [ -n "$(session_pids "$started")" ]; then say "  the API just started (pid $started) did not open port $PORT within $i s; ending it (output is in $out)"
+  else say "  the API just started (pid $started) ended by itself after $i s (output is in $out)"; fi
+  end_session "$started"
+  return 1
 }
 
 restart_api() {
