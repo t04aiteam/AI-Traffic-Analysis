@@ -16,7 +16,8 @@ CẦN MANG THEO
 TẠI SITE (khoảng 20 phút, không cần internet)
   1. Chép nguyên thư mục lên máy chủ:
        scp -r @NAME@ administrator@<server>:~/
-  2. Đăng nhập bằng user administrator. Không dùng su, không dùng sudo:
+  2. Đăng nhập bằng user administrator. Không bao giờ dùng su hay sudo cho
+     kit: khi cần, kit tự hỏi mật khẩu sudo.
        ssh administrator@<server>
   3. Chạy:
        cd ~/@NAME@
@@ -27,21 +28,28 @@ TẠI SITE (khoảng 20 phút, không cần internet)
   5. Chờ dòng này:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
   6. Đo bộ nhớ GPU, khi không ai dùng API (4 phút):
+       cd ~/@NAME@
        bash kit/run.sh probe
   7. Mang về file kết quả được in ở cuối:
        kit/results-<host>-<time>.tar.gz
 
-NẾU MẤT KẾT NỐI SSH
-  Bản cập nhật vẫn tự chạy tiếp. Đăng nhập lại, chờ 5 phút, rồi chạy:
+BA LỆNH CẦN NHỚ (đều chạy được ngay sau khi đăng nhập lại)
+  START, khi API ngừng chạy, ví dụ sau khi máy khởi động lại:
+       cd ~/@NAME@
+       bash kit/run.sh start
+     Sau đó làm lại bước 3.
+  STATUS, để xem phiên bản và tình trạng:
        cd ~/@NAME@
        bash kit/run.sh status
-  Khi thấy phiên bản và "health", làm lại bước 3. Script làm tiếp phần
-  còn lại và kết thúc bằng dòng DONE hoặc ALREADY INSTALLED.
-
-NẾU API NGỪNG CHẠY, hoặc sau này có lỗi
+  UNDO, khi có lỗi sau bản cập nhật:
        cd ~/@NAME@
        bash kit/run.sh rollback
-  Lệnh này trả lại code cũ, gói cũ và khởi động API.
+     Lệnh này trả lại code cũ, gói cũ và khởi động API.
+
+NẾU MẤT KẾT NỐI SSH
+  Bản cập nhật vẫn tự chạy tiếp. Đăng nhập lại, chờ 5 phút, rồi làm
+  STATUS. Khi thấy phiên bản và "health", làm lại bước 3. Script làm
+  tiếp phần còn lại và kết thúc bằng dòng DONE hoặc ALREADY INSTALLED.
 
 GÓI GPU
   fast-plate-ocr cần ONNX Runtime có hỗ trợ CUDA để chạy trên GPU.
@@ -53,7 +61,7 @@ GÓI GPU
     >>> GPU PACKAGE NOT INSTALLED: <lý do>
          không phải cập nhật lỗi. Code mới đang chạy, biển số được đọc
          trên CPU như trước. Không cần hoàn tác. Nếu lý do là "the GPU
-         is busy now", lúc khác chạy lại lệnh được in ra. Trường hợp
+         is busy now", lúc khác làm lại bước 3. Trường hợp
          khác: mang file kết quả về.
     >>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU: ...
          API vẫn đọc biển số. Không cần hoàn tác; mang file kết quả về.
@@ -67,21 +75,44 @@ THƯ MỤC PHẢI GIỮ (không xóa, di chuyển hay đổi tên)
     cài: đó là gói cũ, rollback cần nó
 
 NẾU THẤY
+  Trước khi chạy lệnh mà kit in ra, luôn gõ:
+       cd ~/@NAME@
   "kit files are damaged"     chép lại thư mục (bước 1)
   ">>> STOPPED ... Nothing was changed"
-                              đọc lý do, làm theo lệnh được in ra, rồi
+                              đọc lý do và chạy lệnh được in ra, rồi
                               làm lại bước 3
+  "the API is not running"    làm START
+  "NO SAFE OPTION" kèm "the API was not found"
+                              nếu biết thư mục của API:
+                                cd ~/@NAME@
+                                APPDIR=<folder> bash kit/run.sh start
+                              rồi làm lại bước 3. Nếu không biết: không
+                              thay đổi gì, mang file kết quả về
+  "NO SAFE OPTION" vì lý do khác, "NO OPTION I CAN RECOMMEND"
+                              không thay đổi gì; mang file kết quả về
+  "Run it without sudo"       chạy lại đúng lệnh đó, bỏ sudo
+  "keeps no file permissions" kit đang chạy từ USB hoặc ổ dùng chung:
+                              chép thư mục vào thư mục home (bước 1) và
+                              làm bước 3 ở đó
+  ">>> NOT TESTED WITH AN IMAGE"
+                              GPU đang bận. Bản cập nhật vẫn giữ. Lúc
+                              khác chạy:
+                                cd ~/@NAME@
+                                bash kit/run.sh apply
+                              Lệnh này chỉ làm lại phần kiểm tra
+  ">>> START AT BOOT IS NOT SET UP YET"
+                              cập nhật đã xong. Chạy lệnh được in ra, nếu
+                              không API sẽ không tự chạy sau lần khởi
+                              động lại tới
   "ROLLED BACK"               bản cũ đã được khôi phục và đang chạy;
                               mang file kết quả về
   "ROLLBACK DID NOT COME BACK HEALTHY"
   "This step HAD changed the API"
-                              chạy bash kit/run.sh rollback
+                              làm UNDO
   "[WARN] running code: <commit>, not @BASE@"
                               bình thường, vẫn cập nhật được
-  "NO OPTION I CAN RECOMMEND" hoặc "NO SAFE OPTION"
-                              không thay đổi gì; mang file kết quả về
-  ">>> WAIT"                  bản cập nhật vẫn đang chạy: chờ 5 phút,
-                              rồi chạy bash kit/run.sh status
+  ">>> WAIT"                  bản cập nhật còn đang chạy, hoặc API đang
+                              khởi động: chờ 5 phút, rồi làm STATUS
   "ALREADY INSTALLED"         không cần làm gì
   Trường hợp khác: không tự xử lý. Mang file kết quả về.
   Ghi điều gì bất thường vào kit/notes.txt; lệnh chạy sau đó sẽ đưa nó
@@ -108,7 +139,7 @@ THAY ĐỔI GÌ
            khi nghỉ phải chờ nạp model (37 giây trên box 222)
 
 NẾU SAU NÀY API CHUYỂN VÀO DOCKER (hiện AI-03 không dùng)
-  - Tạo lại container sẽ đưa code cũ trở lại và mất gói GPU: chạy lại
-    "bash kit/run.sh".
+  - Tạo lại container sẽ đưa code cũ trở lại và mất gói GPU: làm
+    lại bước 3.
   - Container chỉ dùng chung khóa GPU với các dịch vụ khác khi có
       -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock

@@ -5,7 +5,7 @@
 #
 # Gaps that the kit still has, by the number in that list. A scenario of one of them that does not hold is printed as
 # KNOWN-GAP, not FAIL. The pull request that closes a gap takes its number out of this line; from then on it is a FAIL.
-known_gaps="2 4 6 8 9 10"
+known_gaps=""
 
 fresh_server() {  # the base's code started by hand, a kit that never ran, nothing at boot
   root bash -c '
@@ -53,8 +53,23 @@ killed_apply() {
 terminal_killed_in_plan() {
   start_apply "CHOICE=1 bash $kit/run.sh"; apply_reaches "backup of running code"; drop_ssh; apply_ends; on_new; wait_health 60
   kit_run status
-  [ "$(root systemctl is-enabled traffic-ai-api 2>/dev/null)" = enabled ] || grep -qiE 'boot|systemd' "$work/out.txt" \
-    || fail "the operator chose the systemd service, the update is DONE, no service exists and nothing says so"
+  [ "$(root systemctl is-enabled traffic-ai-api 2>/dev/null)" != enabled ] || return 0
+  local cmd; cmd="$(grep "START AT BOOT IS NOT SET UP YET" "$work/out.txt" | grep -oE "BOOT_HOW=[a-z]+ bash [^ ]*run\.sh boot" | head -1)"
+  [ -n "$cmd" ] || fail "the operator chose the systemd service, the update is DONE, no service exists and nothing names the command for it"
+  echo "  the kit says: $cmd"
+  login "$cmd" > "$work/out.txt" 2>&1 || { tail -15 "$work/out.txt" | indent "$step"; fail "the command it named ended with an error"; }
+  [ "$(root systemctl is-active traffic-ai-api)$(root systemctl is-enabled traffic-ai-api)" = activeenabled ] || fail "the command it named set up no service"
+  on_new
+}
+rollback_while_the_service_crashes() {
+  login "CHOICE=1 bash $kit/run.sh" > "$work/out.txt" 2>&1 || { tail -15 "$work/out.txt" | indent "$step"; fail "setup: the systemd service"; }
+  root sed -i "1i raise SystemExit(1)" "$app/main.py"; root systemctl restart traffic-ai-api; sleep 12
+  ! health >/dev/null || fail "setup: the broken code answers"
+  kit_run rollback || fail "rollback ended with an error"
+  wait_health 120; same_code || fail "rollback left other code than before the update"
+  sleep 15; local n; n="$(root pgrep -c -u "$user" -f "^[^ ]*python3 main.py")"
+  [ "$n" = 1 ] || fail "$n API programs run"
+  [ "$(root systemctl is-active traffic-ai-api)" = active ] || fail "the service does not run the API"
 }
 sudo_once() {
   login "sudo bash $kit/run.sh check" > "$work/out.txt" 2>&1; grep -E 'Why|STOPPED|READY' "$work/out.txt" | indent "with sudo"
@@ -106,6 +121,6 @@ surprise gap-6-sudo-once-then-the-normal-user sudo_once
 surprise gap-8-start-takes-over-120-s slow_start
 surprise gap-9-api-started-by-cron started_by_cron
 surprise gap-10-apply-killed-while-the-api-is-stopped killed_apply
+surprise gap-13-rollback-while-the-service-crashes rollback_while_the_service_crashes
 surprise disk-full disk_full
-echo "UNTESTED gap-11-kit-on-a-usb-drive: needs a FAT drive, which a container without extra rights cannot mount"
 echo "SURPRISES DONE"

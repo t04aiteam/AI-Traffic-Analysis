@@ -63,6 +63,11 @@ scripts always come from the working tree, which must be committed.
   - Steps: check, install, the GPU package refused because there is no GPU (no file may differ), health, probe,
     rollback, SSH session dropped in an apply, apply killed halfway and run again, the systemd option, a restart
     of the container as the reboot, rollback.
+  - `--full` adds the surprises of 2026-12-31 (`rehearse_surprises.sh`, each on a server put back to its first state): API down on
+    arrival, a reboot after DONE and in the middle of an apply, the terminal killed after the systemd option was chosen,
+    sudo once, a start that needs over 120 s, an API started by cron, an apply killed while the API is stopped, a rollback
+    while the service crashes, a full disk. The scenario types the command the kit prints. Without `--full` they are
+    `UNTESTED`. A gap the kit is known to have goes in `known_gaps` there and is printed as `KNOWN-GAP`; the list is empty now.
   - `package.sh` refuses a log with any FAIL or without PASS for one of these steps. From its start until its end
     a run replaces the log with a FAIL, so an older good one can't be packed by mistake.
   - `--self-test` puts the `site.sh` of 61d2c0c in the kit and must see AI-03's failure. Run it after

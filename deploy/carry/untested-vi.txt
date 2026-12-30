@@ -5,3 +5,4 @@ tốc độ và bộ nhớ đỉnh của từng model trên L40
 model rời L40 sau 60 giây rảnh: bash kit/run.sh probe
 sudo hỏi mật khẩu: lúc chạy thử sudo không hỏi
 tình huống lạ, rehearse.sh --full: API đã ngừng, khởi động chậm, đầy ổ
+kit chạy từ USB; mất điện vài giây sau khi sao lưu

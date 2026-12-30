@@ -387,6 +387,11 @@ def test_package_writes_readmes_that_hold_the_contract(built: pathlib.Path):
         assert '"ROLLBACK DID NOT COME BACK HEALTHY"' in text and '"ROLLBACK" ' not in text
         assert '"This step HAD changed the API"' in text
         assert "GPU PACKAGE NOT INSTALLED" in text and "fpo_device=cuda:0 fpo_cpu_fallback=false" in text
+        lines = [line.strip() for line in text.splitlines()]
+        typed = [i for i, line in enumerate(lines) if re.match(r"(APPDIR=<folder> )?bash kit/run\.sh", line)]
+        assert len(typed) == 7 and all(lines[i - 1] == f"cd ~/{NAME}" for i in typed), "each command must work from a new login"
+        for words in ("NOT TESTED WITH AN IMAGE", "START AT BOOT IS NOT SET UP YET", "keeps no file permissions", "NO SAFE OPTION"):
+            assert words in text, words
     assert "STOP" in en and "DỪNG" in vi
     pattern = r"bash kit/run\.sh(?: [a-z]+)?"
     commands = set(re.findall(pattern, en))

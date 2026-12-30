@@ -15,7 +15,8 @@ BRING
 ON SITE (about 20 minutes, no internet needed)
   1. Copy the whole folder to the server:
        scp -r @NAME@ administrator@<server>:~/
-  2. Log in as administrator. No su, no sudo:
+  2. Log in as administrator. Never use su or sudo for the kit: it asks
+     for the sudo password itself when it needs it.
        ssh administrator@<server>
   3. Start it:
        cd ~/@NAME@
@@ -26,21 +27,29 @@ ON SITE (about 20 minutes, no internet needed)
   5. Wait for this line:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
   6. Measure the GPU memory, while nobody uses the API (4 min):
+       cd ~/@NAME@
        bash kit/run.sh probe
   7. Bring home the results file it names at the end:
        kit/results-<host>-<time>.tar.gz
 
-IF THE SSH SESSION DROPS
-  The update goes on without you. Log in again, wait 5 minutes, then:
+THREE COMMANDS TO KNOW (each works from a new login)
+  START, when the API is down, for example after a reboot:
+       cd ~/@NAME@
+       bash kit/run.sh start
+     Then do step 3 again.
+  STATUS, to see the version and health:
        cd ~/@NAME@
        bash kit/run.sh status
-  When it shows the version and "health", do step 3 again. It goes on
-  from where it was and ends with the DONE line or ALREADY INSTALLED.
-
-IF THE API IS DOWN, or a problem shows up later
+  UNDO, when a problem shows up after the update:
        cd ~/@NAME@
        bash kit/run.sh rollback
-  It puts the old code and the old package back and starts the API.
+     It puts the old code and the old package back and starts the API.
+
+IF THE SSH SESSION DROPS
+  The update goes on without you. Log in again, wait 5 minutes and do
+  STATUS. When it shows the version and "health", do step 3 again. It
+  goes on from where it was and ends with the DONE line or
+  ALREADY INSTALLED.
 
 THE GPU PACKAGE
   fast-plate-ocr needs ONNX Runtime with CUDA support to use the GPU.
@@ -52,7 +61,7 @@ THE GPU PACKAGE
     >>> GPU PACKAGE NOT INSTALLED: <reason>
          not a failed update. The new code runs, and plates are read on
          the CPU as before. No rollback. If the reason says "the GPU is
-         busy now", run the command it prints later. Otherwise bring
+         busy now", do step 3 again later. Otherwise bring
          home the results file.
     >>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU: ...
          the API reads plates. No rollback; bring home the results file.
@@ -66,21 +75,43 @@ FOLDERS THAT MUST STAY (do not delete, move or rename)
     is installed: it is the old package, and rollback needs it
 
 IF IT SAYS
+  Before a command that the kit prints, always type:
+       cd ~/@NAME@
   "kit files are damaged"     copy the folder again (step 1)
   ">>> STOPPED ... Nothing was changed"
-                              read the reason; do what it prints, then
-                              step 3 again
+                              read the reason and run the command it
+                              prints, then step 3 again
+  "the API is not running"    do START
+  "NO SAFE OPTION" with "the API was not found"
+                              you know the API's folder:
+                                cd ~/@NAME@
+                                APPDIR=<folder> bash kit/run.sh start
+                              then step 3 again. Otherwise change
+                              nothing; bring home the results file
+  "NO SAFE OPTION" for another reason, "NO OPTION I CAN RECOMMEND"
+                              change nothing; bring home the results
+  "Run it without sudo"       run the same command without sudo
+  "keeps no file permissions" the kit runs from a USB stick or a shared
+                              drive: copy the folder to the home folder
+                              (step 1) and do step 3 there
+  ">>> NOT TESTED WITH AN IMAGE"
+                              the GPU was busy. The update stays. Later:
+                                cd ~/@NAME@
+                                bash kit/run.sh apply
+                              It only repeats the test
+  ">>> START AT BOOT IS NOT SET UP YET"
+                              the update is done. Run the command it
+                              prints, or the API stays down after the
+                              next reboot
   "ROLLED BACK"               the old version is back and running;
                               bring home the results file
   "ROLLBACK DID NOT COME BACK HEALTHY"
   "This step HAD changed the API"
-                              run bash kit/run.sh rollback
+                              do UNDO
   "[WARN] running code: <commit>, not @BASE@"
                               fine, the update still works
-  "NO OPTION I CAN RECOMMEND" or "NO SAFE OPTION"
-                              change nothing; bring home the results
-  ">>> WAIT"                  an update still runs: wait 5 minutes, then
-                              run bash kit/run.sh status
+  ">>> WAIT"                  an update still runs, or the API is still
+                              starting: wait 5 minutes, then do STATUS
   "ALREADY INSTALLED"         nothing to do
   Anything else: do not improvise. Bring home the results file.
   Write anything odd you saw in kit/notes.txt; the next command puts it
@@ -108,6 +139,6 @@ WHAT IT CHANGES
 
 IF THE API MOVES INTO DOCKER ONE DAY (not so on AI-03 today)
   - Re-creating a container brings the old code back and loses the GPU package:
-    run "bash kit/run.sh" again.
+    do step 3 again.
   - The container shares the GPU lock with the other services only with
       -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock
