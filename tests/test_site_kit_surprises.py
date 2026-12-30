@@ -164,3 +164,27 @@ def test_an_api_started_by_cron_or_from_a_login_is_not_a_service(tmp_path: pathl
     script = _function("service_of") + 'service_of "$1"'
     r = subprocess.run(["bash", "-c", script, "x", tmp_path / "cgroup"], capture_output=True, text=True)
     assert r.stdout.strip() == unit, r
+
+
+def test_a_kit_on_a_disk_without_permissions_says_where_to_copy_it(host: Host, tmp_path: pathlib.Path):
+    _command(tmp_path / "bin", "chmod", "#!/bin/sh\nexit 0\n")  # what vfat with umask 000 does
+    host.env["PATH"] = f"{tmp_path / 'bin'}:{host.env['PATH']}"
+    script = f'umask 000; exec bash "{host.kit}/site.sh" "$1"'
+    clean = {k: v for k, v in host.env.items() if k != "SITE_DETACHED"}
+    r = subprocess.run(["bash", "-c", script, "x", "check"], env=clean, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and ">>> READY" not in r.stdout, r.stdout
+    assert f"cp -r '{host.kit.parent}' ~/" in r.stdout and "ask Claude" not in r.stdout, r.stdout
+    pids = host.pids()
+    subprocess.run(["bash", "-c", script, "x", "apply"], env=host.env, timeout=60)
+    (log,) = (host.kit / "logs").glob("apply-*.log")
+    assert "~/" in log.read_text() and "Nothing was changed" in log.read_text(), log.read_text()
+    assert host.pids() == pids and not list((host.kit / "backups").iterdir())
+
+
+def test_a_kit_copied_with_mode_777_on_a_normal_disk_installs(host: Host):
+    for p in (host.kit, *host.kit.rglob("*")):
+        p.chmod(0o777)
+    rc, log = host.site("apply")
+    assert (rc, host.code()) == (0, "new"), log
+    rc, log = host.site("rollback")
+    assert (rc, host.code()) == (0, "old"), log

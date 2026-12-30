@@ -512,8 +512,17 @@ wait_healthy() {
   return 1
 }
 
+keeps_modes() {  # a USB stick or a shared drive can show every file as writable by all, and spec_ok refuses such a start record
+  local f="$KIT/backups/.mode-test.$$" m folder="$KIT"
+  { : > "$f"; } 2>/dev/null || return 0
+  chmod 600 "$f" 2>/dev/null; m="$(ls -ld "$f" | cut -c1-10)"; rm -f "$f"
+  case "$m" in ?????w????|????????w?) ;; *) return 0 ;; esac
+  [ "${KIT##*/}" != kit ] || folder="${KIT%/kit}"
+  PROBLEM="this folder is on a disk that keeps no file permissions (a USB stick or a shared drive). Copy it to your home folder and run it there: cp -r '$folder' ~/ && cd ~/'${folder##*/}'"; return 1
+}
 verify_kit() {
   [ -f "$KIT/code.tar" ] && [ -f "$KIT/SHA256SUMS" ] || { PROBLEM="kit is incomplete (code.tar or SHA256SUMS missing). Copy the whole folder again."; return 1; }
+  [ "$INSTALL_KIND" != native ] || keeps_modes || return 1
   if command -v sha256sum >/dev/null; then KIT_OK_HOW=host; (cd "$KIT" && sha256sum -c --quiet SHA256SUMS)
   elif command -v shasum >/dev/null; then KIT_OK_HOW=host; (cd "$KIT" && shasum -a 256 -c --quiet SHA256SUMS)
   else
@@ -1281,7 +1290,8 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
   say ""
   if [ "$REC" = 0 ]; then
     say ">>> NO OPTION I CAN RECOMMEND. Why: $WHY"
-    say "    Best: pick the last option (do nothing), bring back this log ($LOG) and ask Claude."
+    case "$WHY" in *" Copy "*) say "    Nothing was changed. Do that, then run it again." ;;
+      *) say "    Best: pick the last option (do nothing), bring back this log ($LOG) and ask Claude." ;; esac
   else
     say ">>> RECOMMENDED: $REC, because $WHY."
   fi
@@ -1392,7 +1402,7 @@ if [ "$MODE" = rollback ]; then
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B"
   restore_backup "$B" || changed "could not copy the whole backup back; run: $ME rollback again"
-  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS";
+  if wait_healthy "$HEALTH_WAIT"; then ok "old code is back and healthy"; rm -f "$B/IN_PROGRESS"
     [ -z "$PKG_NOT_EXACT" ] || changed "the old code is back and the API is running, but $PKG_NOT_EXACT"
     keep_note; exit 0
   fi
