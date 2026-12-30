@@ -5,6 +5,7 @@ The rehearsal itself needs Docker and takes minutes, so a stand-in for rehearse_
 
 import hashlib
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -13,7 +14,9 @@ import pytest
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CARRY = REPO / "deploy" / "carry"
 NAME = "traffic-ai-update-4b27a9a-to-8ae1b0b"
-STEPS = "check install health rollback dropped-session rerun systemd-option reboot".split()
+NATIVE = (CARRY / "rehearse_native.sh").read_text()
+STEPS_LINE = re.search(r'(?m)^steps="(.*)"$', NATIVE)
+STEPS = STEPS_LINE.group(1).split()
 ALL_PASS = "\n".join(["GATE same as AI-03: x", *(f"PASS {s}" for s in STEPS), "ROUND cpu DONE in 9 s"])
 AI03_FAIL = (
     "PASS check\nFAIL install: apply ended with an error; the API is down at the end "
@@ -42,22 +45,25 @@ class Desk:
         self.logs = self.repo / "deploy/carry/logs"
         self.logs.mkdir()
 
-    def rehearse(self, lines: str, *args: str) -> tuple:
+    def rehearse(self, lines: str, *args: str, **env: str) -> tuple:
         """Runs rehearse.sh on this machine with a stand-in for the rehearsal.
 
         Args:
             lines: what the rehearsal prints.
             *args: options of rehearse.sh.
+            **env: extra environment.
 
         Returns:
             (exit code, everything printed, lines of the rehearsal log).
         """
         (self.repo / "said").write_text(lines + "\n")
-        (self.repo / "deploy/carry/rehearse_native.sh").write_text(f"cat '{self.repo}/said'\n")
+        (self.repo / "deploy/carry/rehearse_native.sh").write_text(
+            f"{STEPS_LINE.group(0)}\necho \"SERVER $SERVER\"; cat '{self.logs}/{NAME}.rehearsal.log' > '{self.repo}/log-during'; cat '{self.repo}/said'\n"
+        )
         r = subprocess.run(
             ["bash", str(self.repo / "deploy/carry/rehearse.sh"), *args, NAME],
             env={"PATH": "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin", "HOME": str(self.home), "TMPDIR": str(self.home),
-                 "REHEARSE_HOST": "local", "REHEARSE_BOX": "mac"},
+                 "REHEARSE_HOST": "local", "REHEARSE_BOX": "mac", **env},
             capture_output=True, text=True, timeout=120,
         )
         log = self.logs / f"{NAME}.rehearsal.log"
@@ -99,6 +105,49 @@ def test_a_run_that_stops_without_a_word_is_a_fail(desk: Desk):
     assert any(line.startswith("FAIL rehearsal") for line in log), log
 
 
+def test_a_step_that_never_said_pass_is_a_fail(desk: Desk):
+    rc, out, log = desk.rehearse(ALL_PASS.replace("PASS reboot\n", ""))
+    assert rc != 0 and "FAIL reboot: the run did not say PASS" in log, out
+
+
+def test_an_older_good_log_does_not_outlive_a_new_run(desk: Desk):
+    """Neither while the new run goes on, nor when it fails, nor when it is cut off before its end."""
+    assert desk.rehearse(ALL_PASS)[0] == 0
+    rc, out, log = desk.rehearse(ALL_PASS + "\nFAIL reboot: nobody logged in and the API did not start")
+    during = (desk.repo / "log-during").read_text()
+    assert "PASS" not in during and "\nFAIL rehearsal: a run" in during
+    assert rc != 0 and "FAIL reboot: nobody logged in and the API did not start" in log, out
+    assert desk.rehearse(ALL_PASS)[0] == 0
+    shutil.rmtree(desk.home / ".paddlex")
+    rc, out, log = desk.rehearse(ALL_PASS)
+    assert rc != 0 and any(line.startswith("FAIL rehearsal: a run") for line in log), out
+
+
+def test_a_server_that_others_use_never_gets_the_systemd_container(desk: Desk):
+    """Its steps count beside the round on the Mac, never instead of it."""
+    rc, out, log = desk.rehearse(ALL_PASS, SERVER="plain", REHEARSE_BOX="222")
+    assert rc != 0 and "SERVER plain" in out and "run rehearse.sh on the Mac" in out
+    rc, out, log = desk.rehearse(ALL_PASS)
+    assert rc == 0 and "SERVER systemd" in out and "PASS plain-container on box 222" in log, out
+    rc, out, log = desk.rehearse("FAIL install: x", SERVER="plain", REHEARSE_BOX="222")
+    assert rc != 0 and "FAIL plain-container: FAIL install: x" in log, out
+    assert "ssh_ \"SERVER=plain KEEP=" in (CARRY / "rehearse.sh").read_text(), "a run on another host is always plain"
+
+
+@pytest.mark.parametrize("system, refused", [("Ubuntu 22.04.5 LTS", True), ("", True), ("OrbStack", False), ("Docker Desktop", False)])
+def test_the_systemd_container_starts_only_in_a_desktop_vm(tmp_path: pathlib.Path, system: str, refused: bool):
+    docker = tmp_path / "docker"
+    docker.write_text(f"#!/bin/sh\necho \"$@\" >> '{tmp_path}/calls'\n[ \"$1\" != info ] || echo '{system}'\n[ \"$1\" = info ]\n")
+    docker.chmod(0o755)
+    r = subprocess.run(
+        ["bash", str(CARRY / "rehearse_native.sh"), str(tmp_path), NAME, "4b27a9a", "8ae1b0b"],
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "SERVER": "systemd"}, capture_output=True, text=True, timeout=60,
+    )
+    calls = (tmp_path / "calls").read_text()
+    assert r.returncode != 0 and ("that is refused here" in r.stdout) is refused, r.stdout
+    assert ("run " in calls) is not refused, calls
+
+
 def test_a_gpu_round_counts_only_for_the_kit_it_ran_on(desk: Desk):
     rc, out, log = desk.rehearse("PASS check\nROUND cu12 DONE in 9 s", "--gpu", "cu12")
     assert rc != 0 and "PASS gpu-cu12 on box mac" in log, "a GPU round alone is not a rehearsal: " + out
@@ -121,6 +170,12 @@ def test_the_self_test_accepts_only_the_ai03_failure(desk: Desk, lines: str, cau
     rc, out, log = desk.rehearse(lines, "--self-test")
     assert (rc == 0) is caught, out
     assert log == [], "a self-test must not write the log that package.sh reads"
+
+
+def test_a_failed_self_test_spoils_the_log_of_that_kit(desk: Desk):
+    assert desk.rehearse(ALL_PASS)[0] == 0
+    rc, out, log = desk.rehearse(ALL_PASS, "--self-test")
+    assert rc != 0 and any(line.startswith("FAIL self-test") for line in log), out
 
 
 def test_both_languages_list_the_same_number_of_untested_items():

@@ -5,19 +5,21 @@
 #   bash deploy/carry/gpu_read_222.sh --no-gpu [<name>]   # everything except the card: safe at any time
 #   bash deploy/carry/gpu_read_222.sh --gpu [<name>]      # the real read
 #
-# <name> is a carry in dist/ (default: the newest). Its package goes into the Python 3.10 scratch
-# image (rehearse_py310.sh) the way site.sh installs it: side folder, then a move. The script adds
-# the CUDA 12.6 and cuDNN 9.5 libraries that c09's image is thought to hold, reads the same
+# <name> is a carry in dist/ (default: the newest). Its package goes into the Python 3.12 scratch
+# image (rehearse_py312.sh) the way site.sh installs it: side folder, then a move. The script adds
+# CUDA 12.6 and cuDNN 9.5 libraries, reads the same
 # drawn plate on the GPU and on the CPU, and removes everything it made.
 #
 # Needs, measured with --no-gpu on 2026-12-29: 5 GB of RAM (/dev/shm) and 157 s, 76 of them to build
 # the scratch image. Disk while it runs: about 0.8 GB (the package packed and unpacked; computed).
 # GPU memory: about 350 MiB (CUDA context 300, model 50; measured 2026-12-28 with another
 # ONNX Runtime version).
+# Those numbers are from the Python 3.10 package that older kits had; the script has not run since it moved to
+# the CUDA 12 package for Python 3.12. `rehearse.sh --gpu cu12` tests that package in a whole update.
 set -euo pipefail
 
 mode="${1:-}"
-case "$mode" in --gpu|--no-gpu) ;; *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
+case "$mode" in --gpu|--no-gpu) ;; *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 ctr=carry-rehearse-gpu-read   # the folder the scripts are copied to; a run adds its own suffix
 
 if [ -z "${ON_BOX:-}" ]; then
@@ -27,21 +29,21 @@ if [ -z "${ON_BOX:-}" ]; then
   # shellcheck disable=SC2012  # carry names are plain
   name="${2:-$(cd "$dist" 2>/dev/null && ls -td traffic-ai-update-*/ 2>/dev/null | head -1)}"
   kit="$dist/${name%/}/kit"
-  package="$(sed -n 's/^PACKAGE=//p' "$kit/wheels/wheel.conf" 2>/dev/null)" || true
+  package="$(sed -n 's/^PACKAGE=//p' "$kit/wheels/cp312-cu12.conf" 2>/dev/null)" || true
   [ -n "$package" ] && (cd "$kit" && grep " wheels/$package\$" SHA256SUMS | shasum -a 256 -c --quiet) \
     || { echo "no good package in $kit: run build.sh first" >&2; exit 1; }
   echo "package of ${name%/}: $package"
   dir="nblong-t04/$ctr"
   ssh -o BatchMode=yes "$host" "mkdir -p '$dir'"
-  scp -q "$kit/wheels/$package" "$here/gpu_read_222.sh" "$here/rehearse_py310.sh" "$host:$dir/"
+  scp -q "$kit/wheels/$package" "$here/gpu_read_222.sh" "$here/rehearse_py312.sh" "$host:$dir/"
   rc=0; ssh -o BatchMode=yes -o ServerAliveInterval=20 "$host" "ON_BOX=1 KEEP_PY310='${KEEP_PY310:-}' PACKAGE='$package' bash '$dir/gpu_read_222.sh' $mode" || rc=$?
   ssh -o BatchMode=yes "$host" "rm -rf '$dir'"
   exit "$rc"
 fi
 
 dir="$(cd "$(dirname "$0")" && pwd)"
-py310=/dev/shm/carry-rehearse-py310/py310
-site=/app/.venv/lib/python3.10/site-packages
+py312=/dev/shm/carry-rehearse-py312/py312
+site=/app/.venv/lib/python3.12/site-packages
 image="$(docker inspect -f '{{.Config.Image}}' traffic-ai-7862)"
 disk() { df -Pm / | awk 'NR == 2 { print $4 }'; }
 before="$(disk)"; start="$(date +%s)"
@@ -59,23 +61,23 @@ cleanup() {
   docker rm -f "$ctr" >/dev/null 2>&1 || true
   [ ! -d "$ram" ] || docker run --rm --name "$ctr" --network none -u 0 -v "$ram:/ram" --entrypoint sh "$image" -c 'rm -rf /ram/*' || true
   rmdir "$ram" 2>/dev/null || true
-  [ -n "${KEEP_PY310:-}" ] || bash "$dir/rehearse_py310.sh" clean "$image" || true
+  [ -n "${KEEP_PY310:-}" ] || bash "$dir/rehearse_py312.sh" clean "$image" || true
   echo "cleaned up; free disk $before -> $(disk) MB; took $(( $(date +%s) - start )) s"
 }
 trap cleanup EXIT
-bash "$dir/rehearse_py310.sh" build "$image" 2>&1 | tail -1
+bash "$dir/rehearse_py312.sh" build "$image" 2>&1 | tail -1
 limits=(--cpus 4 --memory 12g --memory-swap 12g --oom-score-adj 1000)
-docker run --rm --name "$ctr" -u 0 "${limits[@]}" -v "$ram:/cuda" -v "$py310:/opt/py310:ro" --entrypoint sh carry-rehearse-py310:cpu -ec '
+docker run --rm --name "$ctr" -u 0 "${limits[@]}" -v "$ram:/cuda" -v "$py312:/opt/py312:ro" --entrypoint sh carry-rehearse-py312:cpu -ec '
   export UV_CACHE_DIR=/cuda/tmp TMPDIR=/cuda/tmp UV_NO_PROGRESS=1; unset UV_NO_CACHE; mkdir -p "$TMPDIR"
   nice -n 19 uv pip install -q --python /app/.venv/bin/python --target /cuda/lib --link-mode hardlink --no-deps \
     "nvidia-cuda-runtime-cu12==12.6.*" "nvidia-cublas-cu12==12.6.*" "nvidia-cufft-cu12==11.3.*" "nvidia-curand-cu12==10.3.7.*" \
     "nvidia-cuda-nvrtc-cu12==12.6.*" "nvidia-cudnn-cu12==9.5.*"
   rm -rf /cuda/tmp'
 libs="$(find "$ram/lib/nvidia" -maxdepth 2 -name lib -type d | sed "s|^$ram|/cuda|" | paste -sd: -)"
-echo "RAM: $(du -sm "$ram" "$py310" | awk '{ s += $1 } END { print s }') MB in /dev/shm"
+echo "RAM: $(du -sm "$ram" "$py312" | awk '{ s += $1 } END { print s }') MB in /dev/shm"
 
 docker run -d --name "$ctr" -u 0 --network none "${gpu[@]}" "${limits[@]}" -e CUDA_VISIBLE_DEVICES="$card" -e LD_LIBRARY_PATH="$libs" \
-  -v "$ram:/cuda:ro" -v "$py310:/opt/py310:ro" -v traffic-ai-7862-models:/home/traffic:ro --entrypoint sleep carry-rehearse-py310:cpu 900 >/dev/null
+  -v "$ram:/cuda:ro" -v "$py312:/opt/py312:ro" -v traffic-ai-7862-models:/home/traffic:ro --entrypoint sleep carry-rehearse-py312:cpu 900 >/dev/null
 side=/.traffic-ai-onnx
 docker exec "$ctr" mkdir -m 700 "$side"
 gzip -dc "$dir/$PACKAGE" | docker cp - "$ctr:$side"
