@@ -26,6 +26,7 @@
 - **Packing:** `package.sh` refuses a log with any FAIL or a missing step, and a run voids the older log when it starts
 - **Gate:** `check` must print AI-03's own line, `onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no`
 - **Result (Mac, x86_64 translated):** `--self-test` (site.sh of 61d2c0c) fails at `apply`: "backups/... can be changed by other users", undo refused, API down, as on 30/12; kit 4b27a9a -> 2b6be63 (main after #17): all 11 steps pass in 13.5 minutes, the self-test takes about 3 (a few more minutes the first time, for the packages). The GPU package is tried and refused without a GPU, and no file differs afterwards
+- **Surprises (`--full`):** all ten scenarios pass on that kit in 29 minutes: gaps 2 (three ways), 4, 6, 8, 9, 10, 13 and a full disk. Not covered: 11 (USB stick) and 12 (power cut), which a container cannot show
 - **Found on the way:** without a login session from systemd-logind the API sits in `ssh.service`, and the kit then refuses it as a service it cannot restart. Same cause as `cron.service` in the list of surprises (gap 9)
 - **Not proven:** the GPU rounds (`--gpu cu12` on box 222, `--gpu cu13` on c11) are written but have not run; nor has any run on box 222
 - **Texts:** the READMEs of the kit said Docker, container, 6ec8b18; they now describe AI-03 with one path, and say that older kit folders must stay (API log, only backup)

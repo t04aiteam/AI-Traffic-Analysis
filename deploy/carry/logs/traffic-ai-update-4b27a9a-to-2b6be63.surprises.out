@@ -1,0 +1,405 @@
+KIT_ID 58ed5e093c75c140b39f159a3020abab32eb979c92be354b5480148f295cc164
+The scenarios of rehearse_surprises.sh alone, after that fix
+setup: Ubuntu 24.04.5 LTS, Python 3.12.3, user administrator (1000), umask 0002, round cpu, server systemd
+setup: 4b27a9a runs, pid 191, output in /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log (58 s)
+  gap-2-api-down-on-arrival| == traffic-ai site kit: check  (2026-12-30 19:23:50)
+  gap-2-api-down-on-arrival|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-2-api-down-on-arrival| 
+  gap-2-api-down-on-arrival| == What I found
+  gap-2-api-down-on-arrival|   --- how the API runs here (read-only survey) ---
+  gap-2-api-down-on-arrival|   Programs listening on port 7862: 
+  gap-2-api-down-on-arrival|   Python API processes (main.py / uvicorn) outside Docker:
+  gap-2-api-down-on-arrival|     none
+  gap-2-api-down-on-arrival|   Started at boot by crontab (@reboot):
+  gap-2-api-down-on-arrival|     none for this user
+  gap-2-api-down-on-arrival|   systemd services that look related:
+  gap-2-api-down-on-arrival|     none
+  gap-2-api-down-on-arrival|   Docker: not installed
+  gap-2-api-down-on-arrival| 
+  gap-2-api-down-on-arrival| >>> STOPPED: the API is not running (nothing listens on port 7862). Nothing was changed.
+  gap-2-api-down-on-arrival|     To start it again as it last ran, from /mnt/data/nblong-t04/AI-Traffic-Analysis: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh start
+  gap-2-api-down-on-arrival|     Then run bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh again to go on.
+  gap-2-api-down-on-arrival| 
+  gap-2-api-down-on-arrival| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-192350.tar.gz
+  the kit says: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh start
+PASS gap-2-api-down-on-arrival
+  (111 s since the start)
+  gap-2-reboot-after-done| == traffic-ai site kit: apply  (2026-12-30 19:24:39)
+  gap-2-reboot-after-done|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-2-reboot-after-done|   [ OK ] API: pid 6273 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  gap-2-reboot-after-done|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-2-reboot-after-done|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-2-reboot-after-done|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-2-reboot-after-done|   [ OK ] fast-plate-ocr imports
+  gap-2-reboot-after-done|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-2-reboot-after-done|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-2-reboot-after-done|   [ OK ] API healthy before update
+  gap-2-reboot-after-done|   [ OK ] disk space for the backup: 18476 MB free, needs about 20 MB
+  gap-2-reboot-after-done|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-192438
+  gap-2-reboot-after-done|   [ OK ] new code imports cleanly with the API's python
+  gap-2-reboot-after-done|   [ OK ] every file the update writes is writable
+  gap-2-reboot-after-done|   installing and restarting the API ...
+  gap-2-reboot-after-done|   started again: pid 8122 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-2-reboot-after-done|   [ OK ] new version answers /health
+  gap-2-reboot-after-done|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  gap-2-reboot-after-done|   [ OK ] test image read OK
+  gap-2-reboot-after-done|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  gap-2-reboot-after-done|   trying the GPU package next to the running API ...
+  gap-2-reboot-after-done|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  gap-2-reboot-after-done|     [0;93m2026-12-30 19:25:50.356997090 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  gap-2-reboot-after-done|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  gap-2-reboot-after-done|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-2-reboot-after-done|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-2-reboot-after-done|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| >>> DONE. Running: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-2-reboot-after-done| >>> DONE: traffic-ai 4b27a9a -> 2b6be63
+  gap-2-reboot-after-done| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-2-reboot-after-done|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback
+  gap-2-reboot-after-done|     Do not delete, move or rename:
+  gap-2-reboot-after-done|       /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit   (the backup that a rollback needs)
+  gap-2-reboot-after-done|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-192438.tar.gz
+  gap-2-reboot-after-done| == traffic-ai site kit: check  (2026-12-30 19:27:58)
+  gap-2-reboot-after-done|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| == What I found
+  gap-2-reboot-after-done|   --- how the API runs here (read-only survey) ---
+  gap-2-reboot-after-done|   Programs listening on port 7862: 
+  gap-2-reboot-after-done|   Python API processes (main.py / uvicorn) outside Docker:
+  gap-2-reboot-after-done|     none
+  gap-2-reboot-after-done|   Started at boot by crontab (@reboot):
+  gap-2-reboot-after-done|     none for this user
+  gap-2-reboot-after-done|   systemd services that look related:
+  gap-2-reboot-after-done|     none
+  gap-2-reboot-after-done|   Docker: not installed
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| >>> STOPPED: the API is not running (nothing listens on port 7862). Nothing was changed.
+  gap-2-reboot-after-done|     To start it again as it last ran, from /mnt/data/nblong-t04/AI-Traffic-Analysis: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh start
+  gap-2-reboot-after-done|     Then run bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh again to go on.
+  gap-2-reboot-after-done|     To put back the code and packages from before the last update and start the API: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-192757.tar.gz
+  the kit says: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh start
+PASS gap-2-reboot-after-done
+  (374 s since the start)
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+  the apply is at:   installing and restarting the API ...
+  gap-2-reboot-in-the-middle-of-apply| == traffic-ai site kit: check  (2026-12-30 19:30:38)
+  gap-2-reboot-in-the-middle-of-apply|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-2-reboot-in-the-middle-of-apply| 
+  gap-2-reboot-in-the-middle-of-apply| == What I found
+  gap-2-reboot-in-the-middle-of-apply|   --- how the API runs here (read-only survey) ---
+  gap-2-reboot-in-the-middle-of-apply|   Programs listening on port 7862: 
+  gap-2-reboot-in-the-middle-of-apply|   Python API processes (main.py / uvicorn) outside Docker:
+  gap-2-reboot-in-the-middle-of-apply|     none
+  gap-2-reboot-in-the-middle-of-apply|   Started at boot by crontab (@reboot):
+  gap-2-reboot-in-the-middle-of-apply|     none for this user
+  gap-2-reboot-in-the-middle-of-apply|   systemd services that look related:
+  gap-2-reboot-in-the-middle-of-apply|     none
+  gap-2-reboot-in-the-middle-of-apply|   Docker: not installed
+  gap-2-reboot-in-the-middle-of-apply| 
+  gap-2-reboot-in-the-middle-of-apply| >>> STOPPED: the API is not running (nothing listens on port 7862). Nothing was changed.
+  gap-2-reboot-in-the-middle-of-apply|     An update from this kit was cut off. To finish it: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh apply
+  gap-2-reboot-in-the-middle-of-apply|     To put back the code and packages from before the last update and start the API: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback
+  gap-2-reboot-in-the-middle-of-apply| 
+  gap-2-reboot-in-the-middle-of-apply| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-193038.tar.gz
+  the kit says: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh apply
+PASS gap-2-reboot-in-the-middle-of-apply
+  (618 s since the start)
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+  the apply is at:   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-193329
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| == traffic-ai site kit: status  (2026-12-30 19:34:50)
+  gap-4-terminal-killed-in-plan-with-systemd-chosen|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| installed 2026-12-30 19:34:36 from /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| >>> START AT BOOT IS NOT SET UP YET: after a reboot the API stays down. Set it up with: BOOT_HOW=systemd bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh boot
+  gap-4-terminal-killed-in-plan-with-systemd-chosen|   [ OK ] health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":6578,"api_pid":6428,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| 
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-193450.tar.gz
+  the kit says: BOOT_HOW=systemd bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh boot
+PASS gap-4-terminal-killed-in-plan-with-systemd-chosen
+  (795 s since the start)
+  with sudo| >>> STOPPED: no program and no container serves port 7862, so the API is down, and root must not start it. Run this without sudo: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh start
+  gap-6-sudo-once-then-the-normal-user| == traffic-ai site kit: check  (2026-12-30 19:36:09)
+  gap-6-sudo-once-then-the-normal-user|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| == What I found
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] the API runs as a plain program on this host: pid 9942, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  gap-6-sudo-once-then-the-normal-user|     command: .venv/bin/python3 main.py
+  gap-6-sudo-once-then-the-normal-user|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-6-sudo-once-then-the-normal-user|   running version: not installed by this kit before
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] API answers /health
+  gap-6-sudo-once-then-the-normal-user|   GPUs:
+  gap-6-sudo-once-then-the-normal-user|         nvidia-smi not available
+  gap-6-sudo-once-then-the-normal-user|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-6-sudo-once-then-the-normal-user|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] fast-plate-ocr imports
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-6-sudo-once-then-the-normal-user|   Disk free for backups: overlay          37G   20G   17G  54% /
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] disk space for the backup: 17100 MB free, needs about 20 MB
+  gap-6-sudo-once-then-the-normal-user|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  gap-6-sudo-once-then-the-normal-user|   Started at boot by crontab (@reboot):
+  gap-6-sudo-once-then-the-normal-user|     none for this user
+  gap-6-sudo-once-then-the-normal-user|   systemd services that look related:
+  gap-6-sudo-once-then-the-normal-user|     none
+  gap-6-sudo-once-then-the-normal-user|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  gap-6-sudo-once-then-the-normal-user|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| == Options
+  gap-6-sudo-once-then-the-normal-user|   1) Update to 2b6be63: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr, and run it as a systemd service: starts after a reboot and restarts after a crash (asks for your sudo password)   <- recommended
+  gap-6-sudo-once-then-the-normal-user|   2) Update to 2b6be63: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr, and start it after a reboot with a crontab @reboot line (no sudo; does not restart it after a crash)
+  gap-6-sudo-once-then-the-normal-user|   3) Update to 2b6be63: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr only (after a reboot it stays down until someone starts it)
+  gap-6-sudo-once-then-the-normal-user|   4) Do nothing now
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| >>> RECOMMENDED: 1, because the update is safe, and today nothing starts the API after a reboot.
+  gap-6-sudo-once-then-the-normal-user| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh   (then pick 1)
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-193609.tar.gz
+PASS gap-6-sudo-once-then-the-normal-user
+  (844 s since the start)
+  gap-8-start-takes-over-120-s|     Remainder of file ignored
+  gap-8-start-takes-over-120-s|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  gap-8-start-takes-over-120-s|     [0;93m2026-12-30 19:38:15.176618456 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  gap-8-start-takes-over-120-s|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  gap-8-start-takes-over-120-s|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-8-start-takes-over-120-s|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| >>> DONE. Running: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-8-start-takes-over-120-s| >>> DONE: traffic-ai 4b27a9a -> 2b6be63
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-8-start-takes-over-120-s|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback
+  gap-8-start-takes-over-120-s|     Do not delete, move or rename:
+  gap-8-start-takes-over-120-s|       /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit   (the backup that a rollback needs)
+  gap-8-start-takes-over-120-s|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-193654.tar.gz
+PASS gap-8-start-takes-over-120-s
+  (1164 s since the start)
+  gap-9-api-started-by-cron| == traffic-ai site kit: check  (2026-12-30 19:42:24)
+  gap-9-api-started-by-cron|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| == What I found
+  gap-9-api-started-by-cron|   [ OK ] the API runs as a plain program on this host: pid 48, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  gap-9-api-started-by-cron|     command: .venv/bin/python3 main.py
+  gap-9-api-started-by-cron|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  gap-9-api-started-by-cron|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-9-api-started-by-cron|   running version: not installed by this kit before
+  gap-9-api-started-by-cron|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-9-api-started-by-cron|   [ OK ] API answers /health
+  gap-9-api-started-by-cron|   GPUs:
+  gap-9-api-started-by-cron|         nvidia-smi not available
+  gap-9-api-started-by-cron|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-9-api-started-by-cron|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-9-api-started-by-cron|   [ OK ] fast-plate-ocr imports
+  gap-9-api-started-by-cron|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-9-api-started-by-cron|   Disk free for backups: overlay          39G   20G   20G  51% /
+  gap-9-api-started-by-cron|   [ OK ] disk space for the backup: 19730 MB free, needs about 20 MB
+  gap-9-api-started-by-cron|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  gap-9-api-started-by-cron|   Started at boot by crontab (@reboot):
+  gap-9-api-started-by-cron|     @reboot cd *** && *** main.py *** *** ***
+  gap-9-api-started-by-cron|   systemd services that look related:
+  gap-9-api-started-by-cron|     none
+  gap-9-api-started-by-cron|   [ OK ] after a reboot: a crontab @reboot line starts it from /mnt/data/nblong-t04/AI-Traffic-Analysis
+  gap-9-api-started-by-cron|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| == Options
+  gap-9-api-started-by-cron|   1) Update to 2b6be63: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr   <- recommended
+  gap-9-api-started-by-cron|   2) Do nothing now
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| >>> RECOMMENDED: 1, because the API is healthy; its files are swapped in place and it is restarted with the same command, folder and user.
+  gap-9-api-started-by-cron| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh   (then pick 1)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-194224.tar.gz
+  gap-9-api-started-by-cron| == traffic-ai site kit: apply  (2026-12-30 19:42:38)
+  gap-9-api-started-by-cron|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-9-api-started-by-cron|   [ OK ] API: pid 48 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  gap-9-api-started-by-cron|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-9-api-started-by-cron|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-9-api-started-by-cron|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-9-api-started-by-cron|   [ OK ] fast-plate-ocr imports
+  gap-9-api-started-by-cron|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-9-api-started-by-cron|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-9-api-started-by-cron|   [ OK ] API healthy before update
+  gap-9-api-started-by-cron|   [ OK ] disk space for the backup: 19728 MB free, needs about 20 MB
+  gap-9-api-started-by-cron|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-194237
+  gap-9-api-started-by-cron|   [ OK ] new code imports cleanly with the API's python
+  gap-9-api-started-by-cron|   [ OK ] every file the update writes is writable
+  gap-9-api-started-by-cron|   installing and restarting the API ...
+  gap-9-api-started-by-cron|   started again: pid 2418 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-9-api-started-by-cron|   [ OK ] new version answers /health
+  gap-9-api-started-by-cron|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  gap-9-api-started-by-cron|   [ OK ] test image read OK
+  gap-9-api-started-by-cron|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  gap-9-api-started-by-cron|   trying the GPU package next to the running API ...
+  gap-9-api-started-by-cron|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  gap-9-api-started-by-cron|     [0;93m2026-12-30 19:43:45.067970255 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  gap-9-api-started-by-cron|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  gap-9-api-started-by-cron|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-9-api-started-by-cron|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-9-api-started-by-cron|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| >>> DONE. Running: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-9-api-started-by-cron| >>> DONE: traffic-ai 4b27a9a -> 2b6be63
+  gap-9-api-started-by-cron| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-9-api-started-by-cron|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback
+  gap-9-api-started-by-cron|     Do not delete, move or rename:
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit   (the backup that a rollback needs)
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-194237.tar.gz
+  gap-9-api-started-by-cron| == traffic-ai site kit: rollback  (2026-12-30 19:43:50)
+  gap-9-api-started-by-cron|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-9-api-started-by-cron|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-194237
+  gap-9-api-started-by-cron|   started again: pid 4432 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-9-api-started-by-cron|   [ OK ] old code is back and healthy
+  gap-9-api-started-by-cron|     Do not delete, move or rename:
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit   (the backup that a rollback needs)
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-194349.tar.gz
+PASS gap-9-api-started-by-cron
+  (1322 s since the start)
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs': No such file or directory
+  the apply is at:   installing and restarting the API ...
+  the apply is killed (kill -9) while the API is stopped
+  gap-10-apply-killed-while-the-api-is-stopped| == traffic-ai site kit: apply  (2026-12-30 19:45:15)
+  gap-10-apply-killed-while-the-api-is-stopped|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-10-apply-killed-while-the-api-is-stopped|   the API is not running; using the folder recorded in /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-194450: /mnt/data/nblong-t04/AI-Traffic-Analysis
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] API: pid  (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] disk space for the backup: 19710 MB free, needs about 20 MB
+  gap-10-apply-killed-while-the-api-is-stopped|   a previous apply was interrupted (/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-194450); restoring the code it backed up first
+  gap-10-apply-killed-while-the-api-is-stopped|   started again: pid 9296 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] old code restored and healthy
+  gap-10-apply-killed-while-the-api-is-stopped|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-10-apply-killed-while-the-api-is-stopped|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] fast-plate-ocr imports
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] API healthy before update
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] disk space for the backup: 19710 MB free, needs about 20 MB
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-194514
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] new code imports cleanly with the API's python
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] every file the update writes is writable
+  gap-10-apply-killed-while-the-api-is-stopped|   installing and restarting the API ...
+  gap-10-apply-killed-while-the-api-is-stopped|   started again: pid 11134 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] new version answers /health
+  gap-10-apply-killed-while-the-api-is-stopped|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] test image read OK
+  gap-10-apply-killed-while-the-api-is-stopped|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  gap-10-apply-killed-while-the-api-is-stopped|   trying the GPU package next to the running API ...
+  gap-10-apply-killed-while-the-api-is-stopped|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  gap-10-apply-killed-while-the-api-is-stopped|     [0;93m2026-12-30 19:46:36.876287958 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  gap-10-apply-killed-while-the-api-is-stopped|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  gap-10-apply-killed-while-the-api-is-stopped|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-10-apply-killed-while-the-api-is-stopped|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-10-apply-killed-while-the-api-is-stopped|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-10-apply-killed-while-the-api-is-stopped| 
+  gap-10-apply-killed-while-the-api-is-stopped| >>> DONE. Running: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-10-apply-killed-while-the-api-is-stopped| >>> DONE: traffic-ai 4b27a9a -> 2b6be63
+  gap-10-apply-killed-while-the-api-is-stopped| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-10-apply-killed-while-the-api-is-stopped|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh rollback
+  gap-10-apply-killed-while-the-api-is-stopped|     Do not delete, move or rename:
+  gap-10-apply-killed-while-the-api-is-stopped|       /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit   (the backup that a rollback needs)
+  gap-10-apply-killed-while-the-api-is-stopped|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-10-apply-killed-while-the-api-is-stopped| 
+  gap-10-apply-killed-while-the-api-is-stopped| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-194514.tar.gz
+PASS gap-10-apply-killed-while-the-api-is-stopped
+  (1467 s since the start)
+  gap-13-rollback-while-the-service-crashes| == traffic-ai site kit: rollback  (2026-12-30 19:49:51)
+  gap-13-rollback-while-the-service-crashes|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  gap-13-rollback-while-the-service-crashes|   the API is not running; using the folder recorded in /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-194723: /mnt/data/nblong-t04/AI-Traffic-Analysis
+  gap-13-rollback-while-the-service-crashes|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/backups/20261230-194723
+  gap-13-rollback-while-the-service-crashes|   systemd started it again (traffic-ai-api.service): pid 17228
+  gap-13-rollback-while-the-service-crashes|   [ OK ] old code is back and healthy
+  gap-13-rollback-while-the-service-crashes|     Do not delete, move or rename:
+  gap-13-rollback-while-the-service-crashes|       /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit   (the backup that a rollback needs)
+  gap-13-rollback-while-the-service-crashes|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-13-rollback-while-the-service-crashes| 
+  gap-13-rollback-while-the-service-crashes| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/results-C09-SVR-AI-03-20261230-194951.tar.gz
+PASS gap-13-rollback-while-the-service-crashes
+  (1687 s since the start)
+  disk-full| tee: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs/check-20261230-195059.log: No space left on device
+  disk-full| == traffic-ai site kit: check  (2026-12-30 19:50:59)
+  disk-full|    kit version: 2b6be63 2026-12-31 fix(site-kit): survive reboots, dropped sessions, sudo and a busy GPU on site (#17)
+  disk-full| 
+  disk-full| == What I found
+  disk-full|   [ OK ] the API runs as a plain program on this host: pid 19638, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  disk-full|     command: .venv/bin/python3 main.py
+  disk-full|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  disk-full|   [ OK ] kit files intact (checksums match, checked on host)
+  disk-full|   running version: not installed by this kit before
+  disk-full|   [ OK ] running code: 4b27a9a, which this update starts from
+  disk-full|   [ OK ] API answers /health
+  disk-full|   GPUs:
+  disk-full|         nvidia-smi not available
+  disk-full|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  disk-full|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  disk-full|   [ OK ] fast-plate-ocr imports
+  disk-full|   [NOTE] GPU package: not installed, because not enough disk space for the GPU package: 0 MB free in /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit, needs about 20 MB for both backups. The code update does not need it
+  disk-full|   Disk free for backups: none            477M  477M     0 100% /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63
+  disk-full|   [FAIL] not enough disk space for the backup: 0 MB free in /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit, needs about 20 MB (main.py, utils/, tracking/ with its weights). Free some space or copy the kit to a bigger disk
+  disk-full|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  disk-full|   Started at boot by crontab (@reboot):
+  disk-full|     none for this user
+  disk-full|   systemd services that look related:
+  disk-full|     none
+  disk-full|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  disk-full|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  disk-full| 
+  disk-full| == Options
+  disk-full|   1) Do nothing now
+  disk-full| 
+  disk-full| >>> NO OPTION I CAN RECOMMEND. Why: not enough disk space for the backup: 0 MB free in /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit, needs about 20 MB (main.py, utils/, tracking/ with its weights). Free some space or copy the kit to a bigger disk
+  disk-full|     Best: pick the last option (do nothing), bring back this log (/home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs/check-20261230-195059.log) and ask Claude.
+  disk-full| /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh: line 53: echo: write error: No space left on device
+  disk-full| 
+  disk-full| No tar on this server: bring home the folder /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs instead
+  disk-full| (runs in the background; safe if this SSH session drops. Log: /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs/apply-20261230-195111.log)
+  disk-full| /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/site.sh: line 102: exit: : numeric argument required
+  disk-full| /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/run.sh: line 53: echo: write error: No space left on device
+  disk-full| 
+  disk-full| No tar on this server: bring home the folder /home/administrator/traffic-ai-update-4b27a9a-to-2b6be63/kit/logs instead
+PASS disk-full
+  (1743 s since the start)
+SURPRISES DONE
+ROUND cpu DONE in 1743 s
