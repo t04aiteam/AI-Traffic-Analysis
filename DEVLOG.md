@@ -20,6 +20,19 @@
 
 ## Log
 
+### 2026-12-31 · Site kit survives what C09-SVR-AI-03 can throw at it [in progress]
+- **Goal:** no dead end and no false stop on site. A wrong stop costs a trip
+- **API down or server rebooted:** `start` runs the installed code again from the newest start record (this kit, an earlier kit, the start at boot), else from the API's folder. `check` and `status` name it. After a cut-off update they name `apply`, which now finishes in one run (it stopped with an empty user before)
+- **Busy GPU:** the test read waits up to 5 minutes on 503 with Retry-After. A card that stays busy leaves the update in place and prints `NOT TESTED WITH AN IMAGE`. A 503 that does not name the GPU (a worker that keeps dying) is still a failure
+- **SSH drop:** the crontab start is set up in the background part. The systemd one needs a sudo password, so the kit remembers it (`kit/boot-wanted`) and prints the command
+- **sudo by mistake:** refused before the first write. The first version changed the owner of the files afterwards; the security review rejected that (a recursive root chown in a folder that a user can write to), so nothing changes owner now
+- **Also:** an API started from cron is accepted; rollback works through our own systemd service while it keeps crashing; a kit on a disk without file permissions says where to copy it; files are synced before `COMPLETE` is written and before `IN_PROGRESS` goes
+- **Security review of #16:** what the API's python reports (package name, folder, file names) and the values of `wheels/*.conf` are held to plain characters before they reach a path, arithmetic or an unquoted word. Anything else skips only the GPU package
+- **Tests:** `tests/test_site_kit_surprises.py`, each written to fail first. The sudo tests need root (`docker run --cap-add SYS_PTRACE`). By hand in privileged containers: a real vfat disk with umask 000 and 022, and an API inside `cron.service`
+- **Flock tests on Linux:** they dropped every PATH folder that holds `flock`, which on Debian also holds `bash`. Fixed, so the `Known` note of 2026-12-30 no longer holds
+- **Not proven:** a real reboot, real systemd, a real busy GPU
+- **Next:** merge, then rehearse and build the kit
+
 ### 2026-12-30..2026-12-31 · Plate reader on the GPU when the API is a plain program (c09) [in progress]
 - **Goal:** the next offline kit makes fast-plate-ocr run on the GPU of C09-SVR-AI-03 (Python 3.12, no Docker), and never leaves that API stopped
 - **Packages:** the kit brings onnxruntime-gpu 1.27.0 (CUDA 13) and 1.26.0 (CUDA 12) for Python 3.12 and takes the one for torch's CUDA version. The Python 3.10 package is gone

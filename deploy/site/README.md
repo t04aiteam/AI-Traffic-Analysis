@@ -67,8 +67,13 @@ offers to put the old code back first and then install cleanly.
 To undo a successful update later, run `bash site.sh` and pick "Roll back", or
 `bash site.sh rollback`.
 
+If the API is down (after a reboot, for example), run `bash site.sh start`, then `bash site.sh` again. `start`
+uses the newest start record: from this kit, from an earlier kit in the home folder, or from the start at boot.
+Without a record it looks for the API's folder and runs `.venv/bin/python3 main.py` there. If it finds several
+folders, it prints one command for each.
+
 Other commands: `bash site.sh check` (the same findings and options, no question asked),
-`status`, `apply`, `rollback`, `probe`, and `boot` (only the start-at-boot step, no update:
+`status`, `start`, `apply`, `rollback`, `probe`, and `boot` (only the start-at-boot step, no update:
 `BOOT_HOW=systemd bash site.sh boot`, or `BOOT_HOW=cron`).
 
 ## 3. Bring back
@@ -90,7 +95,14 @@ Passwords and keys in command lines are masked (`***`) before they are written.
 | `new code fails to import` | The server lacks a package this version needs. Nothing changed; bring back `logs/` |
 | `>>> GPU PACKAGE NOT INSTALLED` | The API is running with the updated code; ONNX Runtime is as before and plates are read on the CPU. The reason is on the same line. For `the GPU is busy now`, run `bash site.sh` again later. Otherwise bring back `logs/` |
 | `>>> GPU PACKAGE INSTALLED, BUT NOT SEEN ON THE GPU` | The package is in, but the test read did not run on the GPU. The API still reads plates. Bring back `logs/` |
-| `>>> STOPPED: the API is not running` | The API is down. Run the `rollback` command it prints: it puts back the old code and package and starts the API. Then the update can be installed again |
+| `>>> STOPPED: the API is not running` | The API is down. Run the first command it prints: `start` starts the installed code again, `apply` finishes an update that was cut off. `rollback` puts back the old code and package and starts that |
+| `>>> WAIT: the API is starting` | Its program runs but has not opened the port yet. Run the same command again in a minute |
+| `>>> NOT TESTED WITH AN IMAGE` | The GPU stayed busy for 5 minutes, so no test plate was read. The update stays and the API answers `/health`. Run `bash site.sh apply` later: it only repeats the test |
+| `>>> START AT BOOT IS NOT SET UP YET` | The update is done, but the SSH session dropped before the last step. Run the command it prints |
+| `keeps no file permissions` | The kit runs from a USB stick or a shared drive. Run the `cp` command it prints and start the kit from there. Nothing changed |
+| `Run it without sudo` | A plain program is updated as its own user. Run the command it prints. Nothing changed |
+| `runs as user ..., and this kit belongs to ...` | Copy the kit to the home folder of the API's user and run it as that user. Nothing changed |
+| `... is a link, and root must not write through it` | Delete that link in the kit folder and run the command again. Nothing changed |
 | `its files are not the same as before the update` | The API runs again, but someone changed the old package in the meantime. Bring back `logs/` and ask Claude |
 | `fast-plate-ocr is not installed` / `does not import` | No version can read plates without it. Nothing changed; ask Claude |
 | `started with --rm` | Docker deletes that container when it stops, so an update would not last. Ask Claude |
@@ -124,6 +136,8 @@ Passwords and keys in command lines are masked (`***`) before they are written.
     after a crash. Your other crontab lines are kept.
 
   Both keep the saved start command in `~/.traffic-ai-boot/`, readable only by that user.
+  If the SSH session drops during the update, the crontab line is still added. The service needs your sudo
+  password, so it is not; `status` and `check` then print the command for it.
   A service that exists but is not enabled gets the option `sudo systemctl enable`.
   To remove the kit's service: `sudo systemctl disable --now traffic-ai-api` and
   `sudo rm /etc/systemd/system/traffic-ai-api.service`, then start the API by hand.
