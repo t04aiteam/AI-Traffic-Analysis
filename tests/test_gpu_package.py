@@ -47,7 +47,7 @@ case "$1" in
       [ -d "$dst" ] && exec tar -xf - -C "$dst"; exit 1
     fi
     if [ "$dst" = - ]; then exec tar -cf - -C "$(dirname "$src")" "$(basename "$src")"; fi
-    exec command cp -R "$src" "$dst" ;;
+    command cp -R "$src" "$dst"; exit ;;
   exec)
     [ "$(state)" = running ] || { echo "container is not running" >&2; exit 1; }
     shift; uid="${STUB_API_UID:-0}" path="$CTR/bin:$PATH"
