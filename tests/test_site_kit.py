@@ -4,7 +4,11 @@ import os
 import re
 import pathlib
 import shutil
+import signal
+import socket
 import subprocess
+import sys
+import threading
 
 import pytest
 
@@ -555,7 +559,7 @@ def test_systemd_service_falls_back_to_the_old_process_when_it_does_not_come_up(
     home.mkdir()
     script = fns + (
         f'UNITF="{unitf}"; SUDO=""\n'
-        "say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }\n"
+        "say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }; spec_ok() { return 0; }\n"
         "listen_pids() { :; }; port_busy() { return 0; }\n"
         f'systemctl() {{ echo "systemctl $*" >> "{calls}"; }}\n'
         f'restart_native() {{ echo "restart_native $1" >> "{calls}"; }}\n'
@@ -1402,7 +1406,7 @@ def test_a_failed_systemd_reload_after_the_unit_is_written_says_the_api_was_chan
     home.mkdir()
     script = "WROTE=0; LOG=/dev/null\n" + msgs + fns + (
         f'UNITF="{unitf}"; SUDO=""\n'
-        "say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }\n"
+        "say() { :; }; systemd_ready() { return 0; }; wait_healthy() { return 0; }; spec_ok() { return 0; }\n"
         "listen_pids() { :; }; port_busy() { return 0; }\n"
         'systemctl() { [ "$1" != daemon-reload ]; }\n'
         "restart_native() { :; }\n"
@@ -1427,6 +1431,19 @@ def test_an_automatic_rollback_after_the_new_code_died_starts_the_container_befo
     assert "start id-new" in calls, calls
     after = calls[calls.index("start id-new"):]
     assert [c for c in after if c.startswith("exec") and "rm -rf .site_new" in c], calls
+
+
+def test_a_container_the_new_code_killed_is_started_even_when_the_old_code_cannot_be_copied_back(tmp_path: pathlib.Path):
+    """The automatic undo must not leave the container stopped because one copy failed.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    out, calls = _carry(
+        tmp_path, "apply", STUB_CODE="a29522e", STUB_DIES="1", STUB_CP_FAIL="*/code/. id-new:*", SITE_HEALTH_WAIT="2"
+    )
+    assert "start id-new" in calls, calls
+    assert "ROLLBACK DID NOT COME BACK HEALTHY" in out, out
 
 
 def test_a_stopped_container_rollback_puts_back_the_recorded_folder_owner_and_mode(tmp_path: pathlib.Path):
@@ -1485,3 +1502,128 @@ def test_status_while_a_detached_apply_runs_says_wait(tmp_path: pathlib.Path):
         holder.kill()
     assert ">>> WAIT: an apply or rollback from this kit is still running" in r.stdout, r.stdout
     assert "ask Claude" not in r.stdout, r.stdout
+
+
+def _function(name: str) -> str:
+    """One shell function of site.sh, as text.
+
+    Args:
+        name: the function's name.
+
+    Returns:
+        Its definition with a trailing newline.
+    """
+    src = SITE.read_text()
+    first = re.search(rf"^{name}\(\)[^\n]*\}}[ \t]*$", src, re.M)
+    found = first or re.search(rf"^{name}\(\).*?^\}}$", src, re.M | re.S)
+    assert found, name
+    return found.group(0) + "\n"
+
+
+def test_a_start_record_the_kit_refuses_never_stops_the_running_api(tmp_path: pathlib.Path):
+    """c09, 2026-12-30: restart_native killed the API, then refused its own record and left it down.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    spec = tmp_path / "backup"
+    spec.mkdir()
+    for name in ("launch.argv", "launch.env", "launch.out", "launch.py"):
+        (spec / name).write_text("x")
+    (spec / "launch.uid").write_text(str(os.getuid()))
+    spec.chmod(0o775)
+    api = subprocess.Popen(["sleep", "60"])
+    try:
+        script = (
+            _function("spec_ok")
+            + _function("restart_native")
+            + "say() { echo \"$*\"; }; sleep() { :; }\n"
+            + f"listen_pids() {{ kill -0 {api.pid} 2>/dev/null && echo {api.pid}; }}\n"
+            + "port_busy() { return 1; }\n"
+            + f'KIT="{tmp_path}"; APPDIR="{tmp_path}"; PORT=7862; UNIT=""; WROTE=0; MODE=apply\n'
+            + f'restart_native "{spec}" || echo REFUSED\n'
+        )
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+        assert "can be changed by other users" in r.stdout and "REFUSED" in r.stdout, r
+        assert api.poll() is None, "the running API was stopped"
+    finally:
+        api.kill()
+        api.wait()
+
+
+def test_systemd_install_stops_before_any_change_when_its_start_record_is_refused(tmp_path: pathlib.Path):
+    """The way back from a failed service is that record, so it is checked while the API still runs.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    src = SITE.read_text()
+    fns = src[src.index("BOOT_DIR=") : src.index("\n}\n", src.index("install_systemd() {")) + 3]
+    boot = tmp_path / ".traffic-ai-boot"
+    boot.mkdir()
+    boot.chmod(0o775)
+    calls = tmp_path / "calls"
+    script = fns + _function("spec_ok") + (
+        f'UNITF="{tmp_path}/unit"; SUDO=""; KIT=/kit; APPDIR=/srv/api; PORT=7862\n'
+        "say() { :; }; systemd_ready() { return 0; }\n"
+        'save_launch() { local f; for f in argv env uid out py; do id -u > "$1/launch.$f"; done; }\n'
+        f'install() {{ echo install >> "{calls}"; }}; systemctl() {{ echo systemctl >> "{calls}"; }}\n'
+        f'listen_pids() {{ echo listen_pids >> "{calls}"; }}\n'
+        'install_systemd || echo "$PROBLEM"\n'
+    )
+    r = subprocess.run(["bash", "-c", script], env={**os.environ, "HOME": str(tmp_path)}, capture_output=True, text=True)
+    assert "can be changed by other users" in r.stdout, r
+    assert not calls.exists(), calls.read_text()
+
+
+@pytest.mark.skipif(not pathlib.Path("/proc/net/tcp").exists(), reason="reads /proc (Linux)")
+def test_backup_made_under_umask_002_restarts_the_api(tmp_path: pathlib.Path):
+    """The c09 failure end to end: umask 002, a plain program, backup, then stop and start it.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    app = tmp_path / "app"
+    (app / "utils").mkdir(parents=True)
+    (app / "main.py").write_text(
+        "import http.server, sys\n"
+        "http.server.HTTPServer(('127.0.0.1', int(sys.argv[1])), "
+        "http.server.SimpleHTTPRequestHandler).serve_forever()\n"
+    )
+    kit = tmp_path / "kit"
+    (kit / "logs").mkdir(parents=True)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    api = subprocess.Popen([sys.executable, "main.py", str(port)], cwd=app)
+    names = ("say", "ok", "listen_inodes", "port_busy", "listen_pids", "spec_ok", "save_launch",
+             "restart_native", "inapp", "get_file", "backup_failed", "make_backup")
+    script = (
+        "umask 002\n"
+        + "".join(_function(n) for n in names)
+        + 'die() { echo "DIED: $*"; exit 1; }\n'
+        + f'KIT="{kit}"; APPDIR="{app}"; PORT={port}; TS=20261230-090732; MODE=apply; WROTE=0; UNIT=""\n'
+        + f'INSTALL_KIND=native; INSTALL_OWNER="native:{app}"; INSTALL_OWNER_ID="native:{app}"\n'
+        + f'APP_PID={api.pid}; APP_UID="$(id -u)"; PY="{sys.executable}"; CODE=base\n'
+        + 'i=0; while ! port_busy && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done\n'
+        + 'make_backup && restart_native "$B" && echo "UP $APP_PID"\n'
+    )
+    new = 0
+    reaper = threading.Thread(target=api.wait)
+    reaper.start()
+    try:
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=90)
+        up = re.search(r"^UP (\d+)$", r.stdout, re.M)
+        assert up, r.stdout + r.stderr
+        new = int(up.group(1))
+        assert new != api.pid
+        with socket.create_connection(("127.0.0.1", port), timeout=5):
+            pass
+        backup = kit / "backups" / "20261230-090732"
+        for p in (backup, *backup.glob("launch.*")):
+            assert p.stat().st_mode & 0o022 == 0, p
+    finally:
+        if new:
+            os.kill(new, signal.SIGKILL)
+        api.kill()
+        reaper.join()

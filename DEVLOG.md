@@ -20,6 +20,16 @@
 
 ## Log
 
+### 2026-12-30 · Site kit left the c09 API stopped with no way to start it [in progress]
+- **Goal:** the kit never stops an API it cannot start again
+- **Cause:** c09 has umask 002, so `make_backup` made a group-writable backup folder. `restart_native` stopped the API, then `spec_ok` refused the start record in that folder ("can be changed by other users"). The automatic undo and `rollback` use the same record, so they were refused too.
+- **Fix:** the backup folder and the start record are made without group write. The record is checked when the backup is made, and checked and read in full before the stop. Nothing is read from it after the stop, so a change to the files during the stop has no effect. If its output file cannot be opened, the kit's own log is used
+- **Second gap, same symptom:** `restore_backup` returned at the first file it could not copy back and left a stopped API stopped. It now starts it with the files that are there and still reports the failure. A running API is left alone
+- **Not done on purpose:** `spec_ok` does not refuse a group-writable parent folder. c09 unpacks the kit under umask 002, so that would refuse every backup, and whoever can write the kit folder can replace `site.sh` itself
+- **Tests:** `tests/test_site_kit_native.py` runs `apply` and `rollback` against a real process under umask 002 (Linux only; skipped on the Mac). In Docker the old `site.sh` ends with the API down, the fixed one with it running
+- **Known:** three `without_flock`/`stale_lock` tests fail on Debian on the old code too: they drop every PATH folder that holds `flock`, and there it also holds `bash`
+- **Next:** merge after Logan's yes, then build, rehearse on box 222 and package a new kit. Never rerun the 18a96b6 kit on c09
+
 ### 2026-12-29 · Carry 6ec8b18 -> 18a96b6 with the onnxruntime-gpu wheel (not deployed) [in progress]
 - **Goal:** fast-plate-ocr (FPO) runs on the GPU on c09. The carry brings `onnxruntime_gpu-1.23.2-cp310` (286 MB, pinned sha256) and installs it only when c09's image lacks CUDA support; the old package is backed up. Logan approved the wheel; the container, image and flags stay
 - **Order:** the code update is finished and tested first, then the package is a step of its own with its own undo, so it cannot cost the update. The files are unpacked into a side folder and the import is tried there; only then is the old `onnxruntime` saved and swapped out. No health, no plate read or no CUDA session: old package back, code stays, `>>> GPU PACKAGE NOT INSTALLED: <reason>`
