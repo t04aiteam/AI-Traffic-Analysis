@@ -202,3 +202,83 @@ def test_a_backup_is_on_the_disk_before_it_counts_as_complete(host: Host, tmp_pa
     first, *_, last = seen.read_text().splitlines()
     assert "code/main.py" in first and "COMPLETE" not in first, seen.read_text()
     assert "IN_PROGRESS" in last and str(host.app) in last, seen.read_text()  # the new code, before the update counts as done
+
+
+class BusyHost(Host):
+    """An API that answers 503 as often as the file `busy` in its folder says."""
+
+    def _write_code(self, folder: pathlib.Path, code: str, plate: str, starts_in: int = 0) -> None:
+        """Writes one version of the API.
+
+        Args:
+            folder: where main.py and utils/ go.
+            code: name of the version.
+            plate: the plate it reads.
+            starts_in: seconds before it opens its port.
+        """
+        super()._write_code(folder, code, plate, starts_in)
+        main = (folder / "main.py").read_text()
+        read = "        self.reply({\"results\""
+        assert main.count(read) == 1
+        (folder / "main.py").write_text(main.replace(read, """        busy = json.load(open("busy")) if os.path.exists("busy") else {"times": 0}
+        if busy["times"]:
+            json.dump({**busy, "times": busy["times"] - 1}, open("busy", "w"))
+            self.send_response(503); self.send_header("Retry-After", "1"); self.end_headers()
+            self.wfile.write(json.dumps({"detail": busy["detail"]}).encode()); return
+""" + read))
+
+    def busy(self, times: int, detail: str = "GPU 0 has 10 MiB free, this load needs 500 MiB") -> None:
+        """Sets how often the API answers 503 from now on.
+
+        Args:
+            times: number of answers; -1 for ever.
+            detail: the reason it gives.
+        """
+        (self.app / "busy").write_text(json.dumps({"times": times, "detail": detail}))
+
+
+@pytest.fixture
+def busy_host(tmp_path: pathlib.Path):
+    """A BusyHost that is not busy yet.
+
+    Args:
+        tmp_path: pytest temp dir.
+
+    Yields:
+        The host.
+    """
+    h = BusyHost(tmp_path, "30A12345")
+    h.env["SITE_SMOKE_WAIT"] = "5"
+    yield h
+    h.close()
+
+
+def test_the_test_read_waits_for_a_card_that_is_busy_for_a_moment(busy_host: BusyHost):
+    busy_host.busy(2)
+    rc, log = busy_host.site("apply")
+    assert (rc, busy_host.code()) == (0, "new") and "test image read OK" in log, log
+    assert "NOT TESTED" not in log, log
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "GPU 0 has 10 MiB free, this load needs 500 MiB (vehicle); try again later",
+        "another service is still loading onto GPU 0 after 120 s (/tmp/tts-gpu0.lock)",
+    ],
+)
+def test_a_card_that_stays_busy_keeps_the_update_and_says_it_is_not_tested(busy_host: BusyHost, reason: str):
+    busy_host.busy(-1, reason)
+    rc, log = busy_host.site("apply")
+    assert (rc, busy_host.code()) == (0, "new") and ">>> DONE" in log, log
+    assert ">>> NOT TESTED WITH AN IMAGE" in log and "test image read OK" not in log, log
+    assert "ROLLED BACK" not in log and not list(busy_host.kit.glob("backups/*/IN_PROGRESS")), log
+    busy_host.busy(0)
+    rc, log = busy_host.site("apply")  # the command it names tests again
+    assert rc == 0 and "test image read OK" in log and "NOT TESTED" not in log, log
+
+
+def test_a_worker_that_never_answers_is_not_a_busy_card(busy_host: BusyHost):
+    busy_host.busy(-1, "Inference worker unavailable")
+    rc, log = busy_host.site("apply")
+    assert rc == 1 and ">>> ROLLED BACK" in log and busy_host.code() == "old", log

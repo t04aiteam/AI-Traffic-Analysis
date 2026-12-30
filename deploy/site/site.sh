@@ -26,6 +26,7 @@ for t in grep sed tee head tail cat date mkdir rm mv cp sleep nohup kill; do com
 MODE="${1:-plan}"
 PORT="${PORT:-7862}"
 HEALTH_WAIT="${SITE_HEALTH_WAIT:-300}"  # seconds to wait for /health after a restart
+SMOKE_WAIT="${SITE_SMOKE_WAIT:-300}"    # seconds the test read waits for a busy GPU
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$KIT/logs" "$KIT/backups" 2>/dev/null
 [ ! -O "$KIT/backups" ] || chmod go-w "$KIT/backups" 2>/dev/null  # start records live here, and c09 has umask 002
@@ -543,9 +544,10 @@ verify_kit() {
   fi || { PROBLEM="kit files are damaged (checksum mismatch). Copy the folder again from the USB stick."; return 1; }
 }
 
-smoke() {
-  inapp_in "$PY" - "$INNER_PORT" <<'PYEOF'
-import json, sys, urllib.request, uuid
+NOT_TESTED=""  # set when the card stayed busy, so that no test image was read
+smoke() {  # $1 seconds to wait for a busy GPU. Returns 0 the plate was read, 3 the GPU stayed busy, 1 anything else
+  inapp_in "$PY" - "$INNER_PORT" "${1:-$SMOKE_WAIT}" <<'PYEOF'
+import json, sys, time, urllib.error, urllib.request, uuid
 urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
 import cv2, numpy as np
 img = np.full((480, 640, 3), 128, np.uint8)
@@ -557,7 +559,25 @@ body = (f"--{b}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"si
         f"Content-Type: image/jpeg\r\n\r\n").encode() + jpg + f"\r\n--{b}--\r\n".encode()
 req = urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/predict/plates/auto", data=body,
                              headers={"Content-Type": f"multipart/form-data; boundary={b}"})
-r = urllib.request.urlopen(req, timeout=300)
+started = time.monotonic()
+while True:
+    try:
+        r = urllib.request.urlopen(req, timeout=300)
+        break
+    except urllib.error.HTTPError as e:
+        text, after = e.read(500).decode(errors="replace"), e.headers.get("Retry-After") or ""
+        if e.code != 503 or not after.isdigit():
+            print(f"  smoke problem: HTTP {e.code} {text[:200]}")
+            sys.exit(1)
+        try: reason = str(json.loads(text)["detail"])[:200]
+        except (ValueError, KeyError, TypeError): reason = text[:200]
+        waited, pause = time.monotonic() - started, min(max(int(after), 1), 60)
+        if waited + pause > float(sys.argv[2]):
+            print(f"  smoke problem: still HTTP 503 after {waited:.0f} s: {reason}")
+            # Every GpuBusy of utils/gpu_admission.py names the GPU. A worker that dies on every read answers 503 too, and that is no busy card.
+            sys.exit(3 if "GPU" in reason else 1)
+        print(f"  smoke: HTTP 503 ({reason}); trying again in {pause} s", flush=True)
+        time.sleep(pause)
 out = json.loads(r.read())
 print("  smoke: HTTP", r.status, json.dumps(out)[:200])
 items = out.get("results") or []
@@ -571,6 +591,14 @@ if plate != "30A12345": problems.append(f"read {plate!r}, expected '30A12345'")
 for p in problems: print("  smoke problem:", p)
 sys.exit(1 if problems else 0)
 PYEOF
+}
+
+read_test_image() {  # a busy card says nothing about the code, so it is no failure
+  smoke; case $? in
+    0) ok "test image read OK" ;;
+    3) NOT_TESTED=1; say "  [WARN] the GPU stayed busy, so the test image was not read" ;;
+    *) return 1 ;;
+  esac
 }
 
 save_launch() {
@@ -899,7 +927,7 @@ fpo_state() {  # where fast-plate-ocr ran in the last read: "fpo_device=... fpo_
   printf 'fpo_device=%s fpo_cpu_fallback=%s' "${dev:-unknown}" "${back:-unknown}"
 }
 fpo_report() {  # call it right after a plate read
-  [ "$GPU_PKG" != none ] || return 0
+  [ "$GPU_PKG" != none ] && [ -z "$NOT_TESTED" ] || return 0
   FPO_STATE="$(fpo_state)" || { FPO_STATE=""; say "  [WARN] /health did not say where fast-plate-ocr runs"; return 0; }
   case "$FPO_STATE" in
     fpo_device=cuda*) ok "fast-plate-ocr runs on the GPU: $FPO_STATE" ;;
@@ -907,6 +935,9 @@ fpo_report() {  # call it right after a plate read
     fpo_device=cpu*) say "  [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: $FPO_STATE" ;;
     *) say "  [WARN] /health does not say where fast-plate-ocr runs: $FPO_STATE" ;;
   esac
+}
+test_result() {
+  [ -z "$NOT_TESTED" ] || say ">>> NOT TESTED WITH AN IMAGE: the GPU stayed busy. $VERSION is installed and answers /health. When the GPU has room, run $ME apply again: it only repeats the test."
 }
 gpu_result() {  # the one line for the operator: the plate reader got the GPU, or not and why
   local api="The API is running"; [ "$GPU_PKG" = none ] || health >/dev/null || api="But /health does not answer now"
@@ -936,7 +967,11 @@ try_package() {  # $1 backup; sets GPU_PKG_FAIL
   if [ "$INSTALL_KIND" = native ]; then swap_native_package "$1" || return 1
   else swap_package "$1" || return 1; fi
   { restart_api "$1" && wait_healthy "$HEALTH_WAIT" new; } || { GPU_PKG_FAIL="the API did not become healthy with it"; return 1; }
-  smoke || { GPU_PKG_FAIL="the test image was not read with it"; return 1; }
+  smoke; case $? in
+    0) ;;
+    3) GPU_BUSY=1; GPU_PKG_FAIL="the GPU is busy now, so the package could not be tested. Run $ME apply again later to try it again"; return 1 ;;
+    *) GPU_PKG_FAIL="the test image was not read with it"; return 1 ;;
+  esac
   local state; state="$(fpo_state)"
   case "$INSTALL_KIND $state" in
     docker*fpo_cpu_fallback=true)
@@ -950,6 +985,7 @@ try_package() {  # $1 backup; sets GPU_PKG_FAIL
 package_replaced() { [ -f "$1/onnx/COMPLETE" ] || [ -f "$1/onnx/native.json" ]; }
 gpu_package_step() {  # $1 backup of the code before the update. Fails only when the API could not be put back in order
   [ "$GPU_PKG" = install ] || return 0
+  if [ -n "$NOT_TESTED" ]; then gpu_skip "the GPU is busy now. Run $ME apply again later to install it"; return 0; fi
   local b="$1" version; version="$(gpu_fact onnxruntime)"
   say "  installing the GPU package for fast-plate-ocr ($(wheel_conf WHEEL)) ..."
   if try_package "$b"; then
@@ -962,7 +998,7 @@ gpu_package_step() {  # $1 backup of the code before the update. Fails only when
     until_running && restore_package "$b" && restart_api "$b" && wait_healthy "$HEALTH_WAIT" new || return 1
     ok "the old ONNX Runtime (${version:-none}) is back and the API is healthy"
     # This code already read the image with this package. A read that fails now (a full card answers 503) must not undo it.
-    smoke || say "  [WARN] the test image was not read this time; run $ME apply again later to test it"
+    smoke 0 || say "  [WARN] the test image was not read this time; run $ME apply again later to test it"
   else restore_package "$b" || return 1; fi
   [ -n "$PKG_NOT_EXACT" ] || rm -rf "$b/onnx"
   [ -n "$GPU_BUSY" ] || printf '%s\n' "$GPU_PKG_FAIL" > "$GPU_FAILED"
@@ -1489,9 +1525,11 @@ if [ "$running" = "$VERSION" ]; then
     settle; fpo_report
   else
     say ">>> ALREADY INSTALLED: $VERSION is running. Nothing to do."
-    if [ "$GPU_PKG" != none ] && health >/dev/null; then smoke && fpo_report; fi
+    if health >/dev/null; then
+      if read_test_image; then fpo_report; else say "  [WARN] the test image was not read; bring back this log"; fi
+    else say "  [WARN] but /health does not answer now"; fi
   fi
-  carry_done; gpu_result; keep_note; exit 0
+  carry_done; test_result; gpu_result; keep_note; exit 0
 fi
 code_report
 [ "$CODE_KIND" = unknown ] && die "the running code is not $BASE_NAME or any version in this repo's history; this update was not made for it. Bring back this log and ask Claude"
@@ -1538,8 +1576,7 @@ fix_owner
 restart_api "$B" || fail "restarting the API failed"
 wait_healthy "$HEALTH_WAIT" new || fail "new version did not become healthy within 5 minutes"
 ok "new version answers /health"
-smoke || fail "test image through /predict/plates/auto failed"
-ok "test image read OK"
+read_test_image || fail "test image through /predict/plates/auto failed"
 printf '%s\n' "$VERSION" "installed $(date '+%F %T') from $KIT" > "$B/new_version"
 if [ "$INSTALL_KIND" = docker ]; then docker cp "$B/new_version" "$CONTAINER_ID:$APPDIR/DEPLOYED_VERSION"; else cp "$B/new_version" "$APPDIR/DEPLOYED_VERSION"; fi \
   && fix_owner || fail "could not record the installed version"
@@ -1553,6 +1590,7 @@ fi
 say ""
 say ">>> DONE. Running: $VERSION"
 carry_done
+test_result
 gpu_result
 say "    Undo any time with: $ME rollback"
 keep_note
