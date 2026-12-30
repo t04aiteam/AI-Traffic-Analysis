@@ -20,6 +20,16 @@
 
 ## Log
 
+### 2026-12-31 · Rehearse the c09 kit on a copy of AI-03, not in Docker [in progress]
+- **Goal:** a kit that would fail on C09-SVR-AI-03 fails in the rehearsal first. The kit of 18a96b6 passed the Docker rehearsal and then left the API down for 21 minutes: the site runs a plain program, under umask 002
+- **What:** `rehearse.sh <name>` runs `rehearse_native.sh`: one container with Ubuntu 24.04, real systemd, SSH logins, no network, the base's locked packages and real models, the API started by hand with its output in an older kit's folder. A read of a plate ends every step; an API that is down is a FAIL. Only this rehearsal writes the log `package.sh` needs; the Docker one is `--docker`
+- **Gate:** `check` must print AI-03's own line, `onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no`
+- **Result (Mac, x86_64 translated):** `--self-test` (site.sh of 61d2c0c) fails at `apply`: "backups/... can be changed by other users", undo refused, API down, as on 30/12; kit 4b27a9a -> 8ae1b0b: all 10 steps pass, 11 minutes (1 to 5 more for the first environment)
+- **Found on the way:** without a login session from systemd-logind the API sits in `ssh.service`, and the kit then refuses it as a service it cannot restart. Same cause as `cron.service` in the list of surprises (gap 9)
+- **Not proven:** the GPU rounds (`--gpu cu12` on box 222, `--gpu cu13` on c11) are written but have not run; nor has any run on box 222
+- **Texts:** the READMEs of the kit said Docker, container, 6ec8b18; they now describe AI-03 with one path, and say that older kit folders must stay (API log, only backup)
+- **Next:** scenarios for the surprises of 2026-12-31, then run on box 222
+
 ### 2026-12-31 · Site kit survives what C09-SVR-AI-03 can throw at it [in progress]
 - **Goal:** no dead end and no false stop on site. A wrong stop costs a trip
 - **API down or server rebooted:** `start` runs the installed code again from the newest start record (this kit, an earlier kit, the start at boot), else from the API's folder. `check` and `status` name it. After a cut-off update they name `apply`, which now finishes in one run (it stopped with an empty user before)

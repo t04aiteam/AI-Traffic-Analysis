@@ -1,0 +1,220 @@
+KIT_ID eb6169489b2df4da078a7189efd20608824ea24f8065eacdf61010023b5e8f5a
+BOX Darwin-arm64
+DATE 2026-12-31
+setup: Ubuntu 24.04.5 LTS, Python 3.12.3, user administrator (1000), umask 0002, round cpu
+setup: 4b27a9a runs, pid 191, output in /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log (56 s)
+  check| == traffic-ai site kit: check  (2026-12-30 17:49:29)
+  check|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  check| 
+  check| == What I found
+  check|   [ OK ] the API runs as a plain program on this host: pid 191, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  check|     command: .venv/bin/python3 main.py
+  check|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  check|   [ OK ] kit files intact (checksums match, checked on host)
+  check|   running version: not installed by this kit before
+  check|   [ OK ] running code: 4b27a9a, which this update starts from
+  check|   [ OK ] API answers /health
+  check|   GPUs:
+  check|         nvidia-smi not available
+  check|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  check|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  check|   [ OK ] fast-plate-ocr imports
+  check|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  check|   Disk free for backups: overlay          43G   21G   23G  48% /
+  check|   [ OK ] disk space for the backup: 23079 MB free, needs about 20 MB
+  check|   Started at boot by crontab (@reboot):
+  check|     none for this user
+  check|   systemd services that look related:
+  check|     none
+  check|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  check|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  check| 
+  check| == Options
+  check|   1) Update to 8ae1b0b: back up the running code, install, test with an image, undo by itself on failure, and run it as a systemd service: starts after a reboot and restarts after a crash (asks for your sudo password)   <- recommended
+  check|   2) Update to 8ae1b0b: back up the running code, install, test with an image, undo by itself on failure, and start it after a reboot with a crontab @reboot line (no sudo; does not restart it after a crash)
+  check|   3) Update to 8ae1b0b: back up the running code, install, test with an image, undo by itself on failure only (after a reboot it stays down until someone starts it)
+  check|   4) Do nothing now
+  check| 
+  check| >>> RECOMMENDED: 1, because the update is safe, and today nothing starts the API after a reboot.
+  check| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/run.sh   (then pick 1)
+  check| 
+  check| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-174928.tar.gz
+GATE same as AI-03: ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+PASS check
+  (71 s since the start)
+  install| == traffic-ai site kit: apply  (2026-12-30 17:49:44)
+  install|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  install|   [ OK ] API: pid 191 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  install|   [ OK ] kit files intact (checksums match, checked on host)
+  install|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  install|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  install|   [ OK ] fast-plate-ocr imports
+  install|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  install|   [ OK ] running code: 4b27a9a, which this update starts from
+  install|   [ OK ] API healthy before update
+  install|   [ OK ] disk space for the backup: 22764 MB free, needs about 20 MB
+  install|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-174944
+  install|   [ OK ] new code imports cleanly with the API's python
+  install|   [ OK ] every file the update writes is writable
+  install|   installing and restarting the API ...
+  install|   started again: pid 3365 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  install|   [ OK ] new version answers /health
+  install|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  install|   [ OK ] test image read OK
+  install|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  install| 
+  install| >>> DONE. Running: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  install| >>> DONE: traffic-ai 4b27a9a -> 8ae1b0b
+  install|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/run.sh rollback
+  install| 
+  install| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-174943.tar.gz
+PASS install
+  (149 s since the start)
+  health| == traffic-ai site kit: status  (2026-12-30 17:51:01)
+  health|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  health| 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  health| installed 2026-12-30 17:50:41 from /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit
+  health|   [ OK ] health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":3551,"api_pid":3365,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+  health| 
+  health| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175100.tar.gz
+  /health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":3551,"api_pid":3365,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+PASS health
+  (168 s since the start)
+  probe| == traffic-ai site kit: probe  (2026-12-30 17:51:20)
+  probe|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  probe| Probe failed: [Errno 2] No such file or directory: 'nvidia-smi'
+  probe|   [FAIL] probe reported failures (see above)
+  probe|   [ OK ] report: /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/reports/probe-20261230-175120.json  (bring this file back)
+  probe|   GPU processes on the host (nvidia-smi):
+  probe|     nvidia-smi not available
+  probe| 
+  probe| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175119.tar.gz
+PASS probe-leaves-the-api-up (what the probe measures needs a GPU, see UNTESTED)
+  rollback| == traffic-ai site kit: rollback  (2026-12-30 17:51:45)
+  rollback|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  rollback|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-174944
+  rollback|   started again: pid 5867 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rollback|   [ OK ] old code is back and healthy
+  rollback| 
+  rollback| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175144.tar.gz
+PASS rollback
+  (230 s since the start)
+  the apply is at:   installing and restarting the API ...
+  the SSH session is cut
+  dropped-session| == traffic-ai site kit: status  (2026-12-30 17:53:18)
+  dropped-session|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  dropped-session| 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  dropped-session| installed 2026-12-30 17:53:16 from /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit
+  dropped-session|   [ OK ] health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":9232,"api_pid":9086,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+  dropped-session| 
+  dropped-session| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175318.tar.gz
+PASS dropped-session
+  (304 s since the start)
+  rerun| == traffic-ai site kit: rollback  (2026-12-30 17:53:36)
+  rerun|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  rerun|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-175223
+  rerun|   started again: pid 11247 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] old code is back and healthy
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175336.tar.gz
+  the apply is at:   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-175406
+  the apply is killed (kill -9)
+  rerun| == traffic-ai site kit: apply  (2026-12-30 17:54:13)
+  rerun|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  rerun|   [ OK ] API: pid 11247 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  rerun|   [ OK ] kit files intact (checksums match, checked on host)
+  rerun|   [ OK ] disk space for the backup: 22656 MB free, needs about 20 MB
+  rerun|   a previous apply was interrupted (/home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-175406); restoring the code it backed up first
+  rerun|   started again: pid 13647 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] old code restored and healthy
+  rerun|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  rerun|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  rerun|   [ OK ] fast-plate-ocr imports
+  rerun|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  rerun|   [ OK ] running code: 4b27a9a, which this update starts from
+  rerun|   [ OK ] API healthy before update
+  rerun|   [ OK ] disk space for the backup: 22656 MB free, needs about 20 MB
+  rerun|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-175413
+  rerun|   [ OK ] new code imports cleanly with the API's python
+  rerun|   [ OK ] every file the update writes is writable
+  rerun|   installing and restarting the API ...
+  rerun|   started again: pid 15354 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] new version answers /health
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  rerun|   [ OK ] test image read OK
+  rerun|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  rerun| 
+  rerun| >>> DONE. Running: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  rerun| >>> DONE: traffic-ai 4b27a9a -> 8ae1b0b
+  rerun|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/run.sh rollback
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175413.tar.gz
+  rerun| == traffic-ai site kit: apply  (2026-12-30 17:55:26)
+  rerun|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  rerun|   [ OK ] API: pid 15354 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  rerun|   [ OK ] kit files intact (checksums match, checked on host)
+  rerun|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  rerun|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  rerun|   [ OK ] fast-plate-ocr imports
+  rerun|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  rerun| 
+  rerun| >>> ALREADY INSTALLED: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15) is running. Nothing to do.
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  rerun|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  rerun| >>> DONE: traffic-ai 4b27a9a -> 8ae1b0b
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175526.tar.gz
+PASS rerun
+  (450 s since the start)
+  systemd-option| == traffic-ai site kit: rollback  (2026-12-30 17:56:02)
+  systemd-option|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  systemd-option|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-175413
+  systemd-option|   started again: pid 17691 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  systemd-option|   [ OK ] old code is back and healthy
+  systemd-option| 
+  systemd-option| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175602.tar.gz
+  systemd-option|   [ OK ] kit files intact (checksums match, checked on host)
+  systemd-option|   API python: Python 3.12.3, glibc 2.39, CUDA not named by the image
+  systemd-option|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  systemd-option|   [ OK ] fast-plate-ocr imports
+  systemd-option|   [NOTE] GPU package: not installed, because the wheel is for Python 3.10, the API runs on Python 3.12.3. The code update does not need it
+  systemd-option|   [ OK ] running code: 4b27a9a, which this update starts from
+  systemd-option|   [ OK ] API healthy before update
+  systemd-option|   [ OK ] disk space for the backup: 22657 MB free, needs about 20 MB
+  systemd-option|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-175637
+  systemd-option|   [ OK ] new code imports cleanly with the API's python
+  systemd-option|   [ OK ] every file the update writes is writable
+  systemd-option|   installing and restarting the API ...
+  systemd-option|   started again: pid 20005 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  systemd-option|   [ OK ] new version answers /health
+  systemd-option|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  systemd-option|   [ OK ] test image read OK
+  systemd-option|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  systemd-option| 
+  systemd-option| >>> DONE. Running: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  systemd-option| >>> DONE: traffic-ai 4b27a9a -> 8ae1b0b
+  systemd-option|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/run.sh rollback
+  systemd-option| == traffic-ai site kit: boot  (2026-12-30 17:57:31)
+  systemd-option|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  systemd-option|   installing /etc/systemd/system/traffic-ai-api.service; sudo may ask for your password
+  systemd-option| sudo: unable to resolve host C09-SVR-AI-03: Temporary failure in name resolution
+  systemd-option| sudo: unable to resolve host C09-SVR-AI-03: Temporary failure in name resolution
+  systemd-option|   systemd runs it now: pid 21905, service traffic-ai-api.service
+  systemd-option|   [ OK ] the API now runs as the systemd service traffic-ai-api.service: it starts after a reboot and restarts after a crash
+  systemd-option| 
+  systemd-option| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175632.tar.gz
+PASS systemd-option
+  (577 s since the start)
+  up again without a login: pid 46 (before: 21905)
+PASS reboot
+  (605 s since the start)
+  rollback-under-systemd| == traffic-ai site kit: rollback  (2026-12-30 17:58:38)
+  rollback-under-systemd|    kit version: 8ae1b0b 2026-12-30 fix(site-kit): never leave the customer's API stopped with no way to start it (#15)
+  rollback-under-systemd|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/backups/20261230-175637
+  rollback-under-systemd|   systemd started it again (traffic-ai-api.service): pid 1793
+  rollback-under-systemd|   [ OK ] old code is back and healthy
+  rollback-under-systemd| 
+  rollback-under-systemd| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-8ae1b0b/kit/results-C09-SVR-AI-03-20261230-175837.tar.gz
+PASS rollback-under-systemd
+  (640 s since the start)
+ROUND cpu DONE in 640 s

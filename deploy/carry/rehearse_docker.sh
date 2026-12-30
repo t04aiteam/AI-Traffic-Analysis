@@ -2,7 +2,7 @@
 # Runs ON the rehearsal box (copied there by rehearse.sh). Never touches any container but its
 # own scratch ones: copies of the API on a loopback port, with a copy of the model volume.
 #
-#   bash rehearse_remote.sh <carry dir> <image> <port> <base code tar> <base> <head>
+#   bash rehearse_docker.sh <carry dir> <image> <port> <base code tar> <base> <head>
 #
 # Round 1 runs the prod image as it is (Python 3.13, no CUDA): the GPU package must be skipped.
 # Round 2 runs the same API on Python 3.10 (rehearse_py310.sh) with CUDA_VERSION=12.6 set on the
