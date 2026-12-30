@@ -433,3 +433,129 @@ def test_sudo_follows_no_planted_link_and_trusts_no_program_on_the_port(sudo_hos
         other.wait()
     assert [(p.name, p.stat().st_uid) for p in theirs.iterdir()] == [("secret", 0)]
     assert theirs.stat().st_uid == 0 and (theirs / "secret").read_text() == "x"
+
+
+START = r"bash \S*site\.sh start"
+
+
+def test_after_a_reboot_one_command_starts_the_updated_api_again(host: Host):
+    assert host.site("apply")[0] == 0
+    host.kill_api()
+    for mode in ("check", "status", "apply"):
+        rc, out = host.site(mode)
+        assert rc == 1 and re.search(START, out) and "NO SAFE OPTION" not in out, out
+    rc, out = _run(host, "start")
+    assert (rc, host.code()) == (0, "new") and ">>> STARTED" in out, out
+    pids = host.pids()
+    rc, out = _run(host, "start")
+    assert rc == 0 and "already running" in out and host.pids() == pids, out
+    rc, out = _run(host, "check")
+    assert rc == 0 and "is already running" in out, out
+
+
+def test_a_new_kit_starts_the_api_from_the_record_of_an_earlier_kit_and_updates_it(host: Host, tmp_path: pathlib.Path):
+    assert host.site("apply")[0] == 0
+    assert host.site("rollback")[0] == 0
+    host.kill_api()
+    newer = tmp_path / "traffic-ai-update-b" / "kit"
+    shutil.copytree(host.kit, newer, ignore=shutil.ignore_patterns("logs", "backups", ".lock"))
+    host.kit = newer
+    rc, out = _run(host, "check")
+    assert rc == 1 and re.search(START, out), out
+    rc, out = _run(host, "start")
+    assert (rc, host.code()) == (0, "old"), out
+    rc, log = host.site("apply")
+    assert (rc, host.code()) == (0, "new"), log
+
+
+class FolderHost(Host):
+    """An API that c09's operator starts with `.venv/bin/python3 main.py`; the port comes from the environment."""
+
+    def _write_code(self, folder: pathlib.Path, code: str, plate: str, starts_in: int = 0) -> None:
+        """Writes one version of the API, with a venv next to it.
+
+        Args:
+            folder: where main.py and utils/ go.
+            code: name of the version.
+            plate: the plate it reads.
+            starts_in: seconds before it opens its port.
+        """
+        super()._write_code(folder, code, plate, starts_in)
+        main = folder / "main.py"
+        main.write_text(main.read_text().replace("int(sys.argv[1])", 'int((sys.argv[1:] or [os.environ["PORT"]])[0])'))
+        if code == "old":
+            (folder / ".venv" / "bin").mkdir(parents=True)
+            (folder / ".venv" / "bin" / "python3").symlink_to(shutil.which("python3"))
+
+    def close(self) -> None:
+        """Ends every API of this test, also one started without the port as an argument."""
+        for p in pathlib.Path("/proc").glob("[0-9]*"):
+            try:
+                if os.readlink(p / "cwd").startswith(str(self.app.parent)) and b"main.py" in (p / "cmdline").read_bytes():
+                    os.kill(int(p.name), signal.SIGKILL)
+            except OSError:
+                continue
+        super().close()
+
+
+@pytest.fixture
+def folder_host(tmp_path: pathlib.Path):
+    """A stopped API that no kit ever recorded.
+
+    Args:
+        tmp_path: pytest temp dir.
+
+    Yields:
+        The host.
+    """
+    h = FolderHost(tmp_path, "30A12345")
+    h.kill_api()
+    yield h
+    h.close()
+
+
+def test_without_any_record_the_api_starts_from_its_folder_and_the_update_goes_on(folder_host: FolderHost):
+    rc, out = _run(folder_host, "check")
+    assert rc == 1 and re.search(START, out) and str(folder_host.app) in out, out
+    rc, out = _run(folder_host, "start")
+    assert (rc, folder_host.code()) == (0, "old"), out
+    rc, log = folder_host.site("apply")
+    assert (rc, folder_host.code()) == (0, "new") and ">>> DONE" in log, log
+    rc, log = folder_host.site("rollback")
+    assert (rc, folder_host.code()) == (0, "old"), log
+
+
+def test_with_two_possible_folders_the_operator_names_one(folder_host: FolderHost, tmp_path: pathlib.Path):
+    shutil.copytree(folder_host.app, tmp_path / "copy", symlinks=True)
+    for mode in ("check", "start"):
+        rc, out = _run(folder_host, mode)
+        assert rc == 1 and folder_host.code() == "down", out
+        assert f"APPDIR={folder_host.app} bash" in out and f"APPDIR={tmp_path / 'copy'} bash" in out, out
+    rc, out = _run(folder_host, "start", APPDIR=str(folder_host.app))
+    assert (rc, folder_host.code()) == (0, "old"), out
+
+
+def test_start_waits_for_an_api_that_is_starting_already(tmp_path: pathlib.Path):
+    h = Host(tmp_path, "30A12345", old_starts_in=8)
+    try:
+        assert h.site("apply")[0] == 0
+        assert h.site("rollback")[0] == 0
+        h.kill_api()
+        api = subprocess.Popen([h.python, "main.py", str(h.port)], cwd=h.app, env=h.env)
+        time.sleep(1)
+        rc, out = _run(h, "check")
+        assert rc == 1 and ">>> WAIT: the API is starting" in out, out
+        rc, out = _run(h, "start")
+        assert rc == 0 and h.pids() == [api.pid], out
+        api.kill()
+        api.wait()
+    finally:
+        h.close()
+
+
+def test_start_does_not_start_half_an_update(host: Host):
+    assert host.site("apply")[0] == 0
+    _cut_off(host)
+    host.kill_api()
+    rc, out = _run(host, "start")
+    assert rc == 1 and host.code() == "down" and re.search(r"To finish it: bash \S*site\.sh apply", out), out

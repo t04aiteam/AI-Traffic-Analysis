@@ -9,6 +9,7 @@
 #                           and puts the old code back by itself if anything fails
 #   bash site.sh rollback   puts back the code from the last apply's backup
 #   bash site.sh status     version and health of the running API
+#   bash site.sh start      starts a plain program again that is down, as it last ran (after a reboot, say)
 #   bash site.sh probe      GPU memory check (~2 min, synthetic images) -> reports/*.json
 #
 # The API can run in a Docker container (found by its published port, 7862 by default;
@@ -24,6 +25,7 @@ missing=""
 for t in grep sed tee head tail cat date mkdir rm mv cp sleep nohup kill; do command -v "$t" >/dev/null || missing="$missing $t"; done
 [ -z "$missing" ] || { echo ">>> STOPPED: this server lacks basic commands:$missing. Nothing was changed."; exit 1; }
 MODE="${1:-plan}"
+ASKED_DIR="${APPDIR:-}"; ASKED_DIR="${ASKED_DIR%/}"  # `start` only: the API's folder, when the kit cannot tell
 PORT="${PORT:-7862}"
 HEALTH_WAIT="${SITE_HEALTH_WAIT:-300}"  # seconds to wait for /health after a restart
 SMOKE_WAIT="${SITE_SMOKE_WAIT:-300}"    # seconds the test read waits for a busy GPU
@@ -72,7 +74,7 @@ sudo_is_wrong() {  # sets PROBLEM
   if command -v docker >/dev/null && [ -n "$(port_owners -a)" ]; then return 1; fi
   pid="$(listen_pids | head -1)"
   PROBLEM="the API is not in Docker, so this kit must not run as root. Run it without sudo: $ME $MODE"
-  [ -n "$pid" ] || return 0
+  [ -n "$pid" ] || { PROBLEM="no program and no container serves port $PORT, so the API is down, and root must not start it. Run this without sudo: $ME start"; return 0; }
   [ ! -O "/proc/$pid" ] || return 1  # root runs the API
   [ "$(ls -nd "/proc/$pid" | awk '{ print $3 }')" = "$(ls -n "$KIT/site.sh" | awk '{ print $3 }')" ] \
     || PROBLEM="the program on port $PORT runs as user $(ls -ld "/proc/$pid" | awk '{ print $3 }'), and this kit belongs to $(ls -l "$KIT/site.sh" | awk '{ print $3 }'). Copy the kit's folder to the home of the API's user, log in as that user and run it there without sudo"
@@ -99,9 +101,7 @@ if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-
   sleep 1; kill "$tailpid" 2>/dev/null
   exit "$(cat "$RC")"
 fi
-if [ -n "${SITE_DETACHED:-}" ]; then
-  trap 'echo $? > "$RC"' EXIT
-  exec >>"$LOG" 2>&1
+take_lock() {  # one apply, rollback or start at a time
   exec 9>"$KIT/.lock"
   busy() { printf '\n>>> STOPPED: another apply/rollback from this kit is still running%s\n>>> Nothing was changed by this step. Log: %s\n' "${1:-}" "$LOG"; exit 1; }
   if command -v flock >/dev/null; then flock -n 9 || busy
@@ -114,8 +114,14 @@ if [ -n "${SITE_DETACHED:-}" ]; then
     echo $$ > "$KIT/.lockdir/pid"
     trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"' EXIT
   fi
+}
+if [ -n "${SITE_DETACHED:-}" ]; then
+  trap 'echo $? > "$RC"' EXIT
+  exec >>"$LOG" 2>&1
+  take_lock
 else
   exec > >(tee -a "$LOG") 2>&1
+  [ "$MODE" != start ] || take_lock
 fi
 
 say()  { printf '%s\n' "$*"; }
@@ -135,8 +141,8 @@ carry_done() {
 }
 CODE=""; CODE_KIND=""; BASE_NAME=""; CUDA_PROBLEM=""
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-case "$MODE" in plan|check|apply|rollback|status|probe|boot) ;; *) usage ;; esac
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+case "$MODE" in plan|check|apply|rollback|status|start|probe|boot) ;; *) usage ;; esac
 
 VERSION="$(cat "$KIT/VERSION" 2>/dev/null || echo unknown)"
 say "== traffic-ai site kit: $MODE  ($(date '+%F %T'))"
@@ -413,27 +419,124 @@ way_out() {  # API not found: say what this kit can still do instead of a dead e
     say ""; say ">>> WAIT: an apply or rollback from this kit is still running${l:+ (log: $l)}. Nothing was changed."
     say "    Run $ME status again in a few minutes."; exit 1
   fi
-  local p="" m b; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && p="${m%/IN_PROGRESS}"; done
-  b="${p:-$(latest_backup)}"; [ -n "$b" ] || return 0
+  local p b; p="$(pending_backup)"; b="${p:-$(latest_backup)}"
   case "$PROBLEM" in
-    *" is not running ("*) ;;
-    ""|*"was not found on port"*)  # a plain program that is down looks the same as no API at all
-      case "$(cat "$b/container" 2>/dev/null)" in native:*) ;; *) return 0 ;; esac
-      say ""; say ">>> STOPPED: the API is not running (nothing listens on port $PORT). Nothing was changed."
-      say "    To put back the code and packages from before the last update and start the API: $ME rollback"
-      say "    After that the update can be installed again."
+    *" is not running ("*)
+      [ -n "$b" ] || return 0
+      say ""; say ">>> STOPPED: $PROBLEM. Nothing was changed."
+      [ -z "$p" ] || say "    An update from this kit was cut off. To finish it: $ME apply"
+      say "    To put back the code from the last backup and start the container: $ME rollback"
       exit 1 ;;
+    ""|*"was not found on port"*) ;;  # a plain program that is down looks the same as no API at all
     *) return 0 ;;
   esac
-  say ""; say ">>> STOPPED: $PROBLEM. Nothing was changed."
-  [ -z "$p" ] || say "    An update from this kit was cut off. To finish it: $ME apply"
-  say "    To put back the code from the last backup and start the container: $ME rollback"
+  case "$(cat "$b/container" 2>/dev/null)" in native:*) ;; *) p=""; b="" ;; esac
+  if [ -z "$p" ] && ! find_start; then
+    [ -n "$START_WHY" ] || return 0
+    say ""; say ">>> STOPPED: nothing listens on port $PORT. Nothing was changed. $START_WHY"; exit 1
+  fi
+  if [ -z "$p" ] && [ -n "$(api_processes "$START_DIR")" ]; then
+    say ""; say ">>> WAIT: the API is starting (pid $(api_processes "$START_DIR" | head -1)), port $PORT is not open yet. Nothing was changed."
+    say "    Run $ME $MODE again in a minute. If it still says this: $ME start"; exit 1
+  fi
+  say ""; say ">>> STOPPED: the API is not running (nothing listens on port $PORT). Nothing was changed."
+  if [ -n "$p" ]; then say "    An update from this kit was cut off. To finish it: $ME apply"
+  else say "    To start it again as it last ran, from $START_DIR: $ME start"
+       say "    Then run $ME again to go on."; fi
+  [ -z "$b" ] || say "    To put back the code and packages from before the last update and start the API: $ME rollback"
   exit 1
+}
+
+# ---- `start`: a plain program that is down. Nothing starts c09's API at boot. ----
+pending_backup() { local m p=""; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && p="${m%/IN_PROGRESS}"; done; printf '%s' "$p"; }
+START_DIR=""   # the API's folder
+START_FROM=""  # the start record to use; empty when there is none and the folder has to do
+START_WHY=""   # what the operator has to do before `start` can work
+is_api_folder() {
+  case "$1" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  [ -d "$1/utils" ] && [ -O "$1" ] && grep -q 'predict/plates' "$1/main.py" 2>/dev/null
+}
+record_folder() {  # $1 a start record: a backup of this kit or an earlier one, or what starts the API at boot
+  local o; o="$(cat "$1/appdir" 2>/dev/null)"; [ -n "$o" ] || o="$(cat "$1/container" 2>/dev/null)"
+  printf '%s' "${o#native:}"
+}
+find_start() {  # sets START_DIR, and START_FROM to the newest usable record. Fails when nothing can be started
+  START_DIR=""; START_FROM=""; START_WHY=""
+  [ -r /proc/net/tcp ] || return 1
+  local r d p PROBLEM="" h="${HOME:-/nonexistent}"; local -a found=()
+  for r in "$KIT"/backups/*/ "$KIT"/start/ "$BOOT_DIR"/ "$KIT"/../*/backups/*/ "$KIT"/../../*/kit/backups/*/ "$h"/*/backups/*/ "$h"/*/kit/backups/*/; do
+    r="${r%/}"; [ -s "$r/launch.argv" ] && [ -s "$r/launch.env" ] || continue
+    d="$(record_folder "$r")"
+    [ -n "$d" ] && { [ -z "$ASKED_DIR" ] || [ "$d" = "$ASKED_DIR" ]; } && is_api_folder "$d" && spec_ok "$r" || continue
+    p="$(tr '\0' '\n' < "$r/launch.env" | sed -n 's/^PORT=//p' | tail -1)"; [ "${p:-$PORT}" = "$PORT" ] || continue
+    if [ -z "$START_FROM" ] || [ "$r/launch.argv" -nt "$START_FROM/launch.argv" ]; then START_FROM="$r"; START_DIR="$d"; fi
+  done
+  [ -z "$START_FROM" ] || return 0
+  if [ -n "$ASKED_DIR" ]; then
+    is_api_folder "$ASKED_DIR" && [ -x "$ASKED_DIR/.venv/bin/python3" ] && { START_DIR="$ASKED_DIR"; return 0; }
+    START_WHY="$ASKED_DIR is not a folder of the traffic-ai API that is yours and has .venv/bin/python3 in it"; return 1
+  fi
+  for d in "$h"/*/ "$h"/*/*/ {/mnt,/data,/opt,/srv}/*/ {/mnt,/data,/opt,/srv}/*/*/ {/mnt,/data,/opt,/srv}/*/*/*/; do
+    d="${d%/}"; [ -x "$d/.venv/bin/python3" ] && is_api_folder "$d" && found+=("$d")
+  done
+  case "${#found[@]}" in
+    0) return 1 ;;
+    1) START_DIR="${found[0]}" ;;
+    *) START_WHY="Several folders hold the API. Start the one that ran, with one of:$(printf "\n      APPDIR=%s $ME start" "${found[@]}")"; return 1 ;;
+  esac
+}
+api_processes() {  # $1 the API's folder: programs that run it, also before they open the port
+  local p
+  for p in /proc/[0-9]*; do
+    [ "$(readlink "$p/cwd" 2>/dev/null)" = "$1" ] || continue
+    case "$( { tr '\0' ' ' < "$p/cmdline"; } 2>/dev/null)" in *python*main.py*|*uvicorn*main:app*) printf '%s\n' "${p#/proc/}" ;; esac
+  done
+}
+folder_record() {  # makes a start record from nothing but START_DIR: the usual command, in this login's environment
+  local x; START_FROM="$KIT/start"
+  ( umask 077; mkdir -p "$START_FROM" ) || return 1
+  printf '%s\0' .venv/bin/python3 main.py > "$START_FROM/launch.argv"
+  ( umask 077
+    while IFS= read -r -d '' x; do
+      case "$x" in SITE_*|SUDO_*|APPDIR=*|BOOT_HOW=*|CHOICE=*|CONTAINER=*|FORCE_UNHEALTHY=*|ALLOW_RM=*|SET_RESTART=*) ;; *) printf '%s\0' "$x" ;; esac
+    done < "/proc/$$/environ" > "$START_FROM/launch.env" )
+  id -u > "$START_FROM/launch.uid"; : > "$START_FROM/launch.unit"
+  printf '%s' "$START_DIR/.venv/bin/python3" > "$START_FROM/launch.py"
+  printf '%s' "$KIT/logs/api-native.log" > "$START_FROM/launch.out"
+  printf '%s' "$START_DIR" > "$START_FROM/appdir"
+  chmod go-w "$START_FROM" "$START_FROM"/*
+}
+start_api() {
+  local p i=0
+  if port_busy; then
+    detect_install_kind || die "$PROBLEM"
+    ok "the API is already running: ${CONTAINER_NAME:-pid $APP_PID}, folder $APPDIR"; return 0
+  fi
+  p="$(pending_backup)"
+  case "$(cat "$p/container" 2>/dev/null)" in native:*) SITE_DETACHED=1 way_out ;; esac  # this run holds the lock itself
+  find_start || { [ -n "$START_WHY" ] || START_WHY="found neither a start record nor the API's folder. Name the folder: APPDIR=<folder> $ME start"; die "$START_WHY"; }
+  while [ -n "$(api_processes "$START_DIR")" ] && ! port_busy && [ $i -lt "$HEALTH_WAIT" ]; do
+    [ $i -gt 0 ] || say "  the API is starting already (pid $(api_processes "$START_DIR" | head -1)); waiting for port $PORT ..."
+    sleep 1; i=$((i+1))
+  done
+  if ! port_busy; then
+    p="$(api_processes "$START_DIR" | tr '\n' ' ')"
+    [ -z "$p" ] || die "the API's program runs but has not opened port $PORT after $i s. End it with: kill $p; then run $ME start again"
+    if [ -n "$START_FROM" ]; then say "  starting the API as recorded in $START_FROM"
+    else say "  no start record found; starting .venv/bin/python3 main.py in $START_DIR"; folder_record || die "could not write to $KIT/start"; fi
+    INSTALL_KIND=native; APPDIR="$START_DIR"; INNER_PORT="$PORT"; APP_UID="$(id -u)"; APP_PID=""
+    PY="$(cat "$START_FROM/launch.py")"; UNIT="$(cat "$START_FROM/launch.unit" 2>/dev/null)"; unit_now
+    trap '' HUP PIPE  # the start goes on when the SSH session drops
+    restart_native "$START_FROM" || changed "the API did not start. Its output is in $(cat "$START_FROM/launch.out")"
+  fi
+  detect_install_kind || changed "$PROBLEM"
+  wait_healthy "$HEALTH_WAIT" || changed "the API runs (pid $APP_PID), but /health does not answer"
+  say ""; say ">>> STARTED: the API runs again (pid $APP_PID, folder $APPDIR, version: $(inapp head -1 DEPLOYED_VERSION 2>/dev/null || echo "not installed by this kit"))."
 }
 need_api() { detect_install_kind && return 0
   local saved="$PROBLEM"
   if { [ -z "$PROBLEM" ] || case "$PROBLEM" in *" is not running ("*) true ;; *) false ;; esac; } && { [ "$MODE" = rollback ] || [ "$MODE" = apply ]; }; then
-    local b="" m; for m in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$m" ] && b="${m%/IN_PROGRESS}"; done
+    local b; b="$(pending_backup)"
     [ -z "$b" ] && [ "$MODE" = rollback ] && b="$(latest_backup)"
     [ -n "$b" ] && adopt_docker_backup "$b" && return 0
     [ -n "$b" ] && adopt_native_backup "$b" && return 0
@@ -1276,7 +1379,8 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     way_out
     say ""; say ">>> NO SAFE OPTION. Nothing was changed."
     say "    Why: $PROBLEM"
-    case "$PROBLEM" in *"Re-run"*) ;; *) say "    Bring back this log ($LOG) and ask Claude what to do." ;; esac
+    case "$PROBLEM" in *"Re-run"*) ;; *"was not found on port"*) say "    If you know the API's folder: APPDIR=<folder> $ME start"
+       say "    Otherwise bring back this log ($LOG) and ask Claude what to do." ;; *) say "    Bring back this log ($LOG) and ask Claude what to do." ;; esac
     exit 1
   fi
   if [ "$INSTALL_KIND" = docker ]; then ok "the API runs in Docker container $CONTAINER_NAME (image $(docker inspect --type container -f '{{.Config.Image}}' "$CONTAINER_ID"), code in $APPDIR)"
@@ -1410,6 +1514,12 @@ if [ "$MODE" = plan ] || [ "$MODE" = check ]; then
     exec env BOOT_HOW="$bh" PORT="$PORT" bash "$0" boot
   fi
   exec env ${tgt[@]+"${tgt[@]}"} "$@" PORT="$PORT" bash "$0" "$sub"
+fi
+
+if [ "$MODE" = start ]; then
+  start_api
+  say "    Go on with: $ME"
+  exit 0
 fi
 
 if [ "$MODE" = status ]; then
