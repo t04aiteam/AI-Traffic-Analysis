@@ -10,9 +10,11 @@ known_gaps=""
 fresh_server() {  # the base's code started by hand, a kit that never ran, nothing at boot
   root bash -c '
     systemctl disable --now traffic-ai-api; rm -f /etc/systemd/system/traffic-ai-api.service; systemctl daemon-reload
-    pkill -9 -f "^ssh -tt"; pkill -9 -f "$2/site.sh"; pkill -9 -f "python3 main.py"; crontab -r -u "$3"
+    pkill -9 -f "^ssh -tt"; pkill -9 -f "$2/site.sh"; pkill -9 -f "[p]ython3 main.py"; crontab -r -u "$3"
     umount "${2%/kit}"; rm -rf "${2%/kit}" "$1/.site_new" "/home/$3/.traffic-ai-boot" "$1/.venv/lib/python3.12/site-packages/rehearsal_slow.pth"
     cd "$1" && rm -rf main.py utils runtime.env DEPLOYED_VERSION scripts/gpu_residency_probe.py; find tracking -name "*.py" -delete' _ "$app" "$kit" "$user" >/dev/null 2>&1
+  # The brackets above keep pkill from this very shell, whose command line holds the same words.
+  [ -z "$(root sh -c "ls -d $kit $app/DEPLOYED_VERSION $app/utils /etc/systemd/system/traffic-ai-api.service 2>/dev/null")" ] || fail "setup: the last scenario was not cleaned up"
   root tar -xf - -C "$app" --exclude='weights/*' < "$work/base.tar" && root chown -R "$user:$user" "$app/main.py" "$app/utils" "$app/tracking" || fail "setup: the base's code"
   root scp -q -r "/srv/in/$name" "$user@127.0.0.1:" || fail "setup: the kit was not copied"
   start_by_hand; wait_health 300 || fail "setup: $base did not start"
