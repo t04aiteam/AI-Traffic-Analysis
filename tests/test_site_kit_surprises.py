@@ -12,6 +12,7 @@ import time
 import pytest
 from test_site_kit import _function
 from test_site_kit_native import Host
+from test_site_kit_native_gpu import GpuHost, _start
 
 pytestmark = pytest.mark.skipif(
     not pathlib.Path("/proc/net/tcp").exists(), reason="reads /proc (Linux)"
@@ -282,3 +283,60 @@ def test_a_worker_that_never_answers_is_not_a_busy_card(busy_host: BusyHost):
     busy_host.busy(-1, "Inference worker unavailable")
     rc, log = busy_host.site("apply")
     assert rc == 1 and ">>> ROLLED BACK" in log and busy_host.code() == "old", log
+
+
+HOSTILE_KB = "UNPACKED_KB=a[$(touch pwned)]"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"conf": "../../evil"},
+        {"conf": "cu13 cu12"},
+        {"site": "/tmp/$(touch pwned)/site-packages"},
+        {"site": "/tmp/x/../site-packages"},
+        {"entries": "onnxruntime $(touch pwned).dist-info"},
+        {"entries": "onnxruntime *"},
+        {"entries": "onnxruntime -rf.dist-info"},
+        {"linked": "$(touch pwned)"},
+        {"writable": "$(touch pwned)"},
+    ],
+    ids=lambda answer: " ".join(f"{k}={v}" for k, v in answer.items()).replace("/", "|"),
+)
+def test_a_hostile_answer_of_the_apis_python_costs_only_the_gpu_package(
+    tmp_path: pathlib.Path, request: pytest.FixtureRequest, answer: dict
+):
+    h = _start(tmp_path, request)
+    (tmp_path / "evil.conf").write_text((h.kit / "wheels" / "cu13.conf").read_text().replace("UNPACKED_KB=1", HOSTILE_KB))
+    asked = h.kit / "gpu_package.py"
+    text = asked.read_text()
+    assert text.count("    for key, value in facts.items():") == 1
+    asked.write_text(text.replace("    for key, value in facts.items():", f"    facts.update({answer!r})\n    for key, value in facts.items():"))
+    h.seal()
+    _stays_out(h, tmp_path)
+
+
+@pytest.mark.parametrize("line", [HOSTILE_KB, "PACKAGE=../ort-13.tar.gz", "WHEEL=onnxruntime_gpu-$(touch pwned)-x.whl"])
+def test_a_package_file_with_an_unusual_value_costs_only_the_gpu_package(
+    tmp_path: pathlib.Path, request: pytest.FixtureRequest, line: str
+):
+    h = _start(tmp_path, request)
+    conf = h.kit / "wheels" / "cu13.conf"
+    key = line.split("=")[0]
+    conf.write_text(re.sub(rf"^{key}=.*$", lambda _: line, conf.read_text(), flags=re.M))
+    h.seal()
+    _stays_out(h, tmp_path)
+
+
+def _stays_out(h: GpuHost, tmp_path: pathlib.Path) -> None:
+    """The code update ends well, the package is left alone, and nothing hostile ran.
+
+    Args:
+        h: the host.
+        tmp_path: pytest temp dir.
+    """
+    before = h.snapshot()
+    rc, log = h.site("apply")
+    assert (rc, h.code()) == (0, "new") and ">>> DONE" in log, log
+    assert ">>> GPU PACKAGE NOT INSTALLED" in log and h.snapshot() == before, log
+    assert not list(tmp_path.rglob("pwned*")), log

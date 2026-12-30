@@ -722,7 +722,8 @@ GPU_FAILED="$KIT/gpu-package.failed"  # why the last try was undone
 SIDE=/.traffic-ai-onnx
 gpu_fact() { sed -n "s/^$1=//p" <<<"$GPU_FACTS" | head -1; }
 wheel_conf() { sed -n "s/^$1=//p" "$KIT/wheels/$(gpu_fact conf).conf" | head -1; }
-code_kb() { inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | awk '{ s += $1 } END { print s + 0 }'; }
+code_kb() { inapp sh -c 'du -sk main.py utils tracking runtime.env 2>/dev/null' | sum_kb; }
+sum_kb() { awk '$1 ~ /^[0-9]+$/ { s += $1 } END { printf "%d\n", s }'; }
 df_free() { awk 'NR == 2 { print $4 }'; }  # from `df -Pk`
 number() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
 gpu_skip() { GPU_PKG=skip; GPU_PKG_WHY="$1"; }
@@ -741,11 +742,12 @@ gpu_package_report() {
   local f k word; local -a packages=()
   for f in "$KIT"/wheels/*.conf; do
     [ -f "$f" ] || continue
+    case "${f##*/}" in *[!A-Za-z0-9._-]*) continue ;; esac
     word=""; for k in PYTHON MACHINE GLIBC CUDA; do word="$word,$(sed -n "s/^NEEDS_$k=//p" "$f" | head -1)"; done
     f="${f##*/}"; packages+=("${f%.conf}=${word#,}")
   done
   [ "${#packages[@]}" -gt 0 ] || return 0
-  GPU_FACTS="$(as_the_api "$PY" -c "$(cat "$KIT/gpu_package.py")" "${packages[@]}" 2>/dev/null)"
+  GPU_FACTS="$(as_the_api "$PY" -c "$(cat "$KIT/gpu_package.py")" "${packages[@]}" 2>/dev/null | LC_ALL=C tr -cd '\11\12\40-\176')"
   GPU_PKG="$(gpu_fact wheel)"; GPU_PKG_WHY="$(gpu_fact why)"
   case "$GPU_PKG" in present|install|skip) ;; *)
     gpu_skip "the API's python did not answer when asked for its packages"
@@ -761,9 +763,10 @@ gpu_package_report() {
   esac
   [ -z "$FPO_PROBLEM" ] || { FPO_PROBLEM="$FPO_PROBLEM, so no version of the API can read plates and the update's own test would fail"; bad "$FPO_PROBLEM"; }
   if [ "$GPU_PKG" = install ] && [ "$INSTALL_KIND" = native ]; then
-    if [ "$(gpu_fact linked)" = yes ]; then gpu_skip "the API's Python packages are reached through a link, so another program may use them too"
+    if [ "$(gpu_fact linked)" != no ]; then gpu_skip "the API's Python packages are reached through a link, so another program may use them too"
     elif [ "$(gpu_fact writable)" != yes ]; then gpu_skip "the API's user cannot write to the API's Python packages ($(gpu_fact site))"; fi
   fi
+  [ "$GPU_PKG" != install ] || gpu_package_named "${packages[@]}"
   [ "$GPU_PKG" != install ] || gpu_package_room
   case "$GPU_PKG" in
     present) ok "GPU package: $GPU_PKG_WHY; the kit's package is not used" ;;
@@ -771,20 +774,34 @@ gpu_package_report() {
     skip) say "  [NOTE] GPU package: not installed, because $GPU_PKG_WHY. The code update does not need it" ;;
   esac
 }
+# The answer comes from the API's python, in Docker from inside the container. What reaches a path, arithmetic or an
+# unquoted word on this host is compared with the kit's own names or held to plain characters first.
+gpu_package_named() {  # $@ the kit's packages as gpu_package_report lists them
+  local conf key value known=0; conf="$(gpu_fact conf)"
+  for value in "$@"; do [ "${value%%=*}" != "$conf" ] || known=1; done
+  [ "$known" = 1 ] || { gpu_skip "the API's python named a package that this kit does not have"; return 0; }
+  for key in PACKAGE WHEEL; do
+    value="$(wheel_conf "$key")"
+    case "$value" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._+-]*) gpu_skip "the kit's $conf.conf has an unusual $key"; return 0 ;; esac
+  done
+  number "$(wheel_conf UNPACKED_KB)" || gpu_skip "the kit's $conf.conf has no plain number for UNPACKED_KB"
+}
 gpu_package_room() {  # turns install into skip when a path is unusual or a disk is too full
   local site entries name code old=0 free need
   site="$(gpu_fact site)"; entries="$(gpu_fact entries)"
   case "$site" in /*[!A-Za-z0-9._/-]*|[!/]*|/|'') gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; esac
   # The API's own python named them, and root may be going to replace them: only what a package leaves in site-packages.
-  case "$site" in */site-packages|*/dist-packages) ;; *) gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; esac
+  case "$site" in */../*|*/./*) gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; */site-packages|*/dist-packages) ;; *) gpu_skip "the package folder has an unusual name ($site)"; return 0 ;; esac
+  # First as one text: unquoted, a * would become the names of files that happen to be here.
+  case "$entries" in *[!A-Za-z0-9._+\ -]*) gpu_skip "the installed ONNX Runtime has unusual file names"; return 0 ;; esac
   for name in $entries; do
-    case "$name" in *[!A-Za-z0-9._+-]*) ;; onnxruntime|?*.dist-info|?*.egg-info) continue ;; esac
+    case "$name" in [!A-Za-z0-9_]*) ;; onnxruntime|?*.dist-info|?*.egg-info) continue ;; esac
     gpu_skip "the installed ONNX Runtime has unusual file names ($entries)"; return 0
   done
   code="$(code_kb)"
   if [ "$INSTALL_KIND" = docker ]; then  # there the old package is copied out; a plain program's is only renamed
     # shellcheck disable=SC2016,SC2086  # $1 belongs to the inner shell; entries are plain names, one word each
-    old="$(inapp sh -c 'cd "$1" && shift && [ $# -gt 0 ] && du -sk "$@"' sh "$site" $entries | awk '{ s += $1 } END { print s + 0 }')"
+    old="$(inapp sh -c 'cd "$1" && shift && [ $# -gt 0 ] && du -sk "$@"' sh "$site" $entries | sum_kb)"
   fi
   free="$(df -Pk "$KIT" 2>/dev/null | df_free)"
   need=$(( code + old + 20480 ))
