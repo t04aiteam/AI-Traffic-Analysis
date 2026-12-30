@@ -1,134 +1,100 @@
 TRAFFIC-AI UPDATE @BASE@ -> @HEAD@ (built @DATE@)
 ==========================================================
+For one server: C09-SVR-AI-03. The API there is a plain program that a
+person started (no Docker), port 7862, user administrator.
 
-STOP if check says the running code is not this repo's (edited on the
-server). Another version of this repo is fine: see IF IT SAYS.
-Run "bash kit/run.sh check" and bring home its output and kit/logs/.
-The check names the code it finds. "running code: a29522e" is fine:
-@BASE@ changed only documents, its code is a29522e's.
+STOP: do not delete, move or rename any older traffic-ai-update-...
+folder in the home folder. The API writes its log into one of them, and
+one holds the only backup of the running code. Never run an old one.
 
-WHAT TO BRING
-  @NAME@.zip        the update (@SIZE@)
-  @NAME@.zip.sha256 its checksum
-  It holds the code, and one Python package that lets fast-plate-ocr use
-  the GPU.
+BRING
+  @NAME@.zip        (@SIZE@)
+  @NAME@.zip.sha256
+  Unzip it on the Mac or the Windows PC, not on the server.
 
-BEFORE YOU GO
-  - Expected: the server runs traffic-ai @BASE@ (inferred; site profile
-    2026-12-16). check confirms it.
-  - Rehearsed on box @BOX@ on @REHEARSED@: install, health, rollback, rerun.
-  - Probe on site (the rehearsal box could not test these):
-@PROBE_ITEMS@
-
-ON SITE (about 15 minutes, no internet needed)
-  1. Unzip on the Mac or the Windows PC, not on the server. Copy the
-     whole folder to the server, unchanged (2 min):
-       scp -r @NAME@ <user>@<server>:~/
-  2. Log in as the admin user, directly (not with su or sudo -u). The
-     API runs in Docker: if the script says Docker needs root, run the
-     sudo command it prints. Never use sudo otherwise.
-  3. Run it. It shows what it found and recommends an option. Nothing
-     changes until you pick one (5 min):
+ON SITE (about 20 minutes, no internet needed)
+  1. Copy the whole folder to the server:
+       scp -r @NAME@ administrator@<server>:~/
+  2. Log in as administrator. No su, no sudo:
+       ssh administrator@<server>
+  3. Start it:
        cd ~/@NAME@
        bash kit/run.sh
-  4. Success shows, near the end:
+  4. It shows what it found and asks for a number. Press Enter: that
+     takes the recommended option. (If it recommends nothing, Enter
+     changes nothing.) Give your password when sudo asks for it.
+  5. Wait for this line:
        >>> DONE: traffic-ai @BASE@ -> @HEAD@
-     Just above it, a line says where fast-plate-ocr runs:
-       fpo_device=cuda:0 fpo_cpu_fallback=false   on the GPU
-       fpo_device=cpu fpo_cpu_fallback=true       on the CPU, slower
-  5. If the SSH session drops, log in again and run:
-       bash kit/run.sh status
-  6. Then measure GPU memory, with no other requests running (3 min):
+  6. Measure the GPU memory, while nobody uses the API (4 min):
        bash kit/run.sh probe
+  7. Bring home the results file it names at the end:
+       kit/results-<host>-<time>.tar.gz
 
-THE GPU PACKAGE (kit/wheels/, ONNX Runtime with CUDA support)
-  fast-plate-ocr needs it to run on the GPU. The server needs no pip.
-  check says which case it is; apply does the rest by itself, after the
-  code update is done:
-  - "already has CUDA support": nothing is installed.
-  - "apply installs onnxruntime_gpu...": the server lacks it. The old
-    package is backed up, the new one is put in, the API restarts and a
-    test image is read. If any of that fails, the old package comes back
-    and the code update stays.
-  - "GPU package: not installed, because ...": it does not fit this
-    server. The code is updated, fast-plate-ocr stays on the CPU.
+IF THE SSH SESSION DROPS
+  The update goes on without you. Log in again, wait 5 minutes, then:
+       cd ~/@NAME@
+       bash kit/run.sh status
+  When it shows the version and "health", do step 3 again. It goes on
+  from where it was, or says ALREADY INSTALLED.
+
+IF THE API IS DOWN, or a problem shows up later
+       cd ~/@NAME@
+       bash kit/run.sh rollback
+  It puts the old code back and starts the API.
+
+THE GPU PACKAGE
+  fast-plate-ocr needs ONNX Runtime with CUDA support to use the GPU.
+  There is nothing to type: apply looks after it once the code update is
+  done, and check says what it will do. The log shows the result:
+    fpo_device=cuda:0 fpo_cpu_fallback=false   on the GPU
+    fpo_device=cpu fpo_cpu_fallback=true       on the CPU, slower
+  The API works in both cases. ">>> GPU PACKAGE NOT INSTALLED" and
+  "GPU package: not installed, because ..." are no reason to roll back:
+  bring home the results file.
 
 IF IT SAYS
   "kit files are damaged"     copy the folder again (step 1)
   ">>> STOPPED ... Nothing was changed"
                               read the reason; do what it prints, then
-                              run step 3 again
-  "ROLLED BACK"               the old version is back and serving;
+                              step 3 again
+  "ROLLED BACK"               the old version is back and running;
                               bring home the results file
   "ROLLBACK DID NOT COME BACK HEALTHY"
-                              the API is down: run
-                              bash kit/run.sh rollback
-                              then bring home kit/logs/
   "This step HAD changed the API"
-                              run bash kit/run.sh rollback, then bring
-                              home kit/logs/
+                              run bash kit/run.sh rollback
   "[WARN] running code: <commit>, not @BASE@"
-                              the server runs another version of this
-                              repo; the update still works and DONE
-                              names that commit. Write it in
-                              kit/notes.txt
-  ">>> GPU PACKAGE NOT INSTALLED"
-                              the code update is fine and the old
-                              package is back; fast-plate-ocr runs on
-                              the CPU. Bring home the results file
-  "fast-plate-ocr is not installed" or "does not import"
-                              nothing was changed: without it no
-                              version can read plates. Bring home the
-                              results file and ask Claude
-  "not enough disk space"     free space in the folder it names, or
-                              copy the folder to a bigger disk. If it
-                              names the GPU package, only that package
-                              is skipped
-  "NO OPTION I CAN RECOMMEND" pick "Do nothing"; bring home the results
-  ">>> WAIT"                  an apply or rollback still runs (after an
-                              SSH drop): run bash kit/run.sh status
-                              again in a few minutes
-  "NO SAFE OPTION"            change nothing; bring home kit/logs/
-  "ALREADY INSTALLED"         nothing to do; it also prints >>> DONE
-  "NOTE GPU lock: not shared" expected, see LIMITS below
-  Anything else: do not improvise. Bring home kit/logs/.
+                              fine, the update still works
+  "NO OPTION I CAN RECOMMEND" or "NO SAFE OPTION"
+                              change nothing; bring home the results
+  ">>> WAIT"                  an update still runs: wait 5 minutes, then
+                              run bash kit/run.sh status
+  "ALREADY INSTALLED"         nothing to do
+  Anything else: do not improvise. Bring home the results file.
+  Write anything odd you saw in kit/notes.txt; the next command puts it
+  in the results file.
 
-UNDO LATER (if a problem shows up after you leave)
-  bash kit/run.sh rollback
-  It puts back the old code and, if apply replaced it, the old package.
-
-BRING HOME
-  The results file it prints at the end:
-    kit/results-<host>-<time>.tar.gz
-  Write anything odd you saw in kit/notes.txt; it goes in the results
-  file if you run "bash kit/run.sh status" afterwards.
+BEFORE YOU GO
+  - Rehearsed on box @BOX@ on @REHEARSED@ on a copy of AI-03 (Ubuntu
+    24.04, Python 3.12, plain program): update, rollback, dropped SSH
+    session, update killed halfway, systemd service, reboot.
+  - Probe on site (the rehearsal could not show these):
+@PROBE_ITEMS@
 
 WHAT IT CHANGES
   Replaces: main.py, utils/, the .py files of tracking/ and
-            scripts/gpu_residency_probe.py in the container's /app;
+            scripts/gpu_residency_probe.py in the API's folder;
             adds runtime.env and DEPLOYED_VERSION
-  Backs up: main.py, utils/, tracking/ (with its weights, about 60 MB)
-            into kit/backups/ first; it stops if the disk is too full
-            (not the probe script: it stays after a rollback, unused)
-  May replace: the onnxruntime package in the container's Python, only
-            in the case above. The old one goes into kit/backups/ first
-            (50 to 500 MB). It needs 600 MB to 1.1 GB free where
-            Docker keeps its containers. No other package changes
-  Keeps:    the image, weights, volumes, run flags, container settings
-            (an option that says "docker update --restart" also sets
-            the restart policy to unless-stopped; rollback keeps that)
+  Adds:     the systemd service traffic-ai-api (the recommended option):
+            it starts the API after a reboot or a crash. rollback keeps
+            the service and puts back only the code
+  Backs up: the old code (about 60 MB) into this kit/backups/ first
+  Keeps:    models, weights, settings, the folders of older updates
+  Leave this folder on the server too: it holds the backup.
   After it: models leave the GPU after 60 idle seconds, so the first
             request after a pause waits for a load (37 s on box 222)
 
-LIMITS
-  - Re-creating the container (docker rm + docker run, or compose up
-    with changes) brings the old code back and loses the GPU package:
-    run "bash kit/run.sh" again. Keep this folder on the server for that.
-  - The GPU lock is not shared with audio-api and chi-ban until the
-    container is re-created with
+IF THE API MOVES INTO DOCKER ONE DAY (not so on AI-03 today)
+  - Re-creating a container brings the old code back and loses the GPU package:
+    run "bash kit/run.sh" again.
+  - The container shares the GPU lock with the other services only with
       -v /tmp/tts-gpu0.lock:/tmp/tts-gpu0.lock
-    (on card 1: -v /tmp/tts-gpu1.lock:<the path check prints>).
-    This update never re-creates the container. Until then each model
-    load still checks free GPU memory first, but can race another load.
-  - c09 has two L40s. The check lists both and names the lock flag for
-    the card the container uses.

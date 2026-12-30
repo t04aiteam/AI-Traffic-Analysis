@@ -1,13 +1,14 @@
 # deploy/carry: offline updates for c09 in the carry layout
 
-A carry is one zip a person takes to the air-gapped c09 server: `<name>/README.txt`,
+A carry is one zip a person takes to the air-gapped server C09-SVR-AI-03, where the API is a plain
+program started by hand (no Docker; read there on 2026-12-30, running 4b27a9a): `<name>/README.txt`,
 `README-vi.txt` and `kit/`. The contract (layout, the six `bash kit/run.sh` commands, the
 rehearsal log, the checker) lives in the `carry` skill; `carry.conf` tells it how this repo
 does each step. The work on the server is `deploy/site/site.sh`, shipped as `kit/site.sh`.
 
 ```bash
 bash deploy/carry/build.sh <base> [<head>]   # dist/<name>/kit/ + logs/<name>.build.log (PACKAGES OK); fetches the wheel once
-bash deploy/carry/rehearse.sh <name>         # box 222 scratch container: install, health, rollback, rerun
+bash deploy/carry/rehearse.sh <name>         # a copy of AI-03 on box 222: update, undo, SSH drop, kill, systemd, reboot
 bash deploy/carry/package.sh <name>          # READMEs from *.txt.in, dist/<name>.zip + .sha256
 bash ~/.claude/skills/carry/scripts/verify_carry.sh --repo . dist/<name>.zip
 ```
@@ -16,7 +17,7 @@ bash ~/.claude/skills/carry/scripts/verify_carry.sh --repo . dist/<name>.zip
 `traffic-ai-update-<base>-to-<head>`. `<head>` picks the code (default `HEAD`); the kit
 scripts always come from the working tree, which must be committed.
 
-- **Which code runs.** c09's version is inferred, not read, so `kit/known_code.txt` lists the
+- **Which code runs.** The version on a server can differ from the profile (30/12: 4b27a9a, not 6ec8b18), so `kit/known_code.txt` lists the
   sha256 of every `main.py`, `utils/` and `tracking/**/*.py` file of each commit that changed
   one. The kit installs the paths in `deploy/code_paths.txt` (the same set); the server keeps
   its own tracking weights. `check` and `apply` name the matching commit
@@ -62,14 +63,25 @@ scripts always come from the working tree, which must be committed.
   A plain (non-Docker) install is only reported on.
 - **Without fast-plate-ocr** no version can read a plate, so the update's own test would fail:
   `check` recommends nothing and `apply` stops before a change.
-- **Rehearsal.** Box 222 runs other people's production: the rehearsal reads only the prod
-  container's image name, copies its model volume read-only, runs `carry-rehearse-traffic-ai`
-  on a loopback port, and removes the container, volume, scratch image and folders at the end.
-  The prod image is Python 3.13 on CPU, so `rehearse_py310.sh` makes a Python 3.10 one: heavy
-  packages in RAM (3 GB in `/dev/shm`), 60 MB on disk. `CUDA_VERSION=12.6` is set by hand on that
-  container only; the kit has no override. `SIMULATED` lines in the log say what this is not.
-  The last round installs the package with the API as root and as a user that can write its venv
-  (the other rounds: a user that cannot).
+- **Rehearsal.** The kit of 18a96b6 passed a rehearsal in Docker and then left AI-03 down for 21 minutes.
+  So `rehearse.sh` now runs the kit on a copy of AI-03 (`rehearse_native.sh`): one container with Ubuntu
+  24.04, Python 3.12, a real systemd, real SSH logins (umask 002) and no network; the base's code, models
+  and locked packages; the API started by hand, its output in an older kit's folder. `check` must
+  print AI-03's own ONNX Runtime line, or the run ends as not true to the site. After every step the API must
+  read a plate and the older kit's folder must be unchanged; an API that is down is always a FAIL.
+  - Steps: check, install, health, probe, rollback, SSH session dropped in an apply, apply killed
+    halfway and run again, the systemd option, a restart of the container as the reboot, rollback.
+  - `--self-test` puts the `site.sh` of 61d2c0c in the kit and must see AI-03's failure. Run it after
+    every change to the rehearsal.
+  - `--gpu cu12` (box 222) and `--gpu cu13` (driver 580 or newer, box c11) repeat the steps on a card and
+    want `fpo_device=cuda`. Both cards are shared: ask first. A round not run on this kit is `UNTESTED`.
+  - Not like AI-03: torch is its CPU build outside the GPU rounds, sudo asks for no password, the fusion
+    engines are stand-ins (no step uses them), and the kit's GPU probe has no card to measure.
+  - It makes only `carry-rehearse-native*` containers, image and volume, publishes no port, and removes them
+    at the end (`KEEP=1` keeps image and packages: the next run is faster).
+- **Rehearsal in Docker.** `rehearse.sh --docker` is the older one, for a server that runs a container
+  (`rehearse_docker.sh`, `rehearse_py310.sh`). It needs a kit with the Python 3.10 package and writes
+  `<name>.docker.log`, which `package.sh` does not accept.
 - **Scratch folders on box 222.** `/dev/shm` is shared with other users and the scripts empty their
   folders with a root container. `/dev/shm/carry-rehearse-py310` is used only when it is a real folder
   (not a link), owned by the current user and mode 0700; the GPU read makes its own with `mktemp -d`.
