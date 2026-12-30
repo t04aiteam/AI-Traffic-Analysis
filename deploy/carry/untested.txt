@@ -4,3 +4,4 @@ which CUDA AI-03's own packages use: no log says; check prints it
 speed and peak memory of each model on the L40
 models leave the L40 after 60 idle seconds: bash kit/run.sh probe
 sudo asking for a password: the rehearsal's sudo asks for none
+surprises, rehearse.sh --full: API down on arrival, slow start, full disk

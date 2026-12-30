@@ -178,6 +178,33 @@ def test_a_failed_self_test_spoils_the_log_of_that_kit(desk: Desk):
     assert rc != 0 and any(line.startswith("FAIL self-test") for line in log), out
 
 
+def test_the_surprises_count_only_when_they_ran(desk: Desk):
+    """A known gap is shown and does not fail the kit; any other failed surprise does; not run means UNTESTED."""
+    rc, out, log = desk.rehearse(ALL_PASS)
+    assert rc == 0 and any(line.startswith("UNTESTED surprises") for line in log), out
+    known = "KNOWN-GAP gap-2-reboot-after-done: the API is down at the end"
+    rc, out, log = desk.rehearse(f"{ALL_PASS}\n{known}\nSURPRISES DONE", "--full")
+    assert rc == 0 and known in log and not any("UNTESTED surprises" in line for line in log), out
+    rc, out, log = desk.rehearse(f"{ALL_PASS}\nFAIL disk-full: apply hangs\nSURPRISES DONE", "--full")
+    assert rc != 0 and "FAIL disk-full: apply hangs" in log, out
+    rc, out, log = desk.rehearse(ALL_PASS, "--full", SERVER="plain")
+    assert rc != 0 and "--full needs systemd" in out
+
+
+@pytest.mark.parametrize("known, reason, printed", [
+    ("2", "the API is down", "KNOWN-GAP gap-2-x: the API is down"),
+    ("2", "setup: no SSH", "FAIL gap-2-x: setup: no SSH"),
+    ("4", "the API is down", "FAIL gap-2-x: the API is down"),
+])
+def test_only_a_known_gap_is_excused_and_never_a_broken_setup(tmp_path: pathlib.Path, known: str, reason: str, printed: str):
+    text = (CARRY / "rehearse_surprises.sh").read_text()
+    body = re.search(r"(?ms)^surprise\(\) \{.*?^\}$", text).group(0)
+    script = f"known_gaps='{known}'; work='{tmp_path}'\nfresh_server() {{ :; }}; passed() {{ :; }}\n"
+    script += f"broken() {{ echo \"FAIL $step: {reason}\"; exit 1; }}\n{body}\nsurprise gap-2-x broken\n"
+    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+    assert r.stdout.strip() == printed, r.stdout + r.stderr
+
+
 def test_both_languages_list_the_same_number_of_untested_items():
     en, vi = ((CARRY / f).read_text().splitlines() for f in ("untested.txt", "untested-vi.txt"))
     assert len(en) == len(vi)

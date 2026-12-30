@@ -13,6 +13,7 @@
 #
 # cpu, the default, has the packages of the lock and no GPU, so the kit's test read on the GPU fails and must change
 # nothing. cu12 and cu13 need --gpus and read plates on the GPU.
+# FULL=1 adds the scenarios of rehearse_surprises.sh, which is then in <work dir> too.
 # KEEP=1 keeps the image and the package cache for the next run. On a server the 9 GB of packages are in memory
 # (a folder of our own in /dev/shm), because box 222 is short of disk.
 set -uo pipefail
@@ -111,6 +112,7 @@ apply_reaches() {  # waits until the log of that apply says $1
     for _ in $(seq 1 3000); do
       log="$(find "$2/logs" -name "apply-*.log" -newer /srv/mark | head -1)"
       if [ -n "$log" ] && grep -q "$1" "$log"; then echo "  the apply is at: $(tail -1 "$log")"; exit 0; fi
+      if [ -n "$log" ] && grep -q "^>>> " "$log"; then tail -15 "$log"; exit 1; fi  # it ended before that
       sleep 0.2
     done; exit 1' _ "$1" "$kit" || fail "the apply never got to: $1"
 }
@@ -321,4 +323,6 @@ on_new; passed
 
 step=rollback-under-systemd; rollback_ok; passed
 
+# shellcheck source=deploy/carry/rehearse_surprises.sh
+[ -z "${FULL:-}" ] || . "$work/rehearse_surprises.sh"
 echo "ROUND $round DONE in $(( $(date +%s) - began )) s"

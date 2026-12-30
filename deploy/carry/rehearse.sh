@@ -6,6 +6,7 @@
 #   bash deploy/carry/rehearse.sh <name>              # in Docker on this Mac: every step. package.sh needs this one
 #   bash deploy/carry/rehearse.sh --self-test <name>  # must FAIL: the same kit with the site.sh of 61d2c0c, the
 #                                                     # one that left AI-03 down. Exit 0 when it is caught
+#   bash deploy/carry/rehearse.sh --full <name>       # also the surprises of rehearse_surprises.sh
 #   REHEARSE_HOST=tnadmin@192.168.103.222 REHEARSE_BOX=222 bash deploy/carry/rehearse.sh <name>    # on a server
 #   ... the same with --gpu cu12 <name>               # on its GPU (222: driver 575, CUDA 12 package)
 #   REHEARSE_HOST=<user>@<c11> REHEARSE_BOX=c11 bash deploy/carry/rehearse.sh --gpu cu13 <name>   # driver 580+
@@ -21,11 +22,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 die() { echo "rehearse: $*" >&2; exit 1; }
-usage() { die "usage: bash deploy/carry/rehearse.sh [--gpu cu12|cu13 | --self-test | --docker] <name>"; }
-mode=native round=cpu
+usage() { die "usage: bash deploy/carry/rehearse.sh [--full | --gpu cu12|cu13 | --self-test | --docker] <name>"; }
+mode=native round=cpu full=
 case "${1:-}" in
   --docker) mode=docker; shift ;;
   --self-test) mode=self-test; shift ;;
+  --full) full=1; shift ;;
   --gpu) round="${2:-}"; case "$round" in cu12|cu13) shift 2 ;; *) usage ;; esac ;;
 esac
 name="${1:-}"
@@ -33,6 +35,7 @@ case "$name" in traffic-ai-update-*-to-*) ;; *) usage ;; esac
 host="${REHEARSE_HOST:-local}"; [ "$mode" != docker ] || host="${REHEARSE_HOST:-tnadmin@192.168.103.222}"
 box="${REHEARSE_BOX:-$([ "$host" = local ] && uname -sm | tr ' ' '-' || echo "${host#*@}")}"
 server=plain; [ "$host" != local ] || [ "$round" != cpu ] || server="${SERVER:-systemd}"
+[ -z "$full" ] || [ "$server" = systemd ] || die "--full needs systemd: run it on the Mac"
 kit="${CARRY_DIST:-dist}/$name/kit"
 [ -f "$kit/SHA256SUMS" ] || die "no $kit: run build.sh first"
 base="${name#traffic-ai-update-}"; base="${base%%-to-*}"
@@ -93,11 +96,11 @@ for m in PP-OCRv6_medium_det PP-OCRv6_medium_rec; do
 done
 [ -d "$HOME/.cache/fast-plate-ocr/cct-s-v2-global-model" ] || die "no plate reader model in ~/.cache/fast-plate-ocr: run the API here once"
 command cp -R "$HOME/.cache/fast-plate-ocr/cct-s-v2-global-model" "$tmp/models/fast-plate-ocr/"
-command cp deploy/carry/rehearse_native.sh "$tmp/"
+command cp deploy/carry/rehearse_native.sh deploy/carry/rehearse_surprises.sh "$tmp/"
 
 set +e
 if [ "$host" = local ]; then
-  SERVER="$server" KEEP="${KEEP:-}" bash "$tmp/rehearse_native.sh" "$tmp" "$name" "$base" "$head" "$round" | tee "$tmp/out"
+  FULL="$full" SERVER="$server" KEEP="${KEEP:-}" bash "$tmp/rehearse_native.sh" "$tmp" "$name" "$base" "$head" "$round" | tee "$tmp/out"
 else
   rdir="$(ssh_ 'd=$HOME/nblong-t04; mkdir -p "$d" && mktemp -d "$d/carry-rehearse-native.XXXXXX"')" || die "no work folder on $host"
   (cd "$tmp" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - in models base.tar rehearse_native.sh) | ssh_ "tar -xf - -C '$rdir'" || die "copy to $host"
@@ -119,7 +122,7 @@ cpu="$logs/$name.native-cpu.out"; plain="$logs/$name.native-plain.out"
 {
   echo "KIT_ID $kit_id"
   if of_this_kit "$cpu"; then
-    grep -E '^(BOX|DATE|GATE|PASS|FAIL|UNTESTED) ' "$cpu"
+    grep -E '^(BOX|DATE|GATE|PASS|FAIL|KNOWN-GAP|UNTESTED) ' "$cpu"
     grep -q '^ROUND cpu DONE' "$cpu" || grep -q '^FAIL ' "$cpu" || echo "FAIL rehearsal: it stopped before its last step"
     # shellcheck disable=SC2013  # step names are single words
     for s in $(sed -n 's/^steps="\(.*\)"$/\1/p' deploy/carry/rehearse_native.sh); do
@@ -134,6 +137,7 @@ cpu="$logs/$name.native-cpu.out"; plain="$logs/$name.native-plain.out"
   echo "SIMULATED the fusion engines are stand-ins (no step uses them); the plate, vehicle and OCR models are the real ones"
   while IFS= read -r item; do
     case "$item" in "GPU round cu12"*) r=cu12 ;; "GPU round cu13"*) r=cu13 ;; *) r="" ;; esac
+    case "$item" in "surprises"*) ! of_this_kit "$cpu" || ! grep -q '^SURPRISES DONE' "$cpu" || continue ;; esac
     g="$logs/$name.native-$r.out"
     if [ -n "$r" ] && of_this_kit "$g"; then
       if grep -q "^ROUND $r DONE" "$g"; then echo "PASS gpu-$r on box $(sed -n 's/^BOX //p' "$g" | head -1)"
