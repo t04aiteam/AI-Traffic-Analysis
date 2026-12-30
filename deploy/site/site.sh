@@ -88,7 +88,7 @@ sudo_is_wrong() {  # sets PROBLEM
     PROBLEM="this kit's folder belongs to root, and the API runs as user $user, who has to run the kit. As $user, without sudo: $(copy_command "$(sed -n "s/^$user:.*:\(\/[^:]*\):[^:]*\$/\1/p" /etc/passwd | head -1)")"
     return 0
   fi
-  for p in logs backups reports .lock .lockdir; do
+  for p in logs backups reports .lock .lockdir not-tested; do
     [ ! -L "$KIT/$p" ] || { PROBLEM="$KIT/$p is a link, and root must not write through it. Delete the link and run this again"; return 0; }
   done
   [ -z "${CONTAINER:-}" ] || return 1
@@ -451,15 +451,6 @@ adopt_docker_backup() {
 
 latest_backup() {  # newest backup that finished (COMPLETE); a backup cut off by a full disk is skipped
   local d last=""; for d in "$KIT"/backups/*/; do [ -f "${d}COMPLETE" ] && last="${d%/}"; done; printf '%s' "$last"
-}
-other_copies() {  # after "no backup found": the copies of this same kit next to it that hold one of this API. Never another kit
-  local c k last="$KIT"
-  for c in "$KIT"/../*/backups/*/COMPLETE "$KIT"/../../*/kit/backups/*/COMPLETE; do
-    [ -f "$c" ] && [ "$(cat "${c%/*}/container_id" 2>/dev/null)" = "$INSTALL_OWNER_ID" ] || continue
-    k="$(cd "${c%/*}/../.." && pwd)"
-    [ "$k" != "$last" ] && [ "$(cat "$k/SHA256SUMS" 2>/dev/null)" = "$(cat "$KIT/SHA256SUMS")" ] || continue
-    last="$k"; printf "\n    This copy of the kit has one: bash '%s' rollback" "$k/$([ -f "$k/run.sh" ] && echo run.sh || echo site.sh)"
-  done
 }
 wait_if_running() {  # what an update that is not finished shows is not final, so nothing is said about it
   lock_held || return 0
@@ -840,7 +831,7 @@ smoke() {  # like plate_read, without 4 and 5: an error item gets two more tries
 read_test_image() {  # a busy card says nothing about the code, so it is no failure
   smoke; case $? in
     0) ok "test image read OK" ;;
-    3) NOT_TESTED=1; { : > "$UNTESTED"; } 2>/dev/null; say "  [WARN] the GPU stayed busy, so the test image was not read" ;;
+    3) NOT_TESTED=1; rm -f "$UNTESTED"; ( set -C; : > "$UNTESTED" ) 2>/dev/null; say "  [WARN] the GPU stayed busy, so the test image was not read" ;;
     *) return 1 ;;
   esac
 }
@@ -1815,7 +1806,7 @@ if [ "$MODE" = rollback ]; then
   need_api
   B="$(latest_backup)"
   for M in "$KIT"/backups/*/IN_PROGRESS; do [ -f "$M" ] && B="${M%/IN_PROGRESS}"; done
-  [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups$(other_copies)"
+  [ -n "$B" ] && [ -f "$B/code/main.py" ] || die "no backup found in $KIT/backups. If another copy of this same kit did the update, the backup is in that folder: run the rollback there. Do not run an older kit"
   [ "$(cat "$B/container")" = "$INSTALL_OWNER" ] || die "backup $B is for $(cat "$B/container"), not $INSTALL_OWNER"
   if [ -f "$B/container_id" ] && [ "$(cat "$B/container_id")" != "$INSTALL_OWNER_ID" ]; then die "$CONTAINER_NAME was re-created after backup $B was taken; restoring it would put stale code into the new container"; fi
   say "  restoring $B: $(code_in "$B")"

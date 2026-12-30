@@ -413,8 +413,8 @@ def test_sudo_follows_no_planted_link_and_trusts_no_program_on_the_port(sudo_hos
     theirs = tmp_path / "root-only"
     theirs.mkdir(mode=0o700)
     (theirs / "secret").write_text("x")
-    for name in ("logs", "backups", ".lock"):
-        (kit / name).symlink_to(theirs / "secret" if name == ".lock" else theirs)
+    for name in ("logs", "backups", ".lock", "not-tested"):
+        (kit / name).symlink_to(theirs / "secret" if name in (".lock", "not-tested") else theirs)
         os.chown(kit / name, 1000, 1000, follow_symlinks=False)
     other = subprocess.Popen(
         ["python3", "-m", "http.server", "18999", "--bind", "127.0.0.1"], user=1001, group=1001, extra_groups=[],
@@ -422,7 +422,7 @@ def test_sudo_follows_no_planted_link_and_trusts_no_program_on_the_port(sudo_hos
     )
     try:
         time.sleep(2)
-        for name in ("logs", "backups", ".lock", ""):
+        for name in ("logs", "backups", ".lock", "not-tested", ""):
             r = run("check")
             assert r.returncode == 1 and (f"{name} is a link" if name else "without sudo") in r.stdout, r.stdout + r.stderr
             if name:
@@ -1049,22 +1049,28 @@ def test_an_update_that_was_never_tested_is_named_until_a_read_works(busy_host: 
     assert "NOT TESTED" not in _run(busy_host, "status")[1] + _run(busy_host, "check")[1]
 
 
-def test_undo_from_a_second_copy_of_the_kit_names_the_copy_with_the_backup(host: Host, tmp_path: pathlib.Path):
-    first, second, older = (tmp_path / name / "kit" for name in ("carry", "carry-2", "older-carry"))
+def test_undo_from_a_second_copy_of_the_kit_says_where_the_backup_can_be(host: Host, tmp_path: pathlib.Path):
+    first, second = (tmp_path / name / "kit" for name in ("carry", "carry-2"))
     shutil.copytree(host.kit, first)
     host.kit = first
     assert host.site("apply")[0] == 0
-    shutil.copytree(first, second, ignore=shutil.ignore_patterns("logs", "backups", ".lock"))
-    shutil.copytree(first, older)
-    with (older / "SHA256SUMS").open("a") as f:
-        f.write("another kit\n")
     host.kit = second
+    shutil.copytree(first, second, ignore=shutil.ignore_patterns("logs", "backups", ".lock"))
     pids = host.pids()
     rc, out = _run(host, "rollback")
-    assert rc == 1 and host.pids() == pids and str(older) not in out, out
-    (command,) = re.findall(r"bash '\S+' rollback", out)
-    r = subprocess.run(["bash", "-c", command], env={k: v for k, v in host.env.items() if k != "SITE_DETACHED"}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=100)
-    assert (r.returncode, host.code()) == (0, "old"), r.stdout
+    assert rc == 1 and host.pids() == pids and "another copy of this same kit did the update" in out, out
+    assert str(first) not in out, out  # another folder is no place to send the operator to by command
+    host.kit = first
+    assert host.site("rollback")[0] == 0 and host.code() == "old"
+
+
+def test_the_not_tested_mark_never_writes_through_a_link(busy_host: BusyHost, tmp_path: pathlib.Path):
+    (tmp_path / "other").write_text("x")
+    mark = busy_host.kit / "not-tested"
+    mark.symlink_to(tmp_path / "other")
+    busy_host.busy(-1)
+    assert ">>> NOT TESTED WITH AN IMAGE" in busy_host.site("apply")[1]
+    assert (tmp_path / "other").read_text() == "x" and mark.is_file() and not mark.is_symlink()
 
 
 def test_the_start_at_boot_waits_until_a_cut_off_update_is_finished(host: Host, cron: pathlib.Path):
