@@ -340,3 +340,49 @@ def _stays_out(h: GpuHost, tmp_path: pathlib.Path) -> None:
     assert (rc, h.code()) == (0, "new") and ">>> DONE" in log, log
     assert ">>> GPU PACKAGE NOT INSTALLED" in log and h.snapshot() == before, log
     assert not list(tmp_path.rglob("pwned*")), log
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="plays sudo: needs root")
+def test_after_a_sudo_run_the_apis_user_can_run_the_kit(tmp_path: pathlib.Path):
+    """Run as root (in Docker with --cap-add SYS_PTRACE): the API and its kit are user 1000's, and sudo comes first.
+
+    Args:
+        tmp_path: pytest temp dir.
+    """
+    tmp_path.chmod(0o755)
+    for p in tmp_path.parents:
+        if str(p).startswith("/tmp/"):
+            p.chmod(0o755)
+    here = pathlib.Path(__file__).parent
+    serve = (
+        "import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import test_site_kit_native as n\n"
+        "h = n.Host(pathlib.Path(sys.argv[2]), '30A12345')\n"
+        "pathlib.Path(sys.argv[2], 'port').write_text(str(h.port)); time.sleep(600)\n"
+    )
+    home = tmp_path / "home"
+    home.mkdir()
+    os.chown(home, 1000, 1000)
+    user = {"user": 1000, "group": 1000, "extra_groups": []}
+    env = {**os.environ, "HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"}
+    keeper = subprocess.Popen([shutil.which("python3"), "-c", serve, here, home], env=env, start_new_session=True, **user)
+    try:
+        deadline = time.time() + 30
+        while not (home / "port").exists():
+            assert time.time() < deadline
+            time.sleep(0.2)
+        env.update(PORT=(home / "port").read_text(), PYTHONPATH=str(home / "stubs"), SITE_HEALTH_WAIT="20")
+        kit = str(home / "kit" / "site.sh")
+        for mode in ("check", "apply", "rollback"):
+            r = subprocess.run(["bash", kit, mode], env=env, capture_output=True, text=True, timeout=100, stdin=subprocess.DEVNULL)
+            assert r.returncode == 1 and "Re-run as that user: sudo -u" in r.stdout, r.stdout + r.stderr
+            time.sleep(1)
+        for mode in ("check", "apply", "rollback"):
+            r = subprocess.run(
+                ["bash", kit, mode], env=env, capture_output=True, text=True, timeout=200, stdin=subprocess.DEVNULL, **user
+            )
+            assert r.returncode == 0, r.stdout + r.stderr
+        assert not [p for p in (home / "kit").rglob("*") if p.lstat().st_uid != 1000]
+    finally:
+        os.killpg(keeper.pid, signal.SIGKILL)
+        subprocess.run(["pkill", "-9", "-u", "1000", "-f", "main.py"])
+        keeper.wait()

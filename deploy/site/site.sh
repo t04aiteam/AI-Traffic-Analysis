@@ -33,6 +33,14 @@ mkdir -p "$KIT/logs" "$KIT/backups" 2>/dev/null
 for p in "$KIT/logs" "$KIT/backups" "$KIT/.lock"; do  # an earlier `sudo` run leaves these owned by root
   [ ! -e "$p" ] || [ -w "$p" ] || { echo ">>> STOPPED: $p belongs to another user (an earlier run used sudo). Run it the same way: sudo $ME $MODE . Nothing was changed."; exit 1; }
 done
+hand_back() {  # a plain program is updated as its own user, so what a sudo run leaves in the kit has to be that user's
+  local p; [ "$(id -u)" = 0 ] && [ "${INSTALL_KIND:-none}" != docker ] || return 0
+  : >> "$KIT/.lock"
+  for p in logs backups reports .lock; do
+    [ -e "$KIT/$p" ] || continue
+    if [ -n "${APP_UID:-}" ]; then chown -hR "$APP_UID" "$KIT/$p"; else chown -hR --reference="$KIT/site.sh" "$KIT/$p"; fi
+  done 2>/dev/null
+}
 LOG="$KIT/logs/$MODE-$TS.log"
 RC="$KIT/logs/$MODE-$TS.rc"
 
@@ -48,7 +56,7 @@ if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-
   exit "$(cat "$RC")"
 fi
 if [ -n "${SITE_DETACHED:-}" ]; then
-  trap 'echo $? > "$RC"' EXIT
+  trap 'echo $? > "$RC"; hand_back' EXIT
   exec >>"$LOG" 2>&1
   exec 9>"$KIT/.lock"
   busy() { printf '\n>>> STOPPED: another apply/rollback from this kit is still running%s\n>>> Nothing was changed by this step. Log: %s\n' "${1:-}" "$LOG"; exit 1; }
@@ -60,9 +68,10 @@ if [ -n "${SITE_DETACHED:-}" ]; then
       [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && { [ ! -r "$proc" ] || grep -q 'site\.sh' <<<"$(tr '\0' ' ' < "$proc")"; } && busy " (if none is, delete the folder $KIT/.lockdir and run again)"
     fi
     echo $$ > "$KIT/.lockdir/pid"
-    trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"' EXIT
+    trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"; hand_back' EXIT
   fi
 else
+  trap hand_back EXIT
   exec > >(tee -a "$LOG") 2>&1
 fi
 
