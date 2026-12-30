@@ -342,47 +342,94 @@ def _stays_out(h: GpuHost, tmp_path: pathlib.Path) -> None:
     assert not list(tmp_path.rglob("pwned*")), log
 
 
-@pytest.mark.skipif(os.geteuid() != 0, reason="plays sudo: needs root")
-def test_after_a_sudo_run_the_apis_user_can_run_the_kit(tmp_path: pathlib.Path):
-    """Run as root (in Docker with --cap-add SYS_PTRACE): the API and its kit are user 1000's, and sudo comes first.
+RUN_SH = pathlib.Path(__file__).resolve().parents[1] / "deploy" / "carry" / "run.sh"
+SERVE = """import os, pathlib, sys, time
+sys.path.insert(0, sys.argv[1])
+import test_site_kit_native as n
+h = n.Host(pathlib.Path(sys.argv[2]), "30A12345")
+pathlib.Path(sys.argv[2], "port").write_text(str(h.port))
+time.sleep(600)
+"""
+USER = {"user": 1000, "group": 1000, "extra_groups": []}
+
+
+@pytest.fixture
+def sudo_host(tmp_path: pathlib.Path):
+    """An API and a carry kit of user 1000, for tests that run as root (in Docker with --cap-add SYS_PTRACE).
 
     Args:
         tmp_path: pytest temp dir.
+
+    Yields:
+        (kit folder, function that runs `kit/run.sh <mode>` with subprocess.run's user arguments).
     """
-    tmp_path.chmod(0o755)
-    for p in tmp_path.parents:
-        if str(p).startswith("/tmp/"):
-            p.chmod(0o755)
-    here = pathlib.Path(__file__).parent
-    serve = (
-        "import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import test_site_kit_native as n\n"
-        "h = n.Host(pathlib.Path(sys.argv[2]), '30A12345')\n"
-        "pathlib.Path(sys.argv[2], 'port').write_text(str(h.port)); time.sleep(600)\n"
-    )
+    if os.geteuid() != 0:
+        pytest.skip("plays sudo: needs root")
     home = tmp_path / "home"
     home.mkdir()
+    for p in (home, *(p for p in home.parents if str(p).startswith("/tmp/"))):
+        p.chmod(0o755)
     os.chown(home, 1000, 1000)
-    user = {"user": 1000, "group": 1000, "extra_groups": []}
     env = {**os.environ, "HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"}
-    keeper = subprocess.Popen([shutil.which("python3"), "-c", serve, here, home], env=env, start_new_session=True, **user)
+    keeper = subprocess.Popen(
+        [shutil.which("python3"), "-c", SERVE, pathlib.Path(__file__).parent, home], env=env, start_new_session=True, **USER
+    )
+    deadline = time.time() + 30
+    while not (home / "port").exists():
+        assert time.time() < deadline
+        time.sleep(0.2)
+    env.update(PORT=(home / "port").read_text(), PYTHONPATH=str(home / "stubs"), SITE_HEALTH_WAIT="20")
+    kit = home / "kit"
+    (kit / "run.sh").write_text(RUN_SH.read_text())
+    (kit / "backups").rmdir()
+
+    def run(mode: str, port: str = env["PORT"], **who: object) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["bash", kit / "run.sh", mode], env={**env, "PORT": port}, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=200, **who,
+        )
+
+    yield kit, run
+    os.killpg(keeper.pid, signal.SIGKILL)
+    subprocess.run(["pkill", "-9", "-u", "1000", "-f", "main.py"])
+    keeper.wait()
+
+
+def test_sudo_by_mistake_leaves_nothing_and_the_command_it_prints_works(sudo_host: tuple):
+    kit, run = sudo_host
+    before = sorted(kit.rglob("*"))
+    for mode in ("check", "apply", "rollback"):
+        r = run(mode)
+        assert r.returncode == 1 and f"Run it without sudo: bash {kit}/run.sh {mode}" in r.stdout, r.stdout + r.stderr
+    assert sorted(kit.rglob("*")) == before
+    for mode in ("check", "apply", "rollback"):
+        r = run(mode, **USER)
+        assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_sudo_follows_no_planted_link_and_trusts_no_program_on_the_port(sudo_host: tuple, tmp_path: pathlib.Path):
+    kit, run = sudo_host
+    theirs = tmp_path / "root-only"
+    theirs.mkdir(mode=0o700)
+    (theirs / "secret").write_text("x")
+    for name in ("logs", "backups", ".lock"):
+        (kit / name).symlink_to(theirs / "secret" if name == ".lock" else theirs)
+        os.chown(kit / name, 1000, 1000, follow_symlinks=False)
+    other = subprocess.Popen(
+        ["python3", "-m", "http.server", "18999", "--bind", "127.0.0.1"], user=1001, group=1001, extra_groups=[],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/",
+    )
     try:
-        deadline = time.time() + 30
-        while not (home / "port").exists():
-            assert time.time() < deadline
-            time.sleep(0.2)
-        env.update(PORT=(home / "port").read_text(), PYTHONPATH=str(home / "stubs"), SITE_HEALTH_WAIT="20")
-        kit = str(home / "kit" / "site.sh")
-        for mode in ("check", "apply", "rollback"):
-            r = subprocess.run(["bash", kit, mode], env=env, capture_output=True, text=True, timeout=100, stdin=subprocess.DEVNULL)
-            assert r.returncode == 1 and "Re-run as that user: sudo -u" in r.stdout, r.stdout + r.stderr
-            time.sleep(1)
-        for mode in ("check", "apply", "rollback"):
-            r = subprocess.run(
-                ["bash", kit, mode], env=env, capture_output=True, text=True, timeout=200, stdin=subprocess.DEVNULL, **user
-            )
-            assert r.returncode == 0, r.stdout + r.stderr
-        assert not [p for p in (home / "kit").rglob("*") if p.lstat().st_uid != 1000]
+        time.sleep(2)
+        for name in ("logs", "backups", ".lock", ""):
+            r = run("check")
+            assert r.returncode == 1 and (f"{name} is a link" if name else "without sudo") in r.stdout, r.stdout + r.stderr
+            if name:
+                (kit / name).unlink()
+        r = run("apply", port="18999")
+        assert r.returncode == 1 and "runs as user 1001, and this kit belongs to" in r.stdout, r.stdout + r.stderr
     finally:
-        os.killpg(keeper.pid, signal.SIGKILL)
-        subprocess.run(["pkill", "-9", "-u", "1000", "-f", "main.py"])
-        keeper.wait()
+        other.kill()
+        other.wait()
+    assert [(p.name, p.stat().st_uid) for p in theirs.iterdir()] == [("secret", 0)]
+    assert theirs.stat().st_uid == 0 and (theirs / "secret").read_text() == "x"

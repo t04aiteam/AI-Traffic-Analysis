@@ -28,19 +28,63 @@ PORT="${PORT:-7862}"
 HEALTH_WAIT="${SITE_HEALTH_WAIT:-300}"  # seconds to wait for /health after a restart
 SMOKE_WAIT="${SITE_SMOKE_WAIT:-300}"    # seconds the test read waits for a busy GPU
 TS="${SITE_TS:-$(date +%Y%m%d-%H%M%S)}"
+port_owners() {  # names of containers whose HOST side binds $PORT (`docker ps --filter publish=` matches the container side); $1=-a adds stopped ones
+  local id name
+  docker ps ${1:-} --format '{{.ID}} {{.Names}}' 2>/dev/null | while read -r id name; do
+    grep -qx "$PORT" <<<"$(docker inspect --type container -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$id" 2>/dev/null | tr ' ' '\n')" && printf '%s\n' "$name"
+  done
+  return 0
+}
+
+listen_inodes() {
+  local f hex loc st inode
+  hex="$(printf '%04X' "$PORT")"
+  for f in /proc/net/tcp /proc/net/tcp6; do
+    [ -r "$f" ] || continue
+    while read -r _ loc _ st _ _ _ _ _ inode _; do
+      if [ "$st" = 0A ] && [ "${loc##*:}" = "$hex" ]; then printf '%s\n' "$inode"; fi
+    done < "$f"
+  done
+}
+port_busy() { [ -n "$(listen_inodes)" ]; }
+
+listen_pids() {
+  local inodes p fd l i
+  inodes="$(listen_inodes)"
+  [ -n "$inodes" ] || return 0
+  for p in /proc/[0-9]*; do
+    for fd in "$p"/fd/*; do
+      l="$(readlink "$fd" 2>/dev/null)" || continue
+      case "$l" in socket:\[*\]) for i in $inodes; do [ "$l" = "socket:[$i]" ] && { printf '%s\n' "${p#/proc/}"; break 2; }; done ;; esac
+    done
+  done
+}
+# As root in a kit of another user, every file made here would lock that user out, who is the one that can update a
+# plain program. So this comes before the first write; kit/run.sh asks for it alone (`sudo-check`) for the same reason.
+sudo_is_wrong() {  # sets PROBLEM
+  [ "$(id -u)" = 0 ] && [ ! -O "$KIT/site.sh" ] || return 1
+  local pid p
+  for p in logs backups reports .lock .lockdir; do
+    [ ! -L "$KIT/$p" ] || { PROBLEM="$KIT/$p is a link, and root must not write through it. Delete the link and run this again"; return 0; }
+  done
+  [ -z "${CONTAINER:-}" ] || return 1
+  [ ! -e "$KIT/logs" ] || [ ! -O "$KIT/logs" ] || return 1  # sudo was right before
+  if command -v docker >/dev/null && [ -n "$(port_owners -a)" ]; then return 1; fi
+  pid="$(listen_pids | head -1)"
+  PROBLEM="the API is not in Docker, so this kit must not run as root. Run it without sudo: $ME $MODE"
+  [ -n "$pid" ] || return 0
+  [ ! -O "/proc/$pid" ] || return 1  # root runs the API
+  [ "$(ls -nd "/proc/$pid" | awk '{ print $3 }')" = "$(ls -n "$KIT/site.sh" | awk '{ print $3 }')" ] \
+    || PROBLEM="the program on port $PORT runs as user $(ls -ld "/proc/$pid" | awk '{ print $3 }'), and this kit belongs to $(ls -l "$KIT/site.sh" | awk '{ print $3 }'). Copy the kit's folder to the home of the API's user, log in as that user and run it there without sudo"
+}
+[ "$MODE" != sudo-check ] || { MODE="${2:-plan}"; ONLY_CHECK=1; }
+if sudo_is_wrong; then echo ">>> STOPPED: $PROBLEM"; echo ">>> Nothing was changed."; exit 1; fi
+[ -z "${ONLY_CHECK:-}" ] || exit 0
 mkdir -p "$KIT/logs" "$KIT/backups" 2>/dev/null
 [ ! -O "$KIT/backups" ] || chmod go-w "$KIT/backups" 2>/dev/null  # start records live here, and c09 has umask 002
 for p in "$KIT/logs" "$KIT/backups" "$KIT/.lock"; do  # an earlier `sudo` run leaves these owned by root
   [ ! -e "$p" ] || [ -w "$p" ] || { echo ">>> STOPPED: $p belongs to another user (an earlier run used sudo). Run it the same way: sudo $ME $MODE . Nothing was changed."; exit 1; }
 done
-hand_back() {  # a plain program is updated as its own user, so what a sudo run leaves in the kit has to be that user's
-  local p; [ "$(id -u)" = 0 ] && [ "${INSTALL_KIND:-none}" != docker ] || return 0
-  : >> "$KIT/.lock"
-  for p in logs backups reports .lock; do
-    [ -e "$KIT/$p" ] || continue
-    if [ -n "${APP_UID:-}" ]; then chown -hR "$APP_UID" "$KIT/$p"; else chown -hR --reference="$KIT/site.sh" "$KIT/$p"; fi
-  done 2>/dev/null
-}
 LOG="$KIT/logs/$MODE-$TS.log"
 RC="$KIT/logs/$MODE-$TS.rc"
 
@@ -56,7 +100,7 @@ if { [ "$MODE" = apply ] || [ "$MODE" = rollback ]; } && [ -z "${SITE_DETACHED:-
   exit "$(cat "$RC")"
 fi
 if [ -n "${SITE_DETACHED:-}" ]; then
-  trap 'echo $? > "$RC"; hand_back' EXIT
+  trap 'echo $? > "$RC"' EXIT
   exec >>"$LOG" 2>&1
   exec 9>"$KIT/.lock"
   busy() { printf '\n>>> STOPPED: another apply/rollback from this kit is still running%s\n>>> Nothing was changed by this step. Log: %s\n' "${1:-}" "$LOG"; exit 1; }
@@ -68,10 +112,9 @@ if [ -n "${SITE_DETACHED:-}" ]; then
       [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && { [ ! -r "$proc" ] || grep -q 'site\.sh' <<<"$(tr '\0' ' ' < "$proc")"; } && busy " (if none is, delete the folder $KIT/.lockdir and run again)"
     fi
     echo $$ > "$KIT/.lockdir/pid"
-    trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"; hand_back' EXIT
+    trap 'rc=$?; rm -rf "$KIT/.lockdir"; echo $rc > "$RC"' EXIT
   fi
 else
-  trap hand_back EXIT
   exec > >(tee -a "$LOG") 2>&1
 fi
 
@@ -184,13 +227,6 @@ find_docker_python() {
   PROBLEM="cannot find the python that runs the API inside container $CONTAINER_NAME (tried: $argv0, .venv, python3, python)"; return 1
 }
 
-port_owners() {  # names of containers whose HOST side binds $PORT (`docker ps --filter publish=` matches the container side); $1=-a adds stopped ones
-  local id name
-  docker ps ${1:-} --format '{{.ID}} {{.Names}}' 2>/dev/null | while read -r id name; do
-    grep -qx "$PORT" <<<"$(docker inspect --type container -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' "$id" 2>/dev/null | tr ' ' '\n')" && printf '%s\n' "$name"
-  done
-  return 0
-}
 find_docker() {
   if [ -n "${CONTAINER:-}" ]; then CONTAINER_NAME="$CONTAINER"; else
     local names n; names="$(port_owners)"
@@ -213,30 +249,6 @@ find_docker() {
   fi
   INNER_PORT="${INNER_PORT:-7862}"
   return 0
-}
-
-listen_inodes() {
-  local f hex loc st inode
-  hex="$(printf '%04X' "$PORT")"
-  for f in /proc/net/tcp /proc/net/tcp6; do
-    [ -r "$f" ] || continue
-    while read -r _ loc _ st _ _ _ _ _ inode _; do
-      if [ "$st" = 0A ] && [ "${loc##*:}" = "$hex" ]; then printf '%s\n' "$inode"; fi
-    done < "$f"
-  done
-}
-port_busy() { [ -n "$(listen_inodes)" ]; }
-
-listen_pids() {
-  local inodes p fd l i
-  inodes="$(listen_inodes)"
-  [ -n "$inodes" ] || return 0
-  for p in /proc/[0-9]*; do
-    for fd in "$p"/fd/*; do
-      l="$(readlink "$fd" 2>/dev/null)" || continue
-      case "$l" in socket:\[*\]) for i in $inodes; do [ "$l" = "socket:[$i]" ] && { printf '%s\n' "${p#/proc/}"; break 2; }; done ;; esac
-    done
-  done
 }
 
 unit_prop() {  # $1 unit, $2 Restart|enabled; works without a D-Bus session (reads the unit files)

@@ -17,6 +17,8 @@ case "$CMD" in
 esac
 export SITE_ME="bash $0"
 
+if [ "$(id -u)" = 0 ]; then bash "$KITDIR/site.sh" sudo-check "$CMD" || exit 1; fi
+
 TS="$(date +%Y%m%d-%H%M%S)"
 HOST="$(hostname 2>/dev/null || uname -n)"
 mkdir -p "$KITDIR/logs"
