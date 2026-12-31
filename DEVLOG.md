@@ -20,6 +20,16 @@
 
 ## Log
 
+### 2026-12-31 · PaddleOCR on a GPU server whose Paddle is the CPU build [in progress]
+- **Goal:** the update reads plates on a server with a GPU and the packages of `uv.lock`. The kit of 620424e did not (box 222, GPU round cu12): `/predict/plates/auto` failed and the kit put the old code back
+- **Cause:** since d600839 the service asked Paddle for `gpu:N` whenever torch saw CUDA. `paddlepaddle` in the lock is the CPU build. paddlex 3.7.1 then switches to the CPU and sets `run_mode` to its CPU default, oneDNN, over our `enable_mkldnn=False`; PP-OCRv6 crashes in oneDNN. With `device="cpu"` paddleocr sets `run_mode=paddle` and paddlex calls `disable_mkldnn()`
+- **Fix:** `gpu:N` only when Paddle has CUDA and sees that GPU, else `cpu` and one warning in the log. A PaddleOCR on the CPU takes no GPU lock and is not refused when the card is full. This is decided at load, so startup does not import paddle for it
+- **Why the rehearsal passed:** the Mac has no CUDA, so torch said no and the service asked for `cpu`. New step `cpu-paddle-on-a-gpu-server`: torch is told to say yes; packages, model and read are real
+- **Same mistake elsewhere:** none in the API. YOLO, DeepSORT and Real-ESRGAN are torch itself; fast-plate-ocr checks its own session; `release_gpu_caches` asks Paddle
+- **Result (Mac, x86_64 translated, no card):** the kit of 620424e fails at the new step with the same `ConvertPirAttribute2RuntimeAttribute` error as on box 222. The kit of dacd7fd passes all 12 steps; PaddleOCR reads `30A12345` there
+- **Not proven:** a read on a real card, and `paddlepaddle-gpu` with the new check (stand-ins only)
+- **Next:** merge, build the kit, rehearse it, and run the GPU round on a real card again
+
 ### 2026-12-31 · Site kit: the 5 low findings of the second attack round fixed [in progress]
 - **Goal:** the last build before the visit to C09-SVR-AI-03 has no known finding left. There is no third attack round, so each fix is small
 - **API hung on arrival:** the plan offers `start RESTART=1` first and recommends it, then names the kit's own command for the update. It recommended nothing before. The carry READMEs say to do step 3 again after `>>> STARTED`
