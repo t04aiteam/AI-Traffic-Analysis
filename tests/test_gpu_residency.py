@@ -27,7 +27,7 @@ class _Rec:
         self.paddle_fails = 0
 
     def modules(self) -> dict:
-        """Fake paddleocr / fast_plate_ocr modules.
+        """Fake paddleocr / fast_plate_ocr modules, and a Paddle that sees two GPUs.
 
         Returns:
             Module name to fake module, for sys.modules.
@@ -69,7 +69,10 @@ class _Rec:
                 run=lambda img, return_confidence: [], model=session
             )
 
+        cuda = types.SimpleNamespace(device_count=lambda: 2, empty_cache=lambda: None)
+        device = types.SimpleNamespace(is_compiled_with_cuda=lambda: True, cuda=cuda)
         return {
+            "paddle": types.SimpleNamespace(device=device),
             "paddleocr": types.SimpleNamespace(PaddleOCR=paddle),
             "fast_plate_ocr": types.SimpleNamespace(LicensePlateRecognizer=fpo),
         }

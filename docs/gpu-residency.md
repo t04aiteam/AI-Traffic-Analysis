@@ -45,8 +45,14 @@ runs (`fpo_device`, `fpo_cpu_fallback`).
 | `FPO_DEVICE` | `auto` (fast-plate-ocr on the same device as the rest) | `auto`; `cpu` keeps it off the GPU |
 
 `cuda:N` now reaches every backend: YOLO uses `.to()`, fast-plate-ocr uses the ORT
-`CUDAExecutionProvider` with `device_id: N`, and Paddle uses `device="gpu:N"`. Before this change,
+`CUDAExecutionProvider` with `device_id: N`, and Paddle uses `device="gpu:N"` when it can. Before this change,
 fast-plate-ocr and Paddle always ran on GPU 0.
+
+PaddleOCR runs on the GPU only when Paddle itself sees that GPU. `uv.lock` installs `paddlepaddle`, the CPU
+build, so after `uv sync` PaddleOCR runs on the CPU of a GPU server: it takes no GPU lock, needs no free GPU
+memory, and the log says `PaddleOCR runs on the CPU` once per process. `paddlepaddle-gpu` puts it on the GPU.
+Never pass `gpu:N` to a Paddle without CUDA: paddlex 3.7.1 switches to the CPU and turns oneDNN on in spite of
+`enable_mkldnn=False` (`setdefault_by_model_name` in its `pp_option.py`), and PP-OCRv6 crashes in oneDNN.
 
 fast-plate-ocr needs the CUDA build of ONNX Runtime. `onnxruntime` and `onnxruntime-gpu` install the
 same Python package, so an environment gets exactly one: `onnxruntime-gpu` on Linux x86_64,

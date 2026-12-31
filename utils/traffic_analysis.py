@@ -1,4 +1,6 @@
+from contextlib import nullcontext
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Callable, Dict, List, Optional, Union
 import logging
 import os
@@ -136,12 +138,12 @@ class TrafficAnalysisService:
         self._dual_fpo = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in FPO_NAMES
-            else self._slot("dual_fpo", self._build_fpo, on_gpu=self._fpo_wants_cuda)
+            else self._slot("dual_fpo", self._build_fpo, on_gpu=lambda: self._fpo_wants_cuda)
         )
         self._dual_ppocr = (
             getattr(self, "ocr", None)
             if self.ocr_engine_name in PPV6_NAMES
-            else self._slot("dual_ppocr", self._build_ppv6)
+            else self._slot("dual_ppocr", self._build_ppv6, on_gpu=self._paddle_on_gpu)
         )
 
         self.tracker_kind: TrackerKind = getattr(self.opts, "tracker", TrackerKind.SORT)
@@ -222,14 +224,18 @@ class TrafficAnalysisService:
         return detector
 
     def _slot(
-        self, name: str, factory: Callable[[], object], on_gpu: bool = True
+        self,
+        name: str,
+        factory: Callable[[], object],
+        on_gpu: Callable[[], bool] = lambda: True,
     ) -> IdleModel:
         """Model slot with this service's idle timeout and GPU admission.
 
         Args:
             name: slot name; needs an entry in gpu_admission.NEED_MIB.
             factory: builds the model on first use.
-            on_gpu: False when the model stays on the CPU of a GPU server: no admission.
+            on_gpu: asked at each load; False when the model stays on the CPU of a GPU
+                server: no admission.
 
         Returns:
             An empty slot.
@@ -240,11 +246,12 @@ class TrafficAnalysisService:
         """
         if name not in NEED_MIB:
             raise ValueError(f"model slot {name} has no entry in gpu_admission.NEED_MIB")
+        gate = getattr(self, "_gpu_admit", None)
         return IdleModel(
             name,
             factory,
             getattr(self, "_idle_s", None),
-            admit=getattr(self, "_gpu_admit", None) if on_gpu else None,
+            admit=lambda slot: gate(slot) if gate and on_gpu() else nullcontext(),
         )
 
     def _create_vehicle_detector(self, weight_path: str) -> IdleModel:
@@ -372,13 +379,31 @@ class TrafficAnalysisService:
             )
         return recognizer
 
+    @cached_property
     def _paddle_device(self) -> str:
-        """Paddle device string for the configured device.
+        """Where PaddleOCR runs: `gpu:N` only when Paddle itself can use that GPU, else `cpu`.
 
-        Returns:
-            `gpu:N` or `cpu`.
+        torch seeing a GPU says nothing about Paddle: uv.lock installs its CPU build. Asked
+        for a GPU it does not have, paddlex switches to the CPU and to oneDNN, whatever
+        enable_mkldnn says, and PP-OCRv6 crashes there. Imports paddle, so ask at load time.
         """
-        return f"gpu:{self._cuda_index()}" if self._is_cuda else "cpu"
+        if not self._is_cuda:
+            return "cpu"
+        import paddle
+
+        index = self._cuda_index()
+        built = paddle.device.is_compiled_with_cuda()
+        if built and index < paddle.device.cuda.device_count():
+            return f"gpu:{index}"
+        log.warning(
+            "PaddleOCR runs on the CPU although the service uses cuda:%d: %s",
+            index,
+            "Paddle does not see that GPU" if built else "paddlepaddle is the CPU build",
+        )
+        return "cpu"
+
+    def _paddle_on_gpu(self) -> bool:
+        return self._paddle_device != "cpu"
 
     def _build_ppv6(self) -> object:
         """Load PP-OCRv6 medium det+rec.
@@ -398,7 +423,7 @@ class TrafficAnalysisService:
             use_doc_unwarping=False,
             use_textline_orientation=False,
             enable_mkldnn=False,  # oneDNN PIR path crashes on PP-OCRv6 (ConvertPirAttribute2RuntimeAttribute)
-            device=self._paddle_device(),
+            device=self._paddle_device,
             **PPOCR_DET_CAP,
         )
 
@@ -415,20 +440,20 @@ class TrafficAnalysisService:
             use_doc_unwarping=False,
             use_textline_orientation=False,
             enable_mkldnn=False,  # oneDNN PIR path crashes on PP-OCRv6 (ConvertPirAttribute2RuntimeAttribute)
-            device=self._paddle_device(),
+            device=self._paddle_device,
             **PPOCR_DET_CAP,
         )
 
     def _init_ocr_engine(self) -> None:
         engine = self.ocr_engine_name
         if engine == "paddle":
-            self.ocr = self._slot("ocr_paddle", self._build_paddle)
+            self.ocr = self._slot("ocr_paddle", self._build_paddle, on_gpu=self._paddle_on_gpu)
             self._ocr_predict = self._ocr_predict_paddle
         elif engine in FPO_NAMES:
-            self.ocr = self._slot("ocr_fpo", self._build_fpo, on_gpu=self._fpo_wants_cuda)
+            self.ocr = self._slot("ocr_fpo", self._build_fpo, on_gpu=lambda: self._fpo_wants_cuda)
             self._ocr_predict = self._ocr_predict_fpo
         elif engine in PPV6_NAMES:
-            self.ocr = self._slot("ocr_ppv6", self._build_ppv6)
+            self.ocr = self._slot("ocr_ppv6", self._build_ppv6, on_gpu=self._paddle_on_gpu)
             self._ocr_predict = self._ocr_predict_paddle
         elif engine == "none":
             self.ocr = None
