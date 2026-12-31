@@ -1,0 +1,36 @@
+KIT_ID 5771e092228d9e525781860b40ec539094887ee761e8e24ce8e74f15370ef7d8
+BOX Darwin-arm64
+DATE 2026-12-31
+GATE same as AI-03: ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+PASS check
+PASS install
+PASS gpu-trial-fails
+PASS cpu-paddle-on-a-gpu-server
+PASS health
+PASS probe-leaves-the-api-up
+PASS rollback
+PASS dropped-session
+PASS rerun
+PASS systemd-option
+PASS reboot
+PASS rollback-under-systemd
+PASS gap-2-api-down-on-arrival
+PASS gap-2-reboot-after-done
+PASS gap-2-reboot-in-the-middle-of-apply
+PASS gap-4-terminal-killed-in-plan-with-systemd-chosen
+PASS gap-6-sudo-once-then-the-normal-user
+PASS gap-8-start-takes-over-120-s
+PASS gap-9-api-started-by-cron
+PASS gap-10-apply-killed-while-the-api-is-stopped
+PASS gap-13-rollback-while-the-service-crashes
+PASS disk-full
+SIMULATED AI-03 is one container with systemd, SSH and no network; sudo asks for no password
+SIMULATED the fusion engines are stand-ins (no step uses them); the plate, vehicle and OCR models are the real ones
+PASS gpu-cu12 on box 222
+UNTESTED GPU round cu13 (CUDA 13 package on a real card): apply prints fpo_device
+UNTESTED which CUDA AI-03's own packages use: no log says; check prints it
+UNTESTED speed and peak memory of each model on the L40
+UNTESTED models leave the L40 after 60 idle seconds: bash kit/run.sh probe
+UNTESTED sudo asking for a password: the rehearsal's sudo asks for none
+UNTESTED GPU out of memory or lock file closed: tested with stand-ins only
+UNTESTED kit started from a USB stick; power cut seconds after the backup

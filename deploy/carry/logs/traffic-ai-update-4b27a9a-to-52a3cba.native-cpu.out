@@ -1,0 +1,1125 @@
+KIT_ID 5771e092228d9e525781860b40ec539094887ee761e8e24ce8e74f15370ef7d8
+BOX Darwin-arm64
+DATE 2026-12-31
+setup: Ubuntu 24.04.5 LTS, Python 3.12.3, user administrator (1000), umask 0002, round cpu, server systemd
+setup: 4b27a9a runs, pid 198, output in /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log (311 s)
+  check| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  check| == traffic-ai site kit: check  (2026-12-31 02:16:03)
+  check|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  check| 
+  check| == What I found
+  check|   [ OK ] the API runs as a plain program on this host: pid 198, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  check|     command: .venv/bin/python3 main.py
+  check|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  check|   [ OK ] kit files intact (checksums match, checked on host)
+  check|   running version: not installed by this kit before
+  check|   [ OK ] running code: 4b27a9a, which this update starts from
+  check|   [ OK ] API answers /health
+  check|   GPUs:
+  check|         nvidia-smi not available
+  check|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  check|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  check|   [ OK ] fast-plate-ocr imports
+  check|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  check|   Disk free for backups: overlay          33G   20G   13G  61% /
+  check|   [ OK ] disk space for the backup: 12972 MB free, needs about 20 MB
+  check|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  check|   Started at boot by crontab (@reboot):
+  check|     none for this user
+  check|   systemd services that look related:
+  check|     none
+  check|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  check|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  check| 
+  check| == Options
+  check|   1) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr, and run it as a systemd service: starts after a reboot and restarts after a crash (asks for your sudo password)   <- recommended
+  check|   2) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr, and start it after a reboot with a crontab @reboot line (no sudo; does not restart it after a crash)
+  check|   3) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr only (after a reboot it stays down until someone starts it)
+  check|   4) Do nothing now
+  check| 
+  check| >>> RECOMMENDED: 1, because the update is safe, and today nothing starts the API after a reboot.
+  check| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh   (then pick 1)
+  check| 
+  check| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-021603.tar.gz
+GATE same as AI-03: ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+PASS check
+  (335 s since the start)
+  install| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  install| 
+  install| == traffic-ai site kit: apply  (2026-12-31 02:16:28)
+  install|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  install|   [ OK ] API: pid 198 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  install|   [ OK ] kit files intact (checksums match, checked on host)
+  install|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  install|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  install|   [ OK ] fast-plate-ocr imports
+  install|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  install|   [ OK ] running code: 4b27a9a, which this update starts from
+  install|   [ OK ] API healthy before update
+  install|   [ OK ] disk space for the backup: 12804 MB free, needs about 20 MB
+  install|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-021627
+  install|   [ OK ] new code imports cleanly with the API's python
+  install|   [ OK ] every file the update writes is writable
+  install|   installing and restarting the API ...
+  install|   started again: pid 3622 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  install|   [ OK ] new version answers /health
+  install|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  install|   [ OK ] test image read OK
+  install|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  install|   trying the GPU package next to the running API ...
+  install|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  install|     [0;93m2026-12-31 02:17:49.451420519 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  install|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  install|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  install|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  install|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  install| 
+  install| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  install| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  install| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  install|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  install|     Do not delete, move or rename:
+  install|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  install|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  install| 
+  install| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-021627.tar.gz
+PASS install
+  (437 s since the start)
+>>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+PASS gpu-trial-fails
+  (453 s since the start)
+  cpu-paddle-on-a-gpu-server| [2026-12-31 02:18:35,855] [ WARNING] traffic_analysis.py:398 - PaddleOCR runs on the CPU although the service uses cuda:0: paddlepaddle is the CPU build
+  cpu-paddle-on-a-gpu-server| PaddleOCR read ('30A12345', 0.9997565746307373)
+PASS cpu-paddle-on-a-gpu-server
+  (488 s since the start)
+  health| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  health| == traffic-ai site kit: status  (2026-12-31 02:19:00)
+  health|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  health| 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  health| installed 2026-12-31 02:17:41 from /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit
+  health|   [ OK ] health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":4008,"api_pid":3622,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+  health| 
+  health| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-021900.tar.gz
+  /health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":4008,"api_pid":3622,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+PASS health
+  (508 s since the start)
+  probe-leaves-the-api-up| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  probe-leaves-the-api-up| == traffic-ai site kit: probe  (2026-12-31 02:19:21)
+  probe-leaves-the-api-up|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  probe-leaves-the-api-up| Probe failed: [Errno 2] No such file or directory: 'nvidia-smi'
+  probe-leaves-the-api-up|   [FAIL] probe reported failures (see above)
+  probe-leaves-the-api-up|   [ OK ] report: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/reports/probe-20261231-021921.json  (bring this file back)
+  probe-leaves-the-api-up|   GPU processes on the host (nvidia-smi):
+  probe-leaves-the-api-up|     nvidia-smi not available
+  probe-leaves-the-api-up| 
+  probe-leaves-the-api-up| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-021920.tar.gz
+  what the probe measures needs a GPU, see UNTESTED
+PASS probe-leaves-the-api-up
+  (535 s since the start)
+  rollback| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  rollback| 
+  rollback| == traffic-ai site kit: rollback  (2026-12-31 02:19:48)
+  rollback|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rollback|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-021627: 4b27a9a
+  rollback|   started again: pid 7526 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rollback|   [ OK ] old code is back and healthy: 4b27a9a
+  rollback|     Do not delete, move or rename:
+  rollback|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rollback|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rollback| 
+  rollback| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-021947.tar.gz
+PASS rollback
+  (578 s since the start)
+  the apply is at:   installing and restarting the API ...
+  the SSH session is cut
+  dropped-session| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  dropped-session| == traffic-ai site kit: status  (2026-12-31 02:21:52)
+  dropped-session|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  dropped-session| 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  dropped-session| installed 2026-12-31 02:21:38 from /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit
+  dropped-session|   [ OK ] health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":11420,"api_pid":11114,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+  dropped-session| 
+  dropped-session| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022151.tar.gz
+PASS dropped-session
+  (680 s since the start)
+  rerun| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  rerun| 
+  rerun| == traffic-ai site kit: rollback  (2026-12-31 02:22:12)
+  rerun|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022031: 4b27a9a
+  rerun|   started again: pid 13526 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] old code is back and healthy: 4b27a9a
+  rerun|     Do not delete, move or rename:
+  rerun|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rerun|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022212.tar.gz
+  the apply is at:   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022255
+  the apply is killed (kill -9)
+  rerun| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  rerun| 
+  rerun| == traffic-ai site kit: apply  (2026-12-31 02:23:13)
+  rerun|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun|   [ OK ] API: pid 13526 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  rerun|   [ OK ] kit files intact (checksums match, checked on host)
+  rerun|   [ OK ] disk space for the backup: 14615 MB free, needs about 20 MB
+  rerun|   a previous apply was interrupted (/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022255); restoring the code it backed up first
+  rerun|   started again: pid 16293 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] old code restored and healthy
+  rerun|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  rerun|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  rerun|   [ OK ] fast-plate-ocr imports
+  rerun|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  rerun|   [ OK ] running code: 4b27a9a, which this update starts from
+  rerun|   [ OK ] API healthy before update
+  rerun|   [ OK ] disk space for the backup: 14615 MB free, needs about 20 MB
+  rerun|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022312
+  rerun|   [ OK ] new code imports cleanly with the API's python
+  rerun|   [ OK ] every file the update writes is writable
+  rerun|   installing and restarting the API ...
+  rerun|   started again: pid 18183 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] new version answers /health
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  rerun|   [ OK ] test image read OK
+  rerun|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  rerun|   trying the GPU package next to the running API ...
+  rerun|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  rerun|     [0;93m2026-12-31 02:25:07.315949245 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  rerun|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  rerun|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  rerun|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  rerun|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  rerun| 
+  rerun| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  rerun| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  rerun|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  rerun|     Do not delete, move or rename:
+  rerun|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rerun|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022312.tar.gz
+  rerun| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  rerun| 
+  rerun| == traffic-ai site kit: apply  (2026-12-31 02:25:14)
+  rerun|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun|   [ OK ] API: pid 18183 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  rerun|   [ OK ] kit files intact (checksums match, checked on host)
+  rerun|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  rerun|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  rerun|   [ OK ] fast-plate-ocr imports
+  rerun|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  rerun| 
+  rerun|   this version is already running; only the GPU package is missing
+  rerun|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  rerun|   trying the GPU package next to the running API ...
+  rerun|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  rerun|     [0;93m2026-12-31 02:25:36.800014487 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  rerun|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  rerun|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  rerun|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  rerun|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  rerun| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  rerun| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  rerun|     Do not delete, move or rename:
+  rerun|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rerun|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022513.tar.gz
+PASS rerun
+  (910 s since the start)
+  systemd-option| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  systemd-option| 
+  systemd-option| == traffic-ai site kit: rollback  (2026-12-31 02:26:03)
+  systemd-option|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  systemd-option|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022312: 4b27a9a
+  systemd-option|   started again: pid 21033 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  systemd-option|   [ OK ] old code is back and healthy: 4b27a9a
+  systemd-option|     Do not delete, move or rename:
+  systemd-option|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  systemd-option|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  systemd-option| 
+  systemd-option| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022602.tar.gz
+  systemd-option|   started again: pid 23633 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  systemd-option|   [ OK ] new version answers /health
+  systemd-option|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  systemd-option|   [ OK ] test image read OK
+  systemd-option|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  systemd-option|   trying the GPU package next to the running API ...
+  systemd-option|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  systemd-option|     [0;93m2026-12-31 02:28:10.084594942 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  systemd-option|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  systemd-option|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  systemd-option|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  systemd-option|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  systemd-option| 
+  systemd-option| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  systemd-option| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  systemd-option| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  systemd-option| >>> START AT BOOT IS NOT SET UP YET: after a reboot the API stays down. The window you started this from does it next. If that window is gone, run: BOOT_HOW=systemd bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh boot
+  systemd-option|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  systemd-option|     Do not delete, move or rename:
+  systemd-option|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  systemd-option|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  systemd-option| == traffic-ai site kit: boot  (2026-12-31 02:28:13)
+  systemd-option|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  systemd-option|   installing /etc/systemd/system/traffic-ai-api.service; sudo may ask for your password
+  systemd-option| sudo: unable to resolve host C09-SVR-AI-03: Temporary failure in name resolution
+  systemd-option| sudo: unable to resolve host C09-SVR-AI-03: Temporary failure in name resolution
+  systemd-option|   systemd runs it now: pid 25859, service traffic-ai-api.service
+  systemd-option|   [ OK ] the API now runs as the systemd service traffic-ai-api.service: it starts after a reboot and restarts after a crash
+  systemd-option| 
+  systemd-option| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022639.tar.gz
+PASS systemd-option
+  (1099 s since the start)
+  up again without a login: pid 46 (before: 25859)
+PASS reboot
+  (1136 s since the start)
+  rollback-under-systemd| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  rollback-under-systemd| 
+  rollback-under-systemd| == traffic-ai site kit: rollback  (2026-12-31 02:29:49)
+  rollback-under-systemd|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rollback-under-systemd|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022650: 4b27a9a
+  rollback-under-systemd|   systemd started it again (traffic-ai-api.service): pid 1638
+  rollback-under-systemd|   [ OK ] old code is back and healthy: 4b27a9a
+  rollback-under-systemd|     Do not delete, move or rename:
+  rollback-under-systemd|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rollback-under-systemd|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rollback-under-systemd| 
+  rollback-under-systemd| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022949.tar.gz
+PASS rollback-under-systemd
+  (1174 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-api-down-on-arrival| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-api-down-on-arrival| == traffic-ai site kit: check  (2026-12-31 02:30:45)
+  gap-2-api-down-on-arrival|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-2-api-down-on-arrival| 
+  gap-2-api-down-on-arrival| == What I found
+  gap-2-api-down-on-arrival|   --- how the API runs here (read-only survey) ---
+  gap-2-api-down-on-arrival|   Programs listening on port 7862: 
+  gap-2-api-down-on-arrival|   Python API processes (main.py / uvicorn) outside Docker:
+  gap-2-api-down-on-arrival|     none
+  gap-2-api-down-on-arrival|   Started at boot by crontab (@reboot):
+  gap-2-api-down-on-arrival|     none for this user
+  gap-2-api-down-on-arrival|   systemd services that look related:
+  gap-2-api-down-on-arrival|     none
+  gap-2-api-down-on-arrival|   Docker: not installed
+  gap-2-api-down-on-arrival| 
+  gap-2-api-down-on-arrival| >>> STOPPED: the API is not running (nothing listens on port 7862). Nothing was changed.
+  gap-2-api-down-on-arrival|     To start it again as it last ran, from /mnt/data/nblong-t04/AI-Traffic-Analysis: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh start
+  gap-2-api-down-on-arrival|     Then run bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh again to go on.
+  gap-2-api-down-on-arrival| 
+  gap-2-api-down-on-arrival| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-023045.tar.gz
+  the kit says: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh start
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-2-api-down-on-arrival
+  (1224 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-reboot-after-done| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| == traffic-ai site kit: apply  (2026-12-31 02:31:34)
+  gap-2-reboot-after-done|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-2-reboot-after-done|   [ OK ] API: pid 7994 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  gap-2-reboot-after-done|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-2-reboot-after-done|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-2-reboot-after-done|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-2-reboot-after-done|   [ OK ] fast-plate-ocr imports
+  gap-2-reboot-after-done|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-2-reboot-after-done|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-2-reboot-after-done|   [ OK ] API healthy before update
+  gap-2-reboot-after-done|   [ OK ] disk space for the backup: 13569 MB free, needs about 20 MB
+  gap-2-reboot-after-done|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-023134
+  gap-2-reboot-after-done|   [ OK ] new code imports cleanly with the API's python
+  gap-2-reboot-after-done|   [ OK ] every file the update writes is writable
+  gap-2-reboot-after-done|   installing and restarting the API ...
+  gap-2-reboot-after-done|   started again: pid 9875 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-2-reboot-after-done|   [ OK ] new version answers /health
+  gap-2-reboot-after-done|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  gap-2-reboot-after-done|   [ OK ] test image read OK
+  gap-2-reboot-after-done|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  gap-2-reboot-after-done|   trying the GPU package next to the running API ...
+  gap-2-reboot-after-done|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  gap-2-reboot-after-done|     [0;93m2026-12-31 02:32:56.428172162 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  gap-2-reboot-after-done|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  gap-2-reboot-after-done|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-2-reboot-after-done|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-2-reboot-after-done|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-2-reboot-after-done| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  gap-2-reboot-after-done| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-2-reboot-after-done|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  gap-2-reboot-after-done|     Do not delete, move or rename:
+  gap-2-reboot-after-done|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  gap-2-reboot-after-done|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-023133.tar.gz
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-reboot-after-done| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-reboot-after-done| == traffic-ai site kit: check  (2026-12-31 02:35:05)
+  gap-2-reboot-after-done|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| == What I found
+  gap-2-reboot-after-done|   --- how the API runs here (read-only survey) ---
+  gap-2-reboot-after-done|   Programs listening on port 7862: 
+  gap-2-reboot-after-done|   Python API processes (main.py / uvicorn) outside Docker:
+  gap-2-reboot-after-done|     none
+  gap-2-reboot-after-done|   Started at boot by crontab (@reboot):
+  gap-2-reboot-after-done|     none for this user
+  gap-2-reboot-after-done|   systemd services that look related:
+  gap-2-reboot-after-done|     none
+  gap-2-reboot-after-done|   Docker: not installed
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| >>> STOPPED: the API is not running (nothing listens on port 7862). Nothing was changed.
+  gap-2-reboot-after-done|     To start it again as it last ran, from /mnt/data/nblong-t04/AI-Traffic-Analysis: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh start
+  gap-2-reboot-after-done|     Then run bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh again to go on.
+  gap-2-reboot-after-done|     To put back the code and packages from before the last update and start the API: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  gap-2-reboot-after-done| 
+  gap-2-reboot-after-done| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-023505.tar.gz
+  the kit says: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh start
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-2-reboot-after-done
+  (1500 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+  the apply is at:   installing and restarting the API ...
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-reboot-in-the-middle-of-apply| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-2-reboot-in-the-middle-of-apply| == traffic-ai site kit: check  (2026-12-31 02:37:40)
+  gap-2-reboot-in-the-middle-of-apply|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-2-reboot-in-the-middle-of-apply| 
+  gap-2-reboot-in-the-middle-of-apply| == What I found
+  gap-2-reboot-in-the-middle-of-apply|   --- how the API runs here (read-only survey) ---
+  gap-2-reboot-in-the-middle-of-apply|   Programs listening on port 7862: 
+  gap-2-reboot-in-the-middle-of-apply|   Python API processes (main.py / uvicorn) outside Docker:
+  gap-2-reboot-in-the-middle-of-apply|     none
+  gap-2-reboot-in-the-middle-of-apply|   Started at boot by crontab (@reboot):
+  gap-2-reboot-in-the-middle-of-apply|     none for this user
+  gap-2-reboot-in-the-middle-of-apply|   systemd services that look related:
+  gap-2-reboot-in-the-middle-of-apply|     none
+  gap-2-reboot-in-the-middle-of-apply|   Docker: not installed
+  gap-2-reboot-in-the-middle-of-apply| 
+  gap-2-reboot-in-the-middle-of-apply| >>> STOPPED: the API is not running (nothing listens on port 7862). Nothing was changed.
+  gap-2-reboot-in-the-middle-of-apply|     An update from this kit was cut off. To finish it: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh apply
+  gap-2-reboot-in-the-middle-of-apply|     To put back the code and packages from before the last update and start the API: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  gap-2-reboot-in-the-middle-of-apply| 
+  gap-2-reboot-in-the-middle-of-apply| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-023740.tar.gz
+  the kit says: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh apply
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-2-reboot-in-the-middle-of-apply
+  (1732 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+  the apply is at:   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-024020
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| == traffic-ai site kit: status  (2026-12-31 02:41:35)
+  gap-4-terminal-killed-in-plan-with-systemd-chosen|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| installed 2026-12-31 02:41:24 from /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| >>> START AT BOOT IS NOT SET UP YET: after a reboot the API stays down. Set it up with: BOOT_HOW=systemd bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh boot
+  gap-4-terminal-killed-in-plan-with-systemd-chosen|   [ OK ] health: {"status":"healthy","device":"cpu","models_loaded":true,"worker_pid":6984,"api_pid":6677,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cpu","fpo_cpu_fallback":false}
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| 
+  gap-4-terminal-killed-in-plan-with-systemd-chosen| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-024135.tar.gz
+  the kit says: BOOT_HOW=systemd bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh boot
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-4-terminal-killed-in-plan-with-systemd-chosen
+  (1888 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  with sudo| >>> STOPPED: no program and no container serves port 7862, so the API is down, and root must not start it. Run this without sudo: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh start
+  gap-6-sudo-once-then-the-normal-user| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-6-sudo-once-then-the-normal-user| == traffic-ai site kit: check  (2026-12-31 02:42:55)
+  gap-6-sudo-once-then-the-normal-user|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| == What I found
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] the API runs as a plain program on this host: pid 10403, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  gap-6-sudo-once-then-the-normal-user|     command: .venv/bin/python3 main.py
+  gap-6-sudo-once-then-the-normal-user|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-6-sudo-once-then-the-normal-user|   running version: not installed by this kit before
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] API answers /health
+  gap-6-sudo-once-then-the-normal-user|   GPUs:
+  gap-6-sudo-once-then-the-normal-user|         nvidia-smi not available
+  gap-6-sudo-once-then-the-normal-user|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-6-sudo-once-then-the-normal-user|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] fast-plate-ocr imports
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-6-sudo-once-then-the-normal-user|   Disk free for backups: overlay          34G   20G   14G  60% /
+  gap-6-sudo-once-then-the-normal-user|   [ OK ] disk space for the backup: 13985 MB free, needs about 20 MB
+  gap-6-sudo-once-then-the-normal-user|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  gap-6-sudo-once-then-the-normal-user|   Started at boot by crontab (@reboot):
+  gap-6-sudo-once-then-the-normal-user|     none for this user
+  gap-6-sudo-once-then-the-normal-user|   systemd services that look related:
+  gap-6-sudo-once-then-the-normal-user|     none
+  gap-6-sudo-once-then-the-normal-user|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  gap-6-sudo-once-then-the-normal-user|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| == Options
+  gap-6-sudo-once-then-the-normal-user|   1) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr, and run it as a systemd service: starts after a reboot and restarts after a crash (asks for your sudo password)   <- recommended
+  gap-6-sudo-once-then-the-normal-user|   2) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr, and start it after a reboot with a crontab @reboot line (no sudo; does not restart it after a crash)
+  gap-6-sudo-once-then-the-normal-user|   3) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr only (after a reboot it stays down until someone starts it)
+  gap-6-sudo-once-then-the-normal-user|   4) Do nothing now
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| >>> RECOMMENDED: 1, because the update is safe, and today nothing starts the API after a reboot.
+  gap-6-sudo-once-then-the-normal-user| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh   (then pick 1)
+  gap-6-sudo-once-then-the-normal-user| 
+  gap-6-sudo-once-then-the-normal-user| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-024254.tar.gz
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-6-sudo-once-then-the-normal-user
+  (1942 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-8-start-takes-over-120-s| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s| Error processing line 1 of /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/rehearsal_slow.pth:
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s|   Traceback (most recent call last):
+  gap-8-start-takes-over-120-s|     File "<frozen site>", line 201, in addpackage
+  gap-8-start-takes-over-120-s|   SyntaxError: source code string cannot contain null bytes
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Remainder of file ignored
+  gap-8-start-takes-over-120-s| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-8-start-takes-over-120-s|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  gap-8-start-takes-over-120-s|     Do not delete, move or rename:
+  gap-8-start-takes-over-120-s|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  gap-8-start-takes-over-120-s|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-8-start-takes-over-120-s| 
+  gap-8-start-takes-over-120-s| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-024331.tar.gz
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-8-start-takes-over-120-s
+  (2266 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-9-api-started-by-cron| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-9-api-started-by-cron| == traffic-ai site kit: check  (2026-12-31 02:49:21)
+  gap-9-api-started-by-cron|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| == What I found
+  gap-9-api-started-by-cron|   [ OK ] the API runs as a plain program on this host: pid 47, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  gap-9-api-started-by-cron|     command: .venv/bin/python3 main.py
+  gap-9-api-started-by-cron|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  gap-9-api-started-by-cron|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-9-api-started-by-cron|   running version: not installed by this kit before
+  gap-9-api-started-by-cron|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-9-api-started-by-cron|   [ OK ] API answers /health
+  gap-9-api-started-by-cron|   GPUs:
+  gap-9-api-started-by-cron|         nvidia-smi not available
+  gap-9-api-started-by-cron|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-9-api-started-by-cron|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-9-api-started-by-cron|   [ OK ] fast-plate-ocr imports
+  gap-9-api-started-by-cron|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-9-api-started-by-cron|   Disk free for backups: overlay          34G   20G   14G  60% /
+  gap-9-api-started-by-cron|   [ OK ] disk space for the backup: 13841 MB free, needs about 20 MB
+  gap-9-api-started-by-cron|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  gap-9-api-started-by-cron|   Started at boot by crontab (@reboot):
+  gap-9-api-started-by-cron|     @reboot cd *** && *** main.py *** *** ***
+  gap-9-api-started-by-cron|   systemd services that look related:
+  gap-9-api-started-by-cron|     none
+  gap-9-api-started-by-cron|   [ OK ] after a reboot: a crontab @reboot line starts it from /mnt/data/nblong-t04/AI-Traffic-Analysis
+  gap-9-api-started-by-cron|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| == Options
+  gap-9-api-started-by-cron|   1) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr   <- recommended
+  gap-9-api-started-by-cron|   2) Do nothing now
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| >>> RECOMMENDED: 1, because the API is healthy; its files are swapped in place and it is restarted with the same command, folder and user.
+  gap-9-api-started-by-cron| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh   (then pick 1)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-024920.tar.gz
+  gap-9-api-started-by-cron| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| == traffic-ai site kit: apply  (2026-12-31 02:49:34)
+  gap-9-api-started-by-cron|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-9-api-started-by-cron|   [ OK ] API: pid 47 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  gap-9-api-started-by-cron|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-9-api-started-by-cron|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-9-api-started-by-cron|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-9-api-started-by-cron|   [ OK ] fast-plate-ocr imports
+  gap-9-api-started-by-cron|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-9-api-started-by-cron|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-9-api-started-by-cron|   [ OK ] API healthy before update
+  gap-9-api-started-by-cron|   [ OK ] disk space for the backup: 13841 MB free, needs about 20 MB
+  gap-9-api-started-by-cron|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-024934
+  gap-9-api-started-by-cron|   [ OK ] new code imports cleanly with the API's python
+  gap-9-api-started-by-cron|   [ OK ] every file the update writes is writable
+  gap-9-api-started-by-cron|   installing and restarting the API ...
+  gap-9-api-started-by-cron|   started again: pid 2471 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-9-api-started-by-cron|   [ OK ] new version answers /health
+  gap-9-api-started-by-cron|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  gap-9-api-started-by-cron|   [ OK ] test image read OK
+  gap-9-api-started-by-cron|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  gap-9-api-started-by-cron|   trying the GPU package next to the running API ...
+  gap-9-api-started-by-cron|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  gap-9-api-started-by-cron|     [0;93m2026-12-31 02:50:50.160006397 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  gap-9-api-started-by-cron|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  gap-9-api-started-by-cron|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-9-api-started-by-cron|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-9-api-started-by-cron|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-9-api-started-by-cron| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  gap-9-api-started-by-cron| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-9-api-started-by-cron|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  gap-9-api-started-by-cron|     Do not delete, move or rename:
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-024933.tar.gz
+  gap-9-api-started-by-cron| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| == traffic-ai site kit: rollback  (2026-12-31 02:50:57)
+  gap-9-api-started-by-cron|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-9-api-started-by-cron|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-024934: 4b27a9a
+  gap-9-api-started-by-cron|   started again: pid 4727 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-9-api-started-by-cron|   [ OK ] old code is back and healthy: 4b27a9a
+  gap-9-api-started-by-cron|     Do not delete, move or rename:
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  gap-9-api-started-by-cron|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-9-api-started-by-cron| 
+  gap-9-api-started-by-cron| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-025056.tar.gz
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-9-api-started-by-cron
+  (2446 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+find: '/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs': No such file or directory
+  the apply is at:   installing and restarting the API ...
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  the apply is killed (kill -9) while the API is stopped
+  gap-10-apply-killed-while-the-api-is-stopped| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-10-apply-killed-while-the-api-is-stopped| 
+  gap-10-apply-killed-while-the-api-is-stopped| == traffic-ai site kit: apply  (2026-12-31 02:52:31)
+  gap-10-apply-killed-while-the-api-is-stopped|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-10-apply-killed-while-the-api-is-stopped|   the API is not running; using the folder recorded in /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-025159: /mnt/data/nblong-t04/AI-Traffic-Analysis
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] API: pid  (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] kit files intact (checksums match, checked on host)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] disk space for the backup: 13904 MB free, needs about 20 MB
+  gap-10-apply-killed-while-the-api-is-stopped|   a previous apply was interrupted (/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-025159); restoring the code it backed up first
+  gap-10-apply-killed-while-the-api-is-stopped|   started again: pid 9721 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] old code restored and healthy
+  gap-10-apply-killed-while-the-api-is-stopped|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  gap-10-apply-killed-while-the-api-is-stopped|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] fast-plate-ocr imports
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] running code: 4b27a9a, which this update starts from
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] API healthy before update
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] disk space for the backup: 13904 MB free, needs about 20 MB
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-025231
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] new code imports cleanly with the API's python
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] every file the update writes is writable
+  gap-10-apply-killed-while-the-api-is-stopped|   installing and restarting the API ...
+  gap-10-apply-killed-while-the-api-is-stopped|   started again: pid 11590 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] new version answers /health
+  gap-10-apply-killed-while-the-api-is-stopped|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  gap-10-apply-killed-while-the-api-is-stopped|   [ OK ] test image read OK
+  gap-10-apply-killed-while-the-api-is-stopped|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  gap-10-apply-killed-while-the-api-is-stopped|   trying the GPU package next to the running API ...
+  gap-10-apply-killed-while-the-api-is-stopped|     runtime.env applied: MODEL_IDLE_UNLOAD_S=60, GPU_WORKER_TIMEOUT_SECONDS=600, YOLO_OFFLINE=true, PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+  gap-10-apply-killed-while-the-api-is-stopped|     [0;93m2026-12-31 02:53:57.198249087 [W:onnxruntime:Default, device_discovery.cc:283 GetGpuDevices] Failed to detect devices under "/sys/class/drm/card0": device_discovery.cc:93 ReadFileContents Failed to open file: "/sys/class/drm/card0/device/vendor"[m
+  gap-10-apply-killed-while-the-api-is-stopped|     CUDA libraries loaded: libcublas.so.13 libcublasLt.so.13 libcudart.so.13 libcudnn.so.9 libcufft.so.12 libcufile.so.0 libcupti.so.13 libcurand.so.10 libcusolver.so.12 libcusparse.so.12 libcusparseLt.so.0 libnvrtc-builtins.so.13.0 libnvrtc.so.13
+  gap-10-apply-killed-while-the-api-is-stopped|     why=the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-10-apply-killed-while-the-api-is-stopped|   [FAIL] GPU package: the API uses the CPU here (device cpu, FPO_DEVICE auto)
+  gap-10-apply-killed-while-the-api-is-stopped|   [NOTE] fast-plate-ocr runs on the CPU because the API is set to use the CPU: fpo_device=cpu fpo_cpu_fallback=false
+  gap-10-apply-killed-while-the-api-is-stopped| 
+  gap-10-apply-killed-while-the-api-is-stopped| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-10-apply-killed-while-the-api-is-stopped| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  gap-10-apply-killed-while-the-api-is-stopped| >>> GPU PACKAGE NOT INSTALLED: the API uses the CPU here (device cpu, FPO_DEVICE auto). The API is running; the plate reader uses the CPU as before.
+  gap-10-apply-killed-while-the-api-is-stopped|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  gap-10-apply-killed-while-the-api-is-stopped|     Do not delete, move or rename:
+  gap-10-apply-killed-while-the-api-is-stopped|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  gap-10-apply-killed-while-the-api-is-stopped|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-10-apply-killed-while-the-api-is-stopped| 
+  gap-10-apply-killed-while-the-api-is-stopped| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-025230.tar.gz
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-10-apply-killed-while-the-api-is-stopped
+  (2605 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-13-rollback-while-the-service-crashes| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  gap-13-rollback-while-the-service-crashes| 
+  gap-13-rollback-while-the-service-crashes| == traffic-ai site kit: rollback  (2026-12-31 02:56:43)
+  gap-13-rollback-while-the-service-crashes|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  gap-13-rollback-while-the-service-crashes|   the API is not running; using the folder recorded in /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-025450: /mnt/data/nblong-t04/AI-Traffic-Analysis
+  gap-13-rollback-while-the-service-crashes|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-025450: 4b27a9a
+  gap-13-rollback-while-the-service-crashes|   systemd started it again (traffic-ai-api.service): pid 18180
+  gap-13-rollback-while-the-service-crashes|   [ OK ] old code is back and healthy: 4b27a9a
+  gap-13-rollback-while-the-service-crashes|     Do not delete, move or rename:
+  gap-13-rollback-while-the-service-crashes|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  gap-13-rollback-while-the-service-crashes|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  gap-13-rollback-while-the-service-crashes| 
+  gap-13-rollback-while-the-service-crashes| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-025641.tar.gz
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS gap-13-rollback-while-the-service-crashes
+  (2804 s since the start)
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  disk-full| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  disk-full| == traffic-ai site kit: check  (2026-12-31 02:58:12)
+  disk-full|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  disk-full| tee: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs/check-20261231-025811.log: No space left on device
+  disk-full| 
+  disk-full| == What I found
+  disk-full|   [ OK ] the API runs as a plain program on this host: pid 20632, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  disk-full|     command: .venv/bin/python3 main.py
+  disk-full|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  disk-full|   [ OK ] kit files intact (checksums match, checked on host)
+  disk-full|   running version: not installed by this kit before
+  disk-full|   [ OK ] running code: 4b27a9a, which this update starts from
+  disk-full|   [ OK ] API answers /health
+  disk-full|   GPUs:
+  disk-full|         nvidia-smi not available
+  disk-full|   API python: Python 3.12.3, glibc 2.39, CUDA 13.0 (torch 2.12.0+cu130)
+  disk-full|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  disk-full|   [ OK ] fast-plate-ocr imports
+  disk-full|   [NOTE] GPU package: not installed, because not enough disk space for the GPU package: 0 MB free in /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit, needs about 20 MB for both backups. The code update does not need it
+  disk-full|   Disk free for backups: none            477M  477M     0 100% /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba
+  disk-full|   [FAIL] not enough disk space for the backup: 0 MB free in /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit, needs about 20 MB (main.py, utils/, tracking/ with its weights). Free some space or copy the kit to a bigger disk
+  disk-full|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  disk-full|   Started at boot by crontab (@reboot):
+  disk-full|     none for this user
+  disk-full|   systemd services that look related:
+  disk-full|     none
+  disk-full|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  disk-full|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  disk-full| 
+  disk-full| == Options
+  disk-full|   1) Do nothing now
+  disk-full| 
+  disk-full| >>> NO OPTION I CAN RECOMMEND. Why: not enough disk space for the backup: 0 MB free in /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit, needs about 20 MB (main.py, utils/, tracking/ with its weights). Free some space or copy the kit to a bigger disk
+  disk-full|     Best: pick the last option (do nothing), bring back this log (/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs/check-20261231-025811.log) and ask Claude.
+  disk-full| /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh: line 57: echo: write error: No space left on device
+  disk-full| 
+  disk-full| No tar on this server: bring home the folder /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs instead
+  disk-full| WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+  disk-full| >>> STOPPED: no disk space left in /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit, so not even a log can be written. Free some space and run this again. Nothing was changed.
+  disk-full| /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh: line 57: echo: write error: No space left on device
+  disk-full| 
+  disk-full| No tar on this server: bring home the folder /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/logs instead
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+WARNING: Error loading config file: open /Users/logan/.docker/config.json: operation not permitted
+PASS disk-full
+  (2870 s since the start)
+SURPRISES DONE
+ROUND cpu DONE in 2870 s
