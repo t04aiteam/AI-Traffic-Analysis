@@ -93,5 +93,6 @@ scripts always come from the working tree, which must be committed.
 - **GPU read on box 222.** `gpu_read_222.sh` reads a plate with the CUDA 12 package of a built carry on the RTX 3090.
   It uses the shared card, so it needs a yes first; see its header for time, disk and memory.
 - **Probe on site.** `untested.txt` (and `untested-vi.txt`) list what the rehearsal box can't
-  show; they become the rehearsal log's `UNTESTED` lines and the READMEs' "Probe on site".
+  show; they become the rehearsal log's `UNTESTED` lines and the READMEs' "Probe on site". An item
+  the log no longer calls `UNTESTED` is left out, and the READMEs name each GPU round that passed.
 - Logs in `logs/` are committed: they are the record of what went to the site.

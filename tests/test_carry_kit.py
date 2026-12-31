@@ -414,6 +414,30 @@ def test_package_writes_readmes_that_hold_the_contract(built: pathlib.Path):
     )
 
 
+def test_package_readmes_say_which_gpu_round_passed(built: pathlib.Path):
+    """A round the log says passed is named as passed and leaves the probe list; the others stay on it.
+
+    Args:
+        built: the shared build.
+    """
+    rl = _rehearsal_log(built)
+    en_items = (REPO / "deploy/carry/untested.txt").read_text().splitlines()
+    vi_items = (REPO / "deploy/carry/untested-vi.txt").read_text().splitlines()
+    cu12 = next(i for i, item in enumerate(en_items) if item.startswith("GPU round cu12"))
+    cu13 = next(i for i, item in enumerate(en_items) if item.startswith("GPU round cu13"))
+    rl.write_text(rl.read_text().replace(f"UNTESTED {en_items[cu12]}", "PASS gpu-cu12 on box 222"))
+    for old in (built / "dist").glob(f"{NAME}.zip*"):
+        old.unlink()
+    r = _package(built)
+    assert r.returncode == 0, r.stdout + r.stderr
+    for readme, items, passed in (
+        ("README.txt", en_items, "GPU round cu12 PASSED on box 222"),
+        ("README-vi.txt", vi_items, "Vòng GPU cu12 ĐẠT trên box 222"),
+    ):
+        text = (built / "dist" / NAME / readme).read_text()
+        assert passed in text and items[cu12] not in text and items[cu13] in text
+
+
 STUB_SITE = """#!/usr/bin/env bash
 echo "site.sh $* ME=$SITE_ME"
 mkdir -p "$(dirname "$0")/logs"; echo "log of $1" > "$(dirname "$0")/logs/$1-x.log"

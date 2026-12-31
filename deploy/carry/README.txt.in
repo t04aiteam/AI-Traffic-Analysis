@@ -151,6 +151,7 @@ BEFORE YOU GO
   - Rehearsed on box @BOX@ on @REHEARSED@ on a copy of AI-03 (Ubuntu
     24.04, Python 3.12, plain program): update, rollback, dropped SSH
     session, update killed halfway, systemd service, reboot.
+@PASSED_ITEMS@
   - Probe on site (the rehearsal could not show these):
 @PROBE_ITEMS@
 
