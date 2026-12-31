@@ -60,7 +60,8 @@ scripts always come from the working tree, which must be committed.
   output in an older kit's folder. `check` must print AI-03's own ONNX Runtime line, or the run ends as not true to
   the site. After every step the API must read a plate and the older kit's folder must be unchanged; an API that is
   down is always a FAIL.
-  - Steps: check, install, the GPU package refused because there is no GPU (no file may differ), health, probe,
+  - Steps: check, install, the GPU package refused because there is no GPU (no file may differ), a PaddleOCR read
+    with torch told that it has a GPU while Paddle is the CPU build (the kit of 620424e fails here), health, probe,
     rollback, SSH session dropped in an apply, apply killed halfway and run again, the systemd option, a restart
     of the container as the reboot, rollback.
   - `--full` adds the surprises of 2026-12-31 (`rehearse_surprises.sh`, each on a server put back to its first state): API down on

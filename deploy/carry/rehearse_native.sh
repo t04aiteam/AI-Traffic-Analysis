@@ -32,7 +32,7 @@ kit="$home/$name/kit"
 old="$home/traffic-ai-update-6ec8b18-to-18a96b6/kit"  # its log takes the API's output, as on AI-03
 gate="ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no"  # AI-03, 2026-12-30
 # package.sh and rehearse.sh read this line: a kit is packed only when each of these passed.
-steps="check install gpu-trial-fails health probe-leaves-the-api-up rollback dropped-session rerun systemd-option reboot rollback-under-systemd"
+steps="check install gpu-trial-fails cpu-paddle-on-a-gpu-server health probe-leaves-the-api-up rollback dropped-session rerun systemd-option reboot rollback-under-systemd"
 [ "$round" = cpu ] || steps="${steps/gpu-trial-fails/gpu-package-installed}"
 step=setup
 finished=" "
@@ -258,6 +258,19 @@ else
   step=gpu-package-installed
   said ">>> GPU PACKAGE INSTALLED: " || fail "apply did not install the GPU package: $(grep -F ">>> GPU PACKAGE" "$work/out.txt")"
 fi
+passed
+
+step=cpu-paddle-on-a-gpu-server
+# On AI-03 torch sees a GPU, and the locked paddlepaddle is the CPU build. There is no card here, so torch is told to
+# say yes; the packages, the model and the read are real. The kit of 620424e passed here and failed on box 222.
+said_ocr="$(docker exec -u "$user" -w "$app" "$ctr" .venv/bin/python3 -c '
+import sys, types, cv2, torch
+torch.cuda.is_available = lambda: True
+from utils.traffic_analysis import TrafficAnalysisService
+service = TrafficAnalysisService(types.SimpleNamespace(vehicle_weight="", plate_weight="", device="cuda:0", ocr_engine="ppv6", preload=False))
+print("PaddleOCR read", service.read_primary_ocr(cv2.imread(sys.argv[1])[290:350, 240:400]))' "$picture" 2>&1)"
+grep -q "PaddleOCR read .*30A12345" <<<"$said_ocr" || fail "PaddleOCR does not read a plate where torch sees a GPU and Paddle is the CPU build: $(tail -1 <<<"$said_ocr" | cut -c1-300)"
+grep -E "PaddleOCR (runs|read)" <<<"$said_ocr" | indent "$step"
 passed
 
 step=health
