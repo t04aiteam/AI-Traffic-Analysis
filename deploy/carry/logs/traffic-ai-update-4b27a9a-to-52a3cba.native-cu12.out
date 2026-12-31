@@ -1,0 +1,226 @@
+KIT_ID 5771e092228d9e525781860b40ec539094887ee761e8e24ce8e74f15370ef7d8
+BOX 222
+DATE 2026-12-31
+setup: Ubuntu 24.04.5 LTS, Python 3.12.3, user administrator (1000), umask 0002, round cu12, server plain
+setup: 4b27a9a runs, pid 377, output in /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log (330 s)
+  check| == traffic-ai site kit: check  (2026-12-31 02:19:26)
+  check|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  check| 
+  check| == What I found
+  check|   [ OK ] the API runs as a plain program on this host: pid 377, folder /mnt/data/nblong-t04/AI-Traffic-Analysis, user administrator
+  check|     command: .venv/bin/python3 main.py
+  check|   API python: /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3
+  check|   [ OK ] kit files intact (checksums match, checked on host)
+  check|   running version: not installed by this kit before
+  check|   [ OK ] running code: 4b27a9a, which this update starts from
+  check|   [ OK ] API answers /health
+  check|   GPUs:
+  check|     0, NVIDIA GeForce RTX 3090, 7734 MiB, 24576 MiB
+  check|   API python: Python 3.12.3, glibc 2.39, CUDA 12.8 (torch 2.11.0+cu128)
+  check|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  check|   [ OK ] fast-plate-ocr imports
+  check|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  check|   Disk free for backups: overlay         936G  813G   76G  92% /
+  check|   [ OK ] disk space for the backup: 77529 MB free, needs about 20 MB
+  check|   [NOTE] Do not delete, move or rename /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit: the API writes its log there, and it holds the backup of older code
+  check|   Started at boot by crontab (@reboot):
+  check|     none for this user
+  check|   systemd services that look related:
+  check|     none
+  check|   [NOTE] nothing found that starts it after a reboot (no systemd unit, no @reboot line naming /mnt/data/nblong-t04/AI-Traffic-Analysis)
+  check|   GPU lock: /tmp/tts-gpu<card>.lock on this host, shared with the other GPU services (audio-api, chi-ban)
+  check| 
+  check| == Options
+  check|   1) Update to 52a3cba: back up the running code, install, test with an image, undo by itself on failure; then install the GPU package for fast-plate-ocr   <- recommended
+  check|   2) Do nothing now
+  check| 
+  check| >>> RECOMMENDED: 1, because the API is healthy; its files are swapped in place and it is restarted with the same command, folder and user. Note: nothing starts it after a reboot, and a boot start can't be added here (crontab exists but no cron service is running, so an @reboot line would never run); ask Claude.
+  check| >>> READY. To do it: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh   (then pick 1)
+  check| 
+  check| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-021926.tar.gz
+GATE same as AI-03: ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+PASS check
+  (342 s since the start)
+  install| 
+  install| == traffic-ai site kit: apply  (2026-12-31 02:19:38)
+  install|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  install|   [ OK ] API: pid 377 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  install|   [ OK ] kit files intact (checksums match, checked on host)
+  install|   API python: Python 3.12.3, glibc 2.39, CUDA 12.8 (torch 2.11.0+cu128)
+  install|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  install|   [ OK ] fast-plate-ocr imports
+  install|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  install|   [ OK ] running code: 4b27a9a, which this update starts from
+  install|   [ OK ] API healthy before update
+  install|   [ OK ] disk space for the backup: 77528 MB free, needs about 20 MB
+  install|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-021938
+  install|   [ OK ] new code imports cleanly with the API's python
+  install|   [ OK ] every file the update writes is writable
+  install|   installing and restarting the API ...
+  install|   started again: pid 4832 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  install|   [ OK ] new version answers /health
+  install|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  install|   [ OK ] test image read OK
+  install|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  install|   trying the GPU package next to the running API ...
+  install|   [ OK ] GPU trial: ONNX Runtime 1.26.0 read 51G34567 on cuda:0 in 2.9 ms; model nodes run: {'CUDAExecutionProvider': 384, 'CPUExecutionProvider': 13}
+  install|   [ OK ] the old ONNX Runtime (onnxruntime 1.27.0, onnxruntime-gpu 1.26.0) is kept in /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/.traffic-ai-onnx-20261231-021938/old
+  install|   started again: pid 7363 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  install|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  install|   [ OK ] GPU package installed: ONNX Runtime with CUDA support
+  install|   [ OK ] fast-plate-ocr runs on the GPU: fpo_device=cuda:0 fpo_cpu_fallback=false
+  install| 
+  install| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  install| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  install| >>> GPU PACKAGE INSTALLED: the plate reader runs on the GPU (fpo_device=cuda:0 fpo_cpu_fallback=false).
+  install|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  install|     Do not delete, move or rename:
+  install|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  install|       /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/.traffic-ai-onnx-20261231-021938   (the old ONNX Runtime, for a rollback)
+  install|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  install| 
+  install| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-021938.tar.gz
+PASS install
+  (458 s since the start)
+PASS gpu-package-installed
+  (467 s since the start)
+  cpu-paddle-on-a-gpu-server| [2026-12-31 02:21:48,829] [ WARNING] traffic_analysis.py:398 - PaddleOCR runs on the CPU although the service uses cuda:0: paddlepaddle is the CPU build
+  cpu-paddle-on-a-gpu-server| PaddleOCR read ('30A12345', 0.9997565746307373)
+PASS cpu-paddle-on-a-gpu-server
+  (487 s since the start)
+  health| == traffic-ai site kit: status  (2026-12-31 02:22:04)
+  health|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  health| 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  health| installed 2026-12-31 02:20:30 from /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit
+  health|   [ OK ] health: {"status":"healthy","device":"cuda:0","models_loaded":true,"worker_pid":7872,"api_pid":7363,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cuda:0","fpo_cpu_fallback":false}
+  health| 
+  health| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022204.tar.gz
+  /health: {"status":"healthy","device":"cuda:0","models_loaded":true,"worker_pid":7872,"api_pid":7363,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cuda:0","fpo_cpu_fallback":false}
+PASS health
+  (499 s since the start)
+  probe-leaves-the-api-up| == traffic-ai site kit: probe  (2026-12-31 02:22:16)
+  probe-leaves-the-api-up|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  probe-leaves-the-api-up| {'stage': 'active 1', 'health': {'status': 'healthy', 'device': 'cuda:0', 'models_loaded': True, 'worker_pid': 7872, 'api_pid': 7363, 'models_resident': {'vehicle_detector': True, 'plate_detector': True, 'ocr_paddle': False, 'dual_fpo': True, 'dual_ppocr': True}, 'model_idle_unload_s': 60.0, 'tracker': 'sort', 'fpo_device': 'cuda:0', 'fpo_cpu_fallback': False}, 'gpu_mib_by_pid': {6563: 5022, 3033270: 564, 3953104: 1418, 785588: 786}}
+  probe-leaves-the-api-up| {'stage': 'idle 1', 'health': {'status': 'healthy', 'device': 'cuda:0', 'models_loaded': False, 'worker_pid': None, 'api_pid': 7363, 'models_resident': {'vehicle_detector': False, 'plate_detector': False, 'ocr_paddle': False, 'dual_fpo': False, 'dual_ppocr': False}, 'model_idle_unload_s': 60.0, 'tracker': 'sort', 'fpo_device': 'cuda:0', 'fpo_cpu_fallback': False}, 'gpu_mib_by_pid': {6563: 5022, 3033270: 564, 3953104: 1418}}
+  probe-leaves-the-api-up| Probe failed: GPU PID not visible. Check host nvidia-smi and container PID mapping.
+  probe-leaves-the-api-up|   [FAIL] probe reported failures (see above)
+  probe-leaves-the-api-up|   [ OK ] report: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/reports/probe-20261231-022216.json  (bring this file back)
+  probe-leaves-the-api-up|   GPU processes on the host (nvidia-smi):
+  probe-leaves-the-api-up|     GPU-fb07adbb-7a24-d823-b6b2-ff7f898f6079, 6563, [Not Found], 5022 MiB
+  probe-leaves-the-api-up|     GPU-fb07adbb-7a24-d823-b6b2-ff7f898f6079, 3033270, [Not Found], 564 MiB
+  probe-leaves-the-api-up|     GPU-fb07adbb-7a24-d823-b6b2-ff7f898f6079, 3953104, [Not Found], 1418 MiB
+  probe-leaves-the-api-up| 
+  probe-leaves-the-api-up| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022216.tar.gz
+  kit probe exit 1; GPU memory of the API after 90 idle seconds, seen from the box: 0 MiB
+PASS probe-leaves-the-api-up
+  (687 s since the start)
+  rollback| 
+  rollback| == traffic-ai site kit: rollback  (2026-12-31 02:25:24)
+  rollback|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rollback|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-021938: 4b27a9a
+  rollback|   ONNX Runtime is back exactly as before: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0
+  rollback|   started again: pid 13785 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rollback|   [ OK ] old code is back and healthy: 4b27a9a
+  rollback|     Do not delete, move or rename:
+  rollback|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rollback|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rollback| 
+  rollback| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022524.tar.gz
+PASS rollback
+  (729 s since the start)
+  the apply is at:   installing and restarting the API ...
+  the SSH session is cut
+  dropped-session| == traffic-ai site kit: status  (2026-12-31 02:28:10)
+  dropped-session|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  dropped-session| 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  dropped-session| installed 2026-12-31 02:27:09 from /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit
+  dropped-session|   [ OK ] health: {"status":"healthy","device":"cuda:0","models_loaded":true,"worker_pid":21139,"api_pid":20697,"models_resident":{"vehicle_detector":true,"plate_detector":true,"ocr_paddle":false,"dual_fpo":true,"dual_ppocr":true},"model_idle_unload_s":60.0,"tracker":"sort","fpo_device":"cuda:0","fpo_cpu_fallback":false}
+  dropped-session| 
+  dropped-session| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022809.tar.gz
+PASS dropped-session
+  (866 s since the start)
+  rerun| 
+  rerun| == traffic-ai site kit: rollback  (2026-12-31 02:28:23)
+  rerun|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun|   restoring /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022607: 4b27a9a
+  rerun|   ONNX Runtime is back exactly as before: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0
+  rerun|   started again: pid 23817 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] old code is back and healthy: 4b27a9a
+  rerun|     Do not delete, move or rename:
+  rerun|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rerun|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022823.tar.gz
+  the apply is at:   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022856
+  the apply is killed (kill -9)
+  rerun| 
+  rerun| == traffic-ai site kit: apply  (2026-12-31 02:29:05)
+  rerun|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun|   [ OK ] API: pid 23817 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  rerun|   [ OK ] kit files intact (checksums match, checked on host)
+  rerun|   [ OK ] disk space for the backup: 77462 MB free, needs about 20 MB
+  rerun|   a previous apply was interrupted (/home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022856); restoring the code it backed up first
+  rerun|   started again: pid 27230 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] old code restored and healthy
+  rerun|   API python: Python 3.12.3, glibc 2.39, CUDA 12.8 (torch 2.11.0+cu128)
+  rerun|   ONNX Runtime: onnxruntime 1.27.0, onnxruntime-gpu 1.26.0; CUDA support: no
+  rerun|   [ OK ] fast-plate-ocr imports
+  rerun|   [ OK ] GPU package: apply installs onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl after the code update (two ONNX Runtime packages share one folder here, and the one without CUDA support is loaded). It backs up what is there now
+  rerun|   [ OK ] running code: 4b27a9a, which this update starts from
+  rerun|   [ OK ] API healthy before update
+  rerun|   [ OK ] disk space for the backup: 77462 MB free, needs about 20 MB
+  rerun|   [ OK ] backup of running code: /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/backups/20261231-022905
+  rerun|   [ OK ] new code imports cleanly with the API's python
+  rerun|   [ OK ] every file the update writes is writable
+  rerun|   installing and restarting the API ...
+  rerun|   started again: pid 29485 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   [ OK ] new version answers /health
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  rerun|   [ OK ] test image read OK
+  rerun|   installing the GPU package for fast-plate-ocr (onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl) ...
+  rerun|   trying the GPU package next to the running API ...
+  rerun|   [ OK ] GPU trial: ONNX Runtime 1.26.0 read 51G34567 on cuda:0 in 3.3 ms; model nodes run: {'CUDAExecutionProvider': 384, 'CPUExecutionProvider': 13}
+  rerun|   [ OK ] the old ONNX Runtime (onnxruntime 1.27.0, onnxruntime-gpu 1.26.0) is kept in /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/.traffic-ai-onnx-20261231-022905/old
+  rerun|   started again: pid 32016 (output goes to /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit/logs/api-native.log)
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  rerun|   [ OK ] GPU package installed: ONNX Runtime with CUDA support
+  rerun|   [ OK ] fast-plate-ocr runs on the GPU: fpo_device=cuda:0 fpo_cpu_fallback=false
+  rerun| 
+  rerun| >>> DONE. Running: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  rerun| >>> GPU PACKAGE INSTALLED: the plate reader runs on the GPU (fpo_device=cuda:0 fpo_cpu_fallback=false).
+  rerun|     Undo any time with: bash /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/run.sh rollback
+  rerun|     Do not delete, move or rename:
+  rerun|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rerun|       /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/.traffic-ai-onnx-20261231-022905   (the old ONNX Runtime, for a rollback)
+  rerun|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-022905.tar.gz
+  rerun| 
+  rerun| == traffic-ai site kit: apply  (2026-12-31 02:31:16)
+  rerun|    kit version: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22)
+  rerun|   [ OK ] API: pid 32016 (code in /mnt/data/nblong-t04/AI-Traffic-Analysis, python /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/bin/python3)
+  rerun|   [ OK ] kit files intact (checksums match, checked on host)
+  rerun|   API python: Python 3.12.3, glibc 2.39, CUDA 12.8 (torch 2.11.0+cu128)
+  rerun|   ONNX Runtime: onnxruntime-gpu 1.26.0; CUDA support: yes
+  rerun|   [ OK ] fast-plate-ocr imports
+  rerun|   [ OK ] GPU package: ONNX Runtime here already has CUDA support; the kit's package is not used
+  rerun| 
+  rerun| >>> ALREADY INSTALLED: 52a3cba 2026-12-31 fix(ocr): run PaddleOCR on the GPU only when Paddle itself has CUDA (#22) is running. Nothing to do.
+  rerun|   smoke: HTTP 200 {"results": [{"source": "site_check.jpg", "type": "closeup", "plate": "30A12345", "fallback": true, "vehicles": 0, "plates": [{"plate": "30A12345", "bbox": null, "detector_confidence": null, "fast": {
+  rerun|   [ OK ] test image read OK
+  rerun|   [ OK ] fast-plate-ocr runs on the GPU: fpo_device=cuda:0 fpo_cpu_fallback=false
+  rerun| >>> DONE: traffic-ai 4b27a9a -> 52a3cba
+  rerun| >>> GPU PACKAGE INSTALLED: the plate reader runs on the GPU (fpo_device=cuda:0 fpo_cpu_fallback=false).
+  rerun|     Do not delete, move or rename:
+  rerun|       /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit   (the backup that a rollback needs)
+  rerun|       /mnt/data/nblong-t04/AI-Traffic-Analysis/.venv/lib/python3.12/site-packages/.traffic-ai-onnx-20261231-022905   (the old ONNX Runtime, for a rollback)
+  rerun|       /home/administrator/traffic-ai-update-6ec8b18-to-18a96b6/kit   (an earlier kit: the API writes its log there, and it holds the backup of older code)
+  rerun| 
+  rerun| Results file (bring it home): /home/administrator/traffic-ai-update-4b27a9a-to-52a3cba/kit/results-C09-SVR-AI-03-20261231-023116.tar.gz
+PASS rerun
+  (1070 s since the start)
+UNTESTED systemd-option: needs systemd, which runs only in a desktop VM (rehearse.sh on the Mac)
+UNTESTED reboot: needs systemd, which runs only in a desktop VM (rehearse.sh on the Mac)
+UNTESTED rollback-under-systemd: needs systemd, which runs only in a desktop VM (rehearse.sh on the Mac)
+ROUND cu12 DONE in 1070 s

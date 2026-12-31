@@ -1,0 +1,73 @@
+build traffic-ai-update-4b27a9a-to-52a3cba (2026-12-31 09:09:33)
+OPTIONAL pyproject.toml: onnxruntime-gpu; sys_platform == 'linux' and platform_machine == 'x86_64': not in 4b27a9a's uv.lock; kit/wheels/ carries its files: onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (Python 3.12, CUDA 13, glibc 2.28 or newer); onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (Python 3.12, CUDA 12, glibc 2.28 or newer); apply installs one only when the API lacks CUDA support and it fits; otherwise fast-plate-ocr stays on the CPU
+new in pyproject.toml: onnxruntime; sys_platform != 'linux' or platform_machine != 'x86_64'; 4b27a9a's uv.lock already pins onnxruntime 1.24.3
+new in requirements.txt: fast-plate-ocr>=1.1.0; 4b27a9a's uv.lock already pins fast-plate-ocr 1.1.0
+new in requirements.txt: httpx>=0.28.1; 4b27a9a's uv.lock already pins httpx 0.28.1
+OPTIONAL requirements.txt: onnxruntime-gpu;sys_platform=='linux'andplatform_machine=='x86_64': not in 4b27a9a's uv.lock; kit/wheels/ carries its files: onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (Python 3.12, CUDA 13, glibc 2.28 or newer); onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (Python 3.12, CUDA 12, glibc 2.28 or newer); apply installs one only when the API lacks CUDA support and it fits; otherwise fast-plate-ocr stays on the CPU
+new in requirements.txt: onnxruntime;sys_platform!='linux'orplatform_machine!='x86_64'; 4b27a9a's uv.lock already pins onnxruntime 1.24.3
+OPTIONAL uv.lock: onnxruntime-gpu 1.24.1, not in 4b27a9a's
+OPTIONAL uv.lock: onnxruntime-gpu 1.27.0, not in 4b27a9a's
+uv.lock: every package 52a3cba needs is pinned the same at 4b27a9a
+on site, apply also imports the new code with the API's own python before changing anything
+PACKAGES OK
+known code: 86 commits; base 4b27a9a = 4b27a9a
+wheel: onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (b2b8d6afabf3c23c2c698639a16388816dc7298f388a9ddddf504b283990ea01)
+package: 323 files of onnxruntime_gpu-1.27.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl match its RECORD; packed as onnxruntime_gpu-1.27.0-cp312-linux_x86_64.tar.gz, 298870 KB unpacked (bb875744efe525a77a7771beb033acbd97021c457bad5de576e29a9b870cce65)
+wheel: onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (3c01119ed4d9449d60367fa8ccffcd02bd3fe736754284e4b198d131f54edad6)
+package: 322 files of onnxruntime_gpu-1.26.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl match its RECORD; packed as onnxruntime_gpu-1.26.0-cp312-linux_x86_64.tar.gz, 443121 KB unpacked (399eed00fd12499ad2fdb498fd61459c13196431172bbfa8cc0e481254736ca1)
+kit id 5771e092228d9e525781860b40ec539094887ee761e8e24ce8e74f15370ef7d8
+kit: dist/traffic-ai-update-4b27a9a-to-52a3cba/kit (510796 KB)
+  ./main.py
+  ./runtime.env
+  ./tracking/sort.py
+  ./tracking/tracker_kind.py
+  ./tracking/deep_sort/__init__.py
+  ./tracking/deep_sort/deep_sort.py
+  ./tracking/deep_sort/deep/__init__.py
+  ./tracking/deep_sort/deep/test.py
+  ./tracking/deep_sort/deep/model.py
+  ./tracking/deep_sort/deep/feature_extractor.py
+  ./tracking/deep_sort/deep/train.py
+  ./tracking/deep_sort/deep/evaluate.py
+  ./tracking/deep_sort/deep/original_model.py
+  ./tracking/deep_sort/sort/detection.py
+  ./tracking/deep_sort/sort/track.py
+  ./tracking/deep_sort/sort/linear_assignment.py
+  ./tracking/deep_sort/sort/__init__.py
+  ./tracking/deep_sort/sort/preprocessing.py
+  ./tracking/deep_sort/sort/iou_matching.py
+  ./tracking/deep_sort/sort/tracker.py
+  ./tracking/deep_sort/sort/nn_matching.py
+  ./tracking/deep_sort/sort/kalman_filter.py
+  ./tracking/utils/json_logger.py
+  ./tracking/utils/log.py
+  ./tracking/utils/evaluation.py
+  ./tracking/utils/tools.py
+  ./tracking/utils/io.py
+  ./tracking/utils/__init__.py
+  ./tracking/utils/parser.py
+  ./tracking/utils/asserts.py
+  ./tracking/utils/draw.py
+  ./tracking/bytetrack/adapter.py
+  ./tracking/bytetrack/matching.py
+  ./tracking/bytetrack/byte_tracker.py
+  ./tracking/bytetrack/basetrack.py
+  ./tracking/bytetrack/kalman_filter.py
+  ./scripts/gpu_residency_probe.py
+  ./utils/gpu_admission.py
+  ./utils/ppocr_configs.yaml
+  ./utils/__init__.py
+  ./utils/plate_router.py
+  ./utils/ocr.py
+  ./utils/runtime_env.py
+  ./utils/sr.py
+  ./utils/utils.py
+  ./utils/plate_burst.py
+  ./utils/defaults.py
+  ./utils/traffic_analysis.py
+  ./utils/idle_worker.py
+  ./utils/fusion_client.py
+  ./utils/progress.py
+  ./utils/serialized.py
+  ./utils/idle_model.py
+  ./utils/plate_text.py

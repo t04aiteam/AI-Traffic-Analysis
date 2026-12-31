@@ -150,6 +150,7 @@ TRƯỚC KHI ĐI
   - Đã chạy thử trên box @BOX@ ngày @REHEARSED@ với một bản mô phỏng
     AI-03 (Ubuntu 24.04, Python 3.12, chương trình thường): cập nhật,
     hoàn tác, mất SSH, bị ngắt giữa chừng, dịch vụ systemd, khởi động lại.
+@PASSED_ITEMS@
   - Kiểm tra tại site (lúc chạy thử không kiểm tra được):
 @PROBE_ITEMS@
 

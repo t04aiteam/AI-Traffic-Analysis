@@ -29,17 +29,28 @@ box="$(sed -n 's/^BOX //p' "$rl" | head -1)"
 rehearsed="$(sed -n 's/^DATE //p' "$rl" | head -1)"
 size="$(du -sk "$out/kit" | awk '{ if ($1 < 10240) print $1 " KB"; else print int($1 / 1024 + 0.5) " MB" }')"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/carry-pkg.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT
+# The READMEs list what rehearsal.log still calls UNTESTED, and name the GPU rounds it says passed.
+still_untested() {  # $1 untested.txt or its twin, line for line the same items
+  paste deploy/carry/untested.txt "$1" | while IFS=$'\t' read -r en shown; do
+    ! grep -qxF "UNTESTED $en" "$rl" || printf '      %s\n' "$shown"
+  done
+}
+gpu_passed() { sed -n "s/^PASS gpu-\(cu1[23]\) on box \(.*\)/$1/p" "$rl"; }
 render() {
-  sed 's/^/      /' "$2" > "$tmp/items"
+  still_untested "$2" > "$tmp/items"
+  gpu_passed "$4" > "$tmp/passed"
   sed -e "s/@NAME@/$name/g" -e "s/@BASE@/$base/g" -e "s/@HEAD@/$head/g" -e "s/@DATE@/$(date +%F)/g" \
       -e "s/@SIZE@/$size/g" -e "s/@BOX@/$box/g" -e "s/@REHEARSED@/$rehearsed/g" \
+      -e "/@PASSED_ITEMS@/{r $tmp/passed" -e 'd;}' \
       -e "/@PROBE_ITEMS@/{r $tmp/items" -e 'd;}' "$1" > "$3"
   ! grep -n '@[A-Z_]*@' "$3" || die "$3 still has a placeholder"
   local wide; wide="$(perl -CSD -ne 'chomp; print "$.(" . length . ") " if length > 80' "$3")"
   [ -z "$wide" ] || die "$3 has lines over 80 characters: $wide"
 }
-render deploy/carry/README.txt.in deploy/carry/untested.txt "$out/README.txt"
-render deploy/carry/README-vi.txt.in deploy/carry/untested-vi.txt "$out/README-vi.txt"
+render deploy/carry/README.txt.in deploy/carry/untested.txt "$out/README.txt" \
+  "  - GPU round \1 PASSED on box \2, a real card (the package ran)."
+render deploy/carry/README-vi.txt.in deploy/carry/untested-vi.txt "$out/README-vi.txt" \
+  "  - Vòng GPU \1 ĐẠT trên box \2, card thật (gói đã chạy)."
 while IFS= read -r u; do
   grep -qF "$u" "$out/README.txt" || die "README.txt does not list untested item: $u"
 done < <(sed -n 's/^UNTESTED //p' "$rl")
